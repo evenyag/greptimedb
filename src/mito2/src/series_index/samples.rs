@@ -17,6 +17,8 @@
 pub(crate) mod bulk;
 mod codec;
 mod histogram;
+mod ipc_pages;
+mod key_pages;
 mod metadata;
 #[cfg(test)]
 pub(crate) use histogram::tests::{TestHistogram, histogram_array};
@@ -119,6 +121,18 @@ pub(crate) fn check_histogram_batch(
 }
 
 const VERSION: u32 = 1;
+const KEY_PAGES_VERSION: u32 = 2;
+const RAW_KEYS_VERSION: u32 = 3;
+const PAGED_RAW_KEYS_VERSION: u32 = 4;
+const IPC_PAGES_VERSION: u32 = 5;
+
+fn paged_keys(version: u32) -> bool {
+    matches!(version, KEY_PAGES_VERSION | PAGED_RAW_KEYS_VERSION)
+}
+
+fn checksummed_keys(version: u32) -> bool {
+    matches!(version, VERSION | KEY_PAGES_VERSION)
+}
 const MANIFEST_LIMIT: usize = 64 * 1024 * 1024;
 const MAX_ROWS: usize = 8192;
 const MAX_FIELDS: usize = 1024;
@@ -136,6 +150,9 @@ pub(crate) struct ColumnarSamplesFormat {
     pub(crate) metadata_bytes: usize,
     pub(crate) page_bytes: usize,
     pub(crate) root_capacity: usize,
+    pub(crate) compress_keys: bool,
+    // Some(compress_samples) selects IPC pages. None selects per-series blocks.
+    pub(crate) ipc_samples: Option<bool>,
 }
 impl Default for ColumnarSamplesFormat {
     fn default() -> Self {
@@ -145,6 +162,8 @@ impl Default for ColumnarSamplesFormat {
             metadata_bytes: 4 * 1024 * 1024,
             page_bytes: metadata::PAGE_LIMIT,
             root_capacity: metadata::ROOT_CAPACITY,
+            compress_keys: false,
+            ipc_samples: None,
         }
     }
 }

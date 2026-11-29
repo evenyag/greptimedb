@@ -430,6 +430,26 @@ Only directory entries survive group finalization. Parts roll at a 512 MiB
 encoded-byte target or the directory limit. The last group's metadata and the
 directory can take the final size above the target.
 
+## Experimental version 2 key pages
+
+The benchmark writer can emit manifest and part version 2 with identity
+encoding `exact-sparse-key-pages`. The reader continues to support version 1
+with `exact-sparse-key-area`. Version 2 changes the group key area and key
+offset interpretation. Group and descriptor layouts retain their field widths.
+
+The physical key area starts with eight ASCII bytes `NARTKEY2`, the logical
+key area length (u64), and the XXH64 of the page directory (u64, seed zero).
+A logical page holds 65,536 bytes except for the final page. The directory
+contains one 12-byte entry per page in logical order, with stored size (u32)
+and XXH64 of the stored frame (u64). Frames follow in that order. A frame
+whose stored size equals its decoded size holds raw bytes. A smaller frame
+holds Zstd bytes. Directory size is capped at 8 MiB.
+
+A descriptor offset in version 2 is relative to the group's logical key
+area, plus the group's physical payload end. Key lengths and per-key checksums
+are identical to version 1. Keys may cross page boundaries. The group
+directory's physical key end still locates the descriptor pages.
+
 ## Encodings and compression
 
 Sample column encoding IDs below are distinct from series column encoding IDs,
@@ -597,3 +617,26 @@ New column encodings or compression methods receive new IDs. Structural changes,
 changed field meanings, or incompatible limits require a new version. Deeper
 metadata trees require an explicit reader-support and rollout decision; an
 unchanged layout alone does not make them readable by version-1 implementations.
+
+
+## Prototype version 3
+
+The benchmark-only writer option `MITO_BENCH_NO_KEY_CHECKSUM` writes version 3
+with raw, unchecksummed keys. A key reference names exactly `length` bytes,
+ending at `offset + length`. Descriptor and sample payload checksums are still
+present. The reader uses the old entry width and verifies per-key checksums for
+versions 1 and 2. Version 3 continues to check key framing and the coarse series
+ID. It cannot detect arbitrary label-byte corruption that leaves both valid.
+
+Prototype version 4 combines the version 2 key-page layout with the version 3
+key entry width. Logical offsets name the raw keys in the decompressed byte
+stream. Page framing and page checksums are the same as version 2. Individual
+keys are not followed by a checksum. Versions 1 through 3 remain readable.
+
+Prototype version 5 uses interleaved Arrow IPC sample pages. A part keeps
+the common Narthex header, group index, and footer trailer. Each top-level
+group names one IPC sample page, its framed key chunks, and its compressed
+series-run directory. The directory carries cumulative row ends and relative
+key extents. The manifest version selects the reader once per SST. All
+parts of the SST use the same layout. Raw and compressed IPC buffers share
+the version, since the IPC message identifies its compression.

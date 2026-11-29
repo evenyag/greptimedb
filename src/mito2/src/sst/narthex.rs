@@ -17,10 +17,11 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
+use std::time::Instant;
 
-use datatypes::arrow::array::{Array, BinaryArray};
+use datatypes::arrow::array::{Array, BinaryArray, DictionaryArray};
 use datatypes::arrow::compute::{cast, max, min};
-use datatypes::arrow::datatypes::DataType;
+use datatypes::arrow::datatypes::{DataType, UInt32Type};
 use futures::stream::BoxStream;
 use futures::{StreamExt, TryStreamExt};
 use snafu::ResultExt;
@@ -28,7 +29,7 @@ use store_api::metadata::RegionMetadata;
 use store_api::storage::FileId;
 
 use crate::access_layer::{AccessLayer, SstWriteRequest};
-use crate::access_layer::{OperationType, SstInfoArray};
+use crate::access_layer::{Metrics, OperationType, SstInfoArray};
 use crate::cache::file_cache::{FileType, IndexKey};
 use crate::cache::write_cache::{NarthexUpload, WriteCacheRef};
 use crate::error::{ComputeArrowSnafu, InvalidRecordBatchSnafu, Result};
@@ -46,10 +47,58 @@ use crate::sst::location;
 use crate::sst::parquet::SstInfo;
 use crate::sst::parquet::writer::SstWriteGuard;
 
+/// Counts changes in a sorted key stream, including across independent Arrow dictionaries.
+fn count_series(keys: &dyn Array, previous_key: &mut Vec<u8>) -> Result<u64> {
+    let mut count = 0;
+    let mut count_key = |key: &[u8]| {
+        if key != previous_key.as_slice() {
+            count += 1;
+            previous_key.clear();
+            previous_key.extend_from_slice(key);
+        }
+    };
+    if let Some(dictionary) = keys.as_any().downcast_ref::<DictionaryArray<UInt32Type>>()
+        && let Some(values) = dictionary.values().as_any().downcast_ref::<BinaryArray>()
+    {
+        // Indices only carry meaning within this batch. Distinct indices may also hold
+        // equal bytes, so check the bytes at each transition.
+        let mut previous_index = None;
+        for index in dictionary.keys().iter().flatten() {
+            if previous_index == Some(index) {
+                continue;
+            }
+            previous_index = Some(index);
+            let index = index as usize;
+            if index >= values.len() {
+                return Err(invalid("invalid narthex dictionary key index"));
+            }
+            if values.is_valid(index) {
+                count_key(values.value(index));
+            }
+        }
+    } else if let Some(keys) = keys.as_any().downcast_ref::<BinaryArray>() {
+        keys.iter().flatten().for_each(count_key);
+    } else {
+        let binary = cast(keys, &DataType::Binary).context(ComputeArrowSnafu)?;
+        let keys = binary
+            .as_any()
+            .downcast_ref::<BinaryArray>()
+            .ok_or_else(|| {
+                InvalidRecordBatchSnafu {
+                    reason: "invalid narthex primary key".to_string(),
+                }
+                .build()
+            })?;
+        keys.iter().flatten().for_each(count_key);
+    }
+    Ok(count)
+}
+
 /// Reuses the narthex codec and the caller's merged, sequence-normalized source.
 pub(crate) async fn write_samples(
     layer: &AccessLayer,
     mut request: SstWriteRequest,
+    metrics: &mut Metrics,
     guard: Option<Arc<dyn SstWriteGuard>>,
     cancellation: Option<tokio_util::sync::CancellationToken>,
 ) -> Result<SstInfoArray> {
@@ -67,7 +116,11 @@ pub(crate) async fn write_samples(
         |cache| cache.file_cache().local_store(),
     );
     let mut writer = Box::new(crate::series_index::samples::writer::SamplesWriter::new(
-        ColumnarSamplesFormat::default(),
+        ColumnarSamplesFormat {
+            compress_keys: layer.compress_narthex_keys(),
+            ipc_samples: layer.ipc_samples(),
+            ..Default::default()
+        },
         request.metadata.clone(),
         store,
         &prefix,
@@ -85,6 +138,7 @@ pub(crate) async fn write_samples(
         ));
     }
     let mut rows = 0;
+    let mut codec_write = std::time::Duration::ZERO;
     let mut series = 0;
     let mut previous_key = Vec::new();
     let mut lower = i64::MAX;
@@ -92,6 +146,7 @@ pub(crate) async fn write_samples(
     let timestamp = &request.metadata.time_index_column().column_schema.name;
     let write_result: Result<()> = async {
         loop {
+            let source_start = Instant::now();
             let next = request.source.next_batch();
             let batch = if let Some(signal) = &cancellation {
                 tokio::select! {
@@ -106,9 +161,11 @@ pub(crate) async fn write_samples(
                 break;
             };
 
+            metrics.iter_source += source_start.elapsed();
             if batch.num_rows() == 0 {
                 continue;
             }
+            let write_start = Instant::now();
             let ts = batch.column_by_name(timestamp).ok_or_else(|| {
                 InvalidRecordBatchSnafu {
                     reason: "narthex samples lack timestamp".to_string(),
@@ -124,29 +181,21 @@ pub(crate) async fn write_samples(
                 })?;
             lower = lower.min(min(&values).unwrap_or(lower));
             upper = upper.max(max(&values).unwrap_or(upper));
+            let key_statistics_start = Instant::now();
             let keys = batch.column_by_name("__primary_key").ok_or_else(|| {
                 InvalidRecordBatchSnafu {
                     reason: "narthex samples lack primary key".to_string(),
                 }
                 .build()
             })?;
-            let keys = cast(keys, &DataType::Binary).context(ComputeArrowSnafu)?;
-            let keys = keys.as_any().downcast_ref::<BinaryArray>().ok_or_else(|| {
-                InvalidRecordBatchSnafu {
-                    reason: "invalid narthex primary key".to_string(),
-                }
-                .build()
-            })?;
-            for key in keys.iter().flatten() {
-                if key != previous_key {
-                    series += 1;
-                    previous_key.clear();
-                    previous_key.extend_from_slice(key);
-                }
-            }
+            series += count_series(keys.as_ref(), &mut previous_key)?;
+            metrics.narthex_key_statistics += key_statistics_start.elapsed();
             rows += batch.num_rows();
             // Narthex files always retain row sequences; import barriers are applied by readers.
+            let codec_start = Instant::now();
             writer.write(&batch).await?;
+            codec_write += codec_start.elapsed();
+            metrics.write_batch += write_start.elapsed();
         }
         Ok(())
     }
@@ -158,7 +207,46 @@ pub(crate) async fn write_samples(
         writer.abort().await?;
         return Ok(Default::default());
     }
-    let artifact = writer.finish().await?;
+    // The last block is encoded and written only when the samples writer finishes.
+    let finish_start = Instant::now();
+    let (artifact, timings) = writer.finish_with_timings().await?;
+    metrics.narthex_encode_blocks += timings.encode_blocks;
+    metrics.narthex_encode_keys += timings.encode_keys;
+    let codec_finish = finish_start.elapsed();
+    metrics.write_batch += codec_finish;
+    common_telemetry::info!(
+        rows,
+        codec_write = ?codec_write,
+        codec_finish = ?codec_finish,
+        descriptors = ?timings.descriptors,
+        append_chunks = ?timings.append_chunks,
+        append_key = ?timings.append_key,
+        row_ingestion = ?timings.row_ingestion,
+        flush_blocks = ?timings.flush_blocks,
+        finish_groups = ?timings.finish_groups,
+        key_area = ?timings.key_area,
+        key_output = ?timings.key_output,
+        ipc_sample_bytes = timings.ipc_sample_bytes,
+        ipc_key_bytes = timings.ipc_key_bytes,
+        ipc_directory_bytes = timings.ipc_directory_bytes,
+        ipc_visible_buffers = timings.ipc_visible_buffers,
+        key_page_encode = ?timings.encode_keys,
+        part_close = ?timings.part_close,
+        manifest_publish = ?timings.manifest_publish,
+        nested_group_and_part = ?timings.nested_group_and_part,
+        part_tail_write = ?timings.part_tail_write,
+        part_directory = ?timings.part_directory,
+        sample_preparation = ?timings.sample_preparation,
+        part_close_wait = ?timings.part_close_wait,
+        part_tail_bytes = ?timings.part_tail_bytes,
+        descriptor_bounds = ?timings.descriptor_bounds,
+        descriptor_serialize = ?timings.descriptor_serialize,
+        descriptor_pages = ?timings.descriptor_pages,
+        sample_blocks = ?timings.sample_blocks,
+        descriptor_raw_bytes = ?timings.descriptor_raw_bytes,
+        descriptor_stored_bytes = ?timings.descriptor_stored_bytes,
+        "Narthex no-validation writer stages"
+    );
     // The samples codec returns its manifest first, then parts in ID order.
     let (manifest, parts) = artifact.objects.split_first().ok_or_else(|| {
         InvalidRecordBatchSnafu {
@@ -326,4 +414,27 @@ pub(crate) async fn abort_narthex_write(
         common_telemetry::warn!(cleanup_error; "Failed to abort unpublished narthex artifact");
     }
     error
+}
+
+#[cfg(test)]
+mod key_count_tests {
+    use datatypes::arrow::array::UInt32Array;
+
+    use super::*;
+
+    #[test]
+    fn counts_runs_across_dictionary_changes() {
+        let first = DictionaryArray::<UInt32Type>::new(
+            UInt32Array::from(vec![0, 0, 1, 2, 2]),
+            Arc::new(BinaryArray::from_vec(vec![b"a", b"a", b"b"])),
+        );
+        let second = DictionaryArray::<UInt32Type>::new(
+            UInt32Array::from(vec![0, 0, 1]),
+            Arc::new(BinaryArray::from_vec(vec![b"b", b"c"])),
+        );
+        let mut previous = Vec::new();
+        assert_eq!(count_series(&first, &mut previous).unwrap(), 2);
+        assert_eq!(count_series(&second, &mut previous).unwrap(), 1);
+        assert_eq!(previous, b"c");
+    }
 }

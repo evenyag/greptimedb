@@ -43,8 +43,9 @@ use crate::series_index::samples::metadata::{
     self, Areas, Block, BlockOrder, Bounds, Column, Page, PageReference,
 };
 use crate::series_index::samples::{
-    MANIFEST_LIMIT, Manifest, MetricSeriesId, TimestampUnit, VERSION, codec, histogram, invalid,
-    require, unsupported,
+    KEY_PAGES_VERSION, MANIFEST_LIMIT, Manifest, MetricSeriesId, PAGED_RAW_KEYS_VERSION,
+    RAW_KEYS_VERSION, TimestampUnit, VERSION, checksummed_keys, codec, histogram, invalid,
+    ipc_pages, key_pages, paged_keys, require, unsupported,
 };
 use crate::sst::file::{FileFormat, FileHandle};
 use crate::sst::location;
@@ -58,6 +59,52 @@ pub(crate) struct SamplesReader {
     parts: Arc<Vec<OnceCell<ObjectReader>>>,
 }
 impl SamplesReader {
+    /// Page-oriented sample replay for queries that don't need series identity.
+    #[cfg(feature = "test")]
+    pub(crate) fn read_ipc_sample_pages(
+        &self,
+        names: &[String],
+    ) -> Result<Option<BoxStream<'static, Result<RecordBatch>>>> {
+        if self.manifest.version != super::IPC_PAGES_VERSION {
+            return Ok(None);
+        }
+        let schema = ipc_pages::disk_schema(&self.manifest);
+        let indices = names
+            .iter()
+            .map(|name| schema.index_of(name).map_err(|e| invalid(e.to_string())))
+            .collect::<Result<Vec<_>>>()?;
+        let parts = self.parts.clone();
+        let cache = self.cache.clone();
+        let manifest = self.manifest.clone();
+        let store = self.store.clone();
+        let handle = self.handle.clone();
+        Ok(Some(Box::pin(async_stream::try_stream! {
+            let mut metrics = ColumnarReadMetrics::default();
+            for part in &manifest.files {
+                let path = manifest.part_path(part.part_id);
+                let reader = parts[part.part_id as usize].get_or_try_init(|| async {
+                    ObjectReader::open(cache.as_ref(), Some(&handle), crate::cache::file_cache::FileType::Samples(Some(part.part_id)), &store, &path, part.file_size).await
+                }).await?;
+                let object = MetadataPart { generation: manifest.generation, part_id: part.part_id };
+                let framing = reader.clone();
+                let descriptor = part.clone();
+                let groups = metadata_cache::load(
+                    cache.as_ref(), MetadataIdentity::SamplesDirectory(object),
+                    |groups: &Vec<metadata::Group>| groups.capacity() * std::mem::size_of::<metadata::Group>(),
+                    move || async move { load_groups(&framing, &descriptor, super::IPC_PAGES_VERSION).await },
+                ).await?;
+                for group in groups.iter() {
+                    let bytes = reader.read(group.start..group.payload_end).await.context(OpenDalSnafu)?;
+                    *metrics.bytes.entry("fetched").or_default() += bytes.len() as u64;
+                    *metrics.counts.entry("payload_reads").or_default() += 1;
+                    let batch = ipc_pages::decode_batch(bytes, schema.clone())?;
+                    require(batch.num_rows() as u64 == group.rows, "IPC page row count mismatch")?;
+                    yield batch.project(&indices).map_err(|e| invalid(e.to_string()))?;
+                }
+            }
+        })))
+    }
+
     pub(crate) async fn open_cached(
         store: ObjectStore,
         handle: FileHandle,
@@ -151,12 +198,24 @@ impl SamplesReader {
             ))
         })?;
         manifest.prefix = prefix;
-        if manifest.version != VERSION {
+        if !matches!(
+            manifest.version,
+            VERSION
+                | KEY_PAGES_VERSION
+                | RAW_KEYS_VERSION
+                | PAGED_RAW_KEYS_VERSION
+                | super::IPC_PAGES_VERSION
+        ) {
             return Err(unsupported("samples manifest version"));
         }
         // Old artifacts can be structurally valid and perfectly ordered, so identity
         // encoding is the only thing that keeps their lost labels out of reads.
-        if manifest.identity_encoding != IdentityEncoding::CURRENT_SAMPLES {
+        let expected_identity = if paged_keys(manifest.version) {
+            IdentityEncoding::ExactSparseKeyPages
+        } else {
+            IdentityEncoding::CURRENT_SAMPLES
+        };
+        if manifest.identity_encoding != expected_identity {
             return Err(unsupported(
                 "samples manifest identity encoding; rebuild the samples artifact",
             ));
@@ -272,6 +331,37 @@ impl SamplesFormatReader for SamplesReader {
         let store = self.store.clone();
         let handle = self.handle.clone();
         let parts = self.parts.clone();
+        if manifest.version == super::IPC_PAGES_VERSION {
+            let disk_schema = ipc_pages::disk_schema(&manifest);
+            return Ok(Box::pin(async_stream::try_stream! {
+                if empty { return; }
+                let mut decoder = ipc_pages::Decoder::new();
+                let mut metrics = ColumnarReadMetrics::default();
+                for part in &manifest.files {
+                    let bounds = Bounds { first: part.first, last: part.last, min: part.min_timestamp, max: part.max_timestamp };
+                    if !matches(bounds, &request, ids.as_ref()) { continue; }
+                    let path = manifest.part_path(part.part_id);
+                    let reader = parts[part.part_id as usize].get_or_try_init(|| async {
+                        ObjectReader::open(cache.as_ref(), Some(&handle), crate::cache::file_cache::FileType::Samples(Some(part.part_id)), &store, &path, part.file_size).await
+                    }).await?;
+                    let object = MetadataPart { generation: manifest.generation, part_id: part.part_id };
+                    let framing = reader.clone();
+                    let descriptor = part.clone();
+                    let groups = metadata_cache::load(
+                        cache.as_ref(), MetadataIdentity::SamplesDirectory(object),
+                        |groups: &Vec<metadata::Group>| groups.capacity() * std::mem::size_of::<metadata::Group>(),
+                        move || async move { load_groups(&framing, &descriptor, super::IPC_PAGES_VERSION).await },
+                    ).await?;
+                    for group in groups.iter() {
+                        if matches(group.root.bounds, &request, ids.as_ref()) {
+                            for batch in decoder.read_group(reader, group, &request, ids.as_ref(), &projection, projected.clone(), disk_schema.clone(), &mut metrics).await? {
+                                yield batch;
+                            }
+                        }
+                    }
+                }
+            }));
+        }
         Ok(Box::pin(async_stream::try_stream! {
             let mut metrics = ColumnarReadMetrics::default();
             if empty { return; }
@@ -320,20 +410,31 @@ impl SamplesFormatReader for SamplesReader {
                 let metadata_started = Instant::now();
                 let framing = reader.clone();
                 let descriptor = part.clone();
+                let version = manifest.version;
                 let groups = metadata_cache::load(
                     cache.as_ref(), MetadataIdentity::SamplesDirectory(object),
                     |groups: &Vec<metadata::Group>| groups.capacity() * std::mem::size_of::<metadata::Group>(),
-                    move || async move { load_groups(&framing, &descriptor).await },
+                    move || async move { load_groups(&framing, &descriptor, version).await },
                 ).await?;
                 metrics.add_elapsed("columnar_metadata_wall", metadata_started.elapsed());
                 for (index, group) in groups.iter().enumerate() {
                     group_id = group_id.checked_add(1).ok_or_else(|| invalid("too many sample groups"))?;
                     if !matches(group.root.bounds, &request, ids.as_ref()) { adjacent = false; continue; }
                     let metadata_started = Instant::now();
-                    let areas = group.areas();
+                    let mut areas = group.areas();
+                    areas.keys.checksummed = checksummed_keys(version);
                     let payload = PartArea::new(reader.clone(), cache.clone(), manifest.generation, part.part_id, group.start..group.payload_end);
                     let keys = PartArea::new(reader.clone(), cache.clone(), manifest.generation, part.part_id, areas.keys.start..areas.keys.end);
-                    let root = load_metadata_page(cache.as_ref(), reader, object, &group.root, group.depth, group.areas(), &manifest).await?;
+                    let mut paged_keys = if paged_keys(version) {
+                        let mut paged = PagedKeys::new(&request);
+                        paged.open(&keys, areas.keys.start..areas.keys.end, &mut metrics).await?;
+                        areas.keys.end = areas.keys.start.checked_add(paged.directory.as_ref().unwrap().logical_bytes)
+                            .ok_or_else(|| invalid("sample key logical range overflow"))?;
+                        Some(paged)
+                    } else {
+                        None
+                    };
+                    let root = load_metadata_page(cache.as_ref(), reader, object, &group.root, group.depth, areas, &manifest).await?;
                     metrics.add_elapsed("columnar_metadata_wall", metadata_started.elapsed());
                     let (mut active, children) = match root.as_ref() { Page::Leaf(_) => (Some(root.clone()), Vec::new()), Page::Internal(children) => (None, children.clone()) };
                     let mut children = children.into_iter(); let mut row_count = 0u64; let mut block_count = 0u64;
@@ -351,7 +452,7 @@ impl SamplesFormatReader for SamplesReader {
                             let Some(child) = children.next() else { break; };
                             if !matches(child.bounds, &request, ids.as_ref()) { adjacent = false; continue; }
                             let started = Instant::now();
-                            let page = load_metadata_page(cache.as_ref(), reader, object, &child, 1, group.areas(), &manifest).await?;
+                            let page = load_metadata_page(cache.as_ref(), reader, object, &child, 1, areas, &manifest).await?;
                             metrics.add_elapsed("columnar_metadata_wall", started.elapsed());
                             page
                         };
@@ -359,18 +460,20 @@ impl SamplesFormatReader for SamplesReader {
                         // One merged read for the keys of this page's selected blocks: a page can
                         // hold hundreds of short series, and one read per series would multiply
                         // this scan's I/O by the number of series it touches.
-                        load_page_keys(
-                            &keys,
-                            group.areas(),
-                            blocks,
-                            &request,
-                            ids.as_ref(),
-                            &mut group_keys,
-                            keys_reservation.as_ref(),
-                            &mut key_offsets,
-                            &mut metrics,
-                        )
-                        .await?;
+                        if paged_keys.is_none() {
+                            load_page_keys(
+                                &keys,
+                                areas,
+                                blocks,
+                                &request,
+                                ids.as_ref(),
+                                &mut group_keys,
+                                keys_reservation.as_ref(),
+                                &mut key_offsets,
+                                &mut metrics,
+                            )
+                            .await?;
+                        }
                         let mut prefetched = PrefetchedBlocks::default();
                         for (block_index, block) in blocks.iter().enumerate() {
                             row_count = row_count.checked_add(u64::from(block.rows)).ok_or_else(|| invalid("samples row count overflow"))?;
@@ -380,7 +483,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if prior.group() == order.group() {
                                     // References name one group’s key area: only a block of the same
                                     // group may be compared with the previous block's reference.
-                                    prior.precedes(&order, adjacent)?;
+                                    prior.precedes(&order, adjacent, areas.keys.checksummed)?;
                                 } else {
                                     // Across a group boundary the references name unrelated key areas,
                                     // so only the ordered identifier applies here. Whether the same
@@ -404,15 +507,22 @@ impl SamplesFormatReader for SamplesReader {
                                     // The page-level prefetch was refused by the memory pool, or
                                     // this series has no copy cached for the group yet. This path
                                     // reserves its own read before issuing it.
-                                    let key = load_block_key(
-                                        &keys,
-                                        group.areas(),
-                                        block,
-                                        keys_reservation.as_ref(),
-                                        &mut key_offsets,
-                                        &mut metrics,
-                                    )
-                                    .await?;
+                                    let key = if let Some(paged) = &mut paged_keys {
+                                        paged.load_key(
+                                            &keys, areas, block, keys_reservation.as_ref(),
+                                            &mut key_offsets, &mut metrics,
+                                        ).await?
+                                    } else {
+                                        load_block_key(
+                                            &keys,
+                                            areas,
+                                            block,
+                                            keys_reservation.as_ref(),
+                                            &mut key_offsets,
+                                            &mut metrics,
+                                        )
+                                        .await?
+                                    };
                                     slot.insert(key);
                                 }
                                 let key = group_keys
@@ -463,7 +573,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
-                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_ref(), &projection, group.areas(), &mut metrics).await?;
+                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_ref(), &projection, areas, &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
                                 *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
@@ -513,12 +623,17 @@ impl SamplesFormatReader for SamplesReader {
 }
 /// Read one part directory. Authenticate its ranges and reconcile the aggregate
 /// bounds and counts with the manifest before pruning individual groups.
-async fn load_groups(reader: &ObjectReader, part: &super::Part) -> Result<Vec<metadata::Group>> {
+async fn load_groups(
+    reader: &ObjectReader,
+    part: &super::Part,
+    version: u32,
+) -> Result<Vec<metadata::Group>> {
     metadata::validate_header(
         &reader
             .read(0..metadata::HEADER_SIZE)
             .await
             .context(OpenDalSnafu)?,
+        version,
     )?;
     let footer_start = part.file_size - metadata::FOOTER_SIZE;
     let footer = metadata::DirectoryFooter::decode(
@@ -668,7 +783,7 @@ async fn load_block_key(
 ) -> Result<ExactSeriesKey> {
     block.key.validate(areas.keys)?;
     let retained = retained_key_bytes(block.key.length);
-    let range = block.key.offset..block.key.checksum_end()?;
+    let range = block.key.offset..block.key.stored_end(areas.keys.checksummed)?;
     let ranges = std::slice::from_ref(&range);
     let peak = fetch_peak(ranges) + retained;
     reserve_keys(reservation, peak)?;
@@ -680,15 +795,158 @@ async fn load_block_key(
     let entry = fetched
         .pop()
         .ok_or_else(|| invalid("missing sample key response"))?;
-    decode_block_key(block, &entry, offsets)
+    decode_block_key(block, &entry, offsets, areas.keys.checksummed)
+}
+
+/// Holds the directory and at most one decoded page for a selected group.
+struct PagedKeys {
+    directory: Option<key_pages::KeyPages>,
+    cached: Option<(usize, Vec<u8>)>,
+    directory_memory: Option<MemoryReservation>,
+    page_memory: Option<MemoryReservation>,
+}
+
+impl PagedKeys {
+    fn new(request: &SamplesReadRequest) -> Self {
+        let reservation = |name| {
+            request
+                .memory_pool
+                .as_ref()
+                .map(|pool| MemoryConsumer::new(name).register(pool))
+        };
+        Self {
+            directory: None,
+            cached: None,
+            directory_memory: reservation("ColumnarSamplesKeyDirectory"),
+            page_memory: reservation("ColumnarSamplesKeyPage"),
+        }
+    }
+
+    async fn open(
+        &mut self,
+        reader: &PartArea,
+        physical: std::ops::Range<u64>,
+        metrics: &mut ColumnarReadMetrics,
+    ) -> Result<()> {
+        let memory = self.directory_memory.as_ref();
+        let header_end = physical
+            .start
+            .checked_add(key_pages::HEADER_BYTES)
+            .filter(|end| *end <= physical.end)
+            .ok_or_else(|| invalid("sample key page header exceeds its area"))?;
+        reserve_keys(memory, key_pages::HEADER_BYTES as usize)?;
+        let header = fetch_ranges(reader, &[physical.start..header_end], memory, metrics).await?;
+        let (logical, directory_bytes, checksum) =
+            key_pages::KeyPages::read_header(&header[0], physical.end - physical.start)?;
+        // Charge both the fetched directory and the expanded entry array.
+        reserve_keys(memory, directory_bytes * 5)?;
+        let directory_end = header_end + directory_bytes as u64;
+        let buffers = fetch_ranges(reader, &[header_end..directory_end], memory, metrics).await?;
+        self.directory = Some(key_pages::KeyPages::decode_directory(
+            logical,
+            checksum,
+            &buffers[0],
+            physical,
+        )?);
+        Ok(())
+    }
+
+    async fn page(
+        &mut self,
+        reader: &PartArea,
+        index: usize,
+        metrics: &mut ColumnarReadMetrics,
+    ) -> Result<&[u8]> {
+        if !self
+            .cached
+            .as_ref()
+            .is_some_and(|(cached, _)| *cached == index)
+        {
+            let memory = self.page_memory.as_ref();
+            if let Some((_, previous)) = self.cached.take()
+                && let Some(reservation) = memory
+            {
+                let _ = reservation.try_shrink(previous.len());
+            }
+            let page = self.directory.as_ref().unwrap().page(index)?;
+            let physical = page.physical.clone();
+            let stored = (physical.end - physical.start) as usize;
+            reserve_keys(memory, stored + page.decoded_bytes)?;
+            let _transient = KeyPeak {
+                reservation: memory,
+                transient: stored,
+            };
+            let buffers = fetch_ranges(reader, &[physical], memory, metrics).await?;
+            let started = Instant::now();
+            let decoded = page.decode(&buffers[0])?;
+            metrics.add_elapsed("columnar_key_page_decode", started.elapsed());
+            self.cached = Some((index, decoded));
+        }
+        Ok(&self.cached.as_ref().unwrap().1)
+    }
+
+    async fn load_key(
+        &mut self,
+        reader: &PartArea,
+        areas: Areas,
+        block: &Block,
+        reservation: Option<&MemoryReservation>,
+        offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
+        metrics: &mut ColumnarReadMetrics,
+    ) -> Result<ExactSeriesKey> {
+        block.key.validate(areas.keys)?;
+        let mut offset = block.key.offset - areas.keys.start;
+        let length = block.key.length as usize
+            + if areas.keys.checksummed {
+                KEY_CHECKSUM_BYTES
+            } else {
+                0
+            };
+        let retained = retained_key_bytes(block.key.length);
+        let (index, start) = key_pages::KeyPages::page_position(offset);
+        let page = self.page(reader, index, metrics).await?;
+        if length <= page.len() - start {
+            reserve_keys(reservation, retained)?;
+            return decode_block_key(
+                block,
+                &page[start..start + length],
+                offsets,
+                areas.keys.checksummed,
+            );
+        }
+        reserve_keys(reservation, retained + length)?;
+        let _peak = KeyPeak {
+            reservation,
+            transient: length,
+        };
+        let mut entry = Vec::with_capacity(length);
+        while entry.len() < length {
+            let (index, start) = key_pages::KeyPages::page_position(offset);
+            let page = self.page(reader, index, metrics).await?;
+            let take = (length - entry.len()).min(page.len() - start);
+            entry.extend_from_slice(&page[start..start + take]);
+            offset += take as u64;
+        }
+        decode_block_key(block, &entry, offsets, areas.keys.checksummed)
+    }
 }
 
 fn decode_block_key(
     block: &Block,
     entry: &[u8],
     offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
+    checksummed: bool,
 ) -> Result<ExactSeriesKey> {
-    let key = ExactSeriesKey::from_sparse_key(verified_key(entry, block.key.length)?, offsets)?;
+    let key_bytes = if checksummed {
+        verified_key(entry, block.key.length)?
+    } else {
+        require(
+            entry.len() == block.key.length as usize,
+            "sample key entry length mismatch",
+        )?;
+        entry
+    };
+    let key = ExactSeriesKey::from_sparse_key(key_bytes, offsets)?;
     require(
         key.id() == block.id,
         "sample block series key disagrees with its identifier",
@@ -757,7 +1015,7 @@ async fn load_page_keys(
         let selected = &wanted[..window];
         let ranges = selected
             .iter()
-            .map(|block| Ok(block.key.offset..block.key.checksum_end()?))
+            .map(|block| Ok(block.key.offset..block.key.stored_end(areas.keys.checksummed)?))
             .collect::<Result<Vec<_>>>()?;
         let retained = selected
             .iter()
@@ -781,7 +1039,7 @@ async fn load_page_keys(
     };
     let fetched = fetch_ranges(reader, &ranges, reservation, metrics).await?;
     for (block, entry) in wanted.iter().take(window).zip(fetched) {
-        let key = decode_block_key(block, &entry, offsets)?;
+        let key = decode_block_key(block, &entry, offsets, areas.keys.checksummed)?;
         keys.insert((block.key.offset, block.key.length), key);
     }
     Ok(())

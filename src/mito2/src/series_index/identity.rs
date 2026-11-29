@@ -54,6 +54,9 @@ pub(crate) enum IdentityEncoding {
     /// the column payloads, each copy followed by its checksum.
     #[serde(rename = "exact-sparse-key-area")]
     ExactSparseKeyArea,
+    /// Identity stored in independently compressed sample key pages.
+    #[serde(rename = "exact-sparse-key-pages")]
+    ExactSparseKeyPages,
 }
 
 impl IdentityEncoding {
@@ -132,6 +135,24 @@ impl ExactSeriesKey {
         // trailing-garbage key cannot become an identity that happens to share a prefix.
         view.visit_label_ids(|_| Ok(())).context(DecodeSnafu)?;
         Ok(Self::from_view(&view, key))
+    }
+
+    /// Constructs an identity from bytes already encoded or validated at the source.
+    pub(super) fn from_prevalidated_sparse_key(key: &[u8]) -> Option<Self> {
+        let (table_id, tsid) =
+            mito_codec::row_converter::sparse::read_prevalidated_series_ids(key)?;
+        Some(Self {
+            id: MetricSeriesId { table_id, tsid },
+            key: key.into(),
+        })
+    }
+
+    /// Wraps an exact key with the ID stored alongside it by the IPC writer.
+    pub(super) fn from_ipc_directory(id: MetricSeriesId, key: &[u8]) -> Self {
+        Self {
+            id,
+            key: key.into(),
+        }
     }
 
     /// The reserved `(table_id, tsid)` prefix. It is a coarse bucket, not identity.
@@ -246,21 +267,6 @@ pub(crate) fn decode_series_identity(
     Ok((key, tags))
 }
 
-/// Decodes only the reserved `(table_id, tsid)` prefix, without allocating the key.
-///
-/// Callers that already compared the raw bytes must not use this to decide identity;
-/// it only exists where the coarse bucket is the output.
-pub(crate) fn decode_series_id(
-    primary_key: &[u8],
-    offsets: &mut SparseOffsetsCache,
-) -> Result<MetricSeriesId> {
-    let view = SparsePrimaryKeyView::new(primary_key, offsets).context(DecodeSnafu)?;
-    Ok(MetricSeriesId {
-        table_id: view.table_id(),
-        tsid: view.tsid(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use store_api::codec::PrimaryKeyEncoding;
@@ -371,10 +377,13 @@ mod tests {
         let mut offsets = SparseOffsetsCache::new();
         assert!(ExactSeriesKey::from_sparse_key(&[], &mut offsets).is_err());
         assert!(ExactSeriesKey::from_sparse_key(&[0; 13], &mut offsets).is_err());
+        assert!(ExactSeriesKey::from_prevalidated_sparse_key(&[0; 13]).is_none());
         let good = key(&["a", "b"], 1, 1);
         assert!(ExactSeriesKey::from_sparse_key(&good[..good.len() - 1], &mut offsets).is_err());
         assert_eq!(
-            decode_series_id(&good, &mut offsets).unwrap(),
+            ExactSeriesKey::from_prevalidated_sparse_key(&good)
+                .unwrap()
+                .id(),
             MetricSeriesId {
                 table_id: 1,
                 tsid: 1

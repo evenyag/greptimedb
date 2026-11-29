@@ -77,6 +77,9 @@ pub struct Metrics {
     pub(crate) write_type: WriteType,
     pub(crate) iter_source: Duration,
     pub(crate) write_batch: Duration,
+    pub(crate) narthex_key_statistics: Duration,
+    pub(crate) narthex_encode_blocks: Duration,
+    pub(crate) narthex_encode_keys: Duration,
     pub(crate) update_index: Duration,
     pub(crate) upload_parquet: Duration,
     pub(crate) upload_puffin: Duration,
@@ -89,6 +92,9 @@ impl Metrics {
             write_type,
             iter_source: Default::default(),
             write_batch: Default::default(),
+            narthex_key_statistics: Default::default(),
+            narthex_encode_blocks: Default::default(),
+            narthex_encode_keys: Default::default(),
             update_index: Default::default(),
             upload_parquet: Default::default(),
             upload_puffin: Default::default(),
@@ -100,6 +106,9 @@ impl Metrics {
         assert_eq!(self.write_type, other.write_type);
         self.iter_source += other.iter_source;
         self.write_batch += other.write_batch;
+        self.narthex_key_statistics += other.narthex_key_statistics;
+        self.narthex_encode_blocks += other.narthex_encode_blocks;
+        self.narthex_encode_keys += other.narthex_encode_keys;
         self.update_index += other.update_index;
         self.upload_parquet += other.upload_parquet;
         self.upload_puffin += other.upload_puffin;
@@ -125,6 +134,17 @@ impl Metrics {
                 .with_label_values(&[stage])
                 .observe(duration.as_secs_f64());
         }
+        for (stage, duration) in [
+            ("narthex_key_statistics", self.narthex_key_statistics),
+            ("narthex_encode_blocks", self.narthex_encode_blocks),
+            ("narthex_encode_keys", self.narthex_encode_keys),
+        ] {
+            if !duration.is_zero() {
+                elapsed
+                    .with_label_values(&[stage])
+                    .observe(duration.as_secs_f64());
+            }
+        }
         if !self.compact_memtable.is_zero() {
             elapsed
                 .with_label_values(&["compact_memtable"])
@@ -145,6 +165,10 @@ pub struct AccessLayer {
     /// Intermediate manager for inverted index.
     intermediate_manager: IntermediateManager,
     file_protection: Option<crate::engine::region_hook::RegionHookRef>,
+    #[cfg(feature = "test")]
+    benchmark_compressed_keys: std::sync::atomic::AtomicBool,
+    #[cfg(feature = "test")]
+    benchmark_samples_layout: std::sync::atomic::AtomicU8,
 }
 
 impl std::fmt::Debug for AccessLayer {
@@ -171,7 +195,61 @@ impl AccessLayer {
             puffin_manager_factory,
             intermediate_manager,
             file_protection: None,
+            #[cfg(feature = "test")]
+            benchmark_compressed_keys: Default::default(),
+            #[cfg(feature = "test")]
+            benchmark_samples_layout: Default::default(),
         }
+    }
+
+    /// Enables the compressed key layout on this benchmark layer.
+    #[cfg(feature = "test")]
+    pub fn with_benchmark_compressed_keys(self) -> Self {
+        self.enable_benchmark_compressed_keys();
+        self
+    }
+
+    #[cfg(feature = "test")]
+    pub fn enable_benchmark_compressed_keys(&self) {
+        self.benchmark_compressed_keys
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn compress_narthex_keys(&self) -> bool {
+        #[cfg(feature = "test")]
+        return self
+            .benchmark_compressed_keys
+            .load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(feature = "test"))]
+        false
+    }
+
+    #[cfg(feature = "test")]
+    pub fn set_benchmark_ipc_samples(&self, layout: Option<bool>) {
+        self.benchmark_samples_layout.store(
+            match layout {
+                None => 1,
+                Some(false) => 2,
+                Some(true) => 3,
+            },
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
+    pub(crate) fn ipc_samples(&self) -> Option<bool> {
+        #[cfg(feature = "test")]
+        return match self
+            .benchmark_samples_layout
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            1 => None,
+            2 => Some(false),
+            3 => Some(true),
+            _ => std::env::var_os("MITO_BENCH_IPC_SAMPLES")
+                .map(|_| std::env::var_os("MITO_BENCH_COMPRESS_IPC_SAMPLES").is_some()),
+        };
+        #[cfg(not(feature = "test"))]
+        None
     }
 
     /// Attaches the engine's deletion-time protection provider for local purging.
@@ -412,6 +490,7 @@ impl AccessLayer {
             return crate::sst::narthex::write_samples(
                 self,
                 request,
+                metrics,
                 context.guard,
                 context.cancellation,
             )

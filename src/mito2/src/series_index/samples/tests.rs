@@ -2742,3 +2742,89 @@ async fn histogram_reservation_releases_read_ahead() {
     drop(batches);
     assert_eq!(0, pool.reserved());
 }
+
+#[tokio::test]
+async fn compressed_key_pages_preserve_exact_series_and_rows() {
+    let store = store();
+    let metadata = metadata();
+    let format = ColumnarSamplesFormat {
+        compress_keys: true,
+        ..Default::default()
+    };
+    // Many short series make the logical area cross a key page boundary.
+    let rows: Vec<_> = (1..=8192u64)
+        .map(|series| (1, series, 100, series, 0, Some(series)))
+        .collect();
+    let handle = build(
+        &format,
+        &store,
+        metadata.clone(),
+        &[batch(&metadata, &rows, true)],
+    )
+    .await;
+    let descriptor = manifest(&store, &handle).await;
+    assert_eq!(super::KEY_PAGES_VERSION, descriptor.version);
+    let reader = format.reader(store.clone(), handle).await.unwrap();
+    let result = reader
+        .read(full_request())
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(rows, collect_rows(&result));
+
+    let selected = result[4096].key.clone();
+    let request = SamplesReadRequest {
+        keys: Some(std::collections::BTreeSet::from([selected])),
+        ..full_request()
+    };
+    let result = reader
+        .read(request)
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(vec![rows[4096]], collect_rows(&result));
+}
+
+#[tokio::test]
+async fn ipc_pages_round_trip_with_series_spanning_pages() {
+    for compress in [false, true] {
+        let store = store();
+        let meta = metadata();
+        let format = ColumnarSamplesFormat {
+            ipc_samples: Some(compress),
+            ..Default::default()
+        };
+        let mut rows: Vec<_> = (0..1100)
+            .map(|i| (1, 7, i, 2, (i % 2) as u8, (i % 3 != 0).then_some(i as u64)))
+            .collect();
+        rows.push((1, 8, 0, 1, 0, Some(99)));
+        let handle = build(&format, &store, meta.clone(), &[batch(&meta, &rows, true)]).await;
+        assert_eq!(
+            super::IPC_PAGES_VERSION,
+            manifest(&store, &handle).await.version
+        );
+        let reader = format.reader(store, handle).await.unwrap();
+        let batches = reader
+            .read(full_request())
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert_eq!(collect_rows(&batches), rows);
+        let request = SamplesReadRequest {
+            keys: Some(std::collections::BTreeSet::from([batches[0].key.clone()])),
+            start: Some(1023),
+            end: Some(1025),
+            ..full_request()
+        };
+        let filtered = reader
+            .read(request)
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert_eq!(collect_rows(&filtered), rows[1023..1025]);
+    }
+}

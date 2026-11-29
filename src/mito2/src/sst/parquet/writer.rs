@@ -606,8 +606,12 @@ where
 
             // Finish indexer and writer.
             // safety: writer and index can only be both present or not.
+            let timed =
+                cfg!(feature = "test") && std::env::var_os("MITO_BENCH_STAGE_TIMERS").is_some();
             let index_output = self.current_indexer.as_mut().unwrap().finish().await;
             self.check_cancelled()?;
+            let flush_start =
+                timed.then(|| (Instant::now(), self.bytes_written.load(Ordering::Relaxed)));
             self.writer
                 .as_mut()
                 .context(UnexpectedSnafu {
@@ -617,6 +621,11 @@ where
                 .await
                 .map_err(map_write_error)?;
             self.check_cancelled()?;
+            let finish_start = flush_start.map(|(start, bytes_before)| {
+                let end = Instant::now();
+                let bytes_after = self.bytes_written.load(Ordering::Relaxed);
+                (end, end - start, bytes_after, bytes_after - bytes_before)
+            });
             // Keep the upload owned until finalization succeeds, so an error
             // still reaches the common abort path.
             let writer = self.writer.as_mut().context(UnexpectedSnafu {
@@ -631,6 +640,16 @@ where
                 writer.append_key_value_metadata(kv);
             }
             let parquet_metadata = writer.finish().await.map_err(map_write_error)?;
+            if let Some((start, flush, bytes_after_flush, flush_bytes)) = finish_start {
+                common_telemetry::info!(
+                    rows = stats.num_rows,
+                    flush = ?flush,
+                    finish = ?start.elapsed(),
+                    flush_bytes,
+                    finish_bytes = self.bytes_written.load(Ordering::Relaxed) - bytes_after_flush,
+                    "Parquet writer finalization stages"
+                );
+            }
             self.writer.take();
             let file_size = self.bytes_written.load(Ordering::Relaxed) as u64;
             if self.memory.limits.is_some() {

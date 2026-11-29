@@ -15,6 +15,7 @@
 //! Streaming sample writing with bounded blocks and owned outputs.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use datatypes::arrow::array::{
@@ -26,7 +27,6 @@ use datatypes::arrow::datatypes::{DataType, UInt32Type};
 use datatypes::arrow::record_batch::RecordBatch;
 use datatypes::prelude::DataType as _;
 use datatypes::timestamp::timestamp_array_to_primitive;
-use mito_codec::row_converter::SparseOffsetsCache;
 use object_store::ObjectStore;
 use snafu::ResultExt;
 use store_api::metadata::RegionMetadataRef;
@@ -36,15 +36,16 @@ use crate::error::{ComputeArrowSnafu, Result, SerdeJsonSnafu};
 use crate::series_index::artifact::{ArtifactFormat, ArtifactMetadata, ArtifactObject};
 use crate::series_index::artifact_writer::Outputs;
 use crate::series_index::format::FormatWriter;
-use crate::series_index::identity::{ExactSeriesKey, IdentityEncoding, decode_series_id};
+use crate::series_index::identity::{ExactSeriesKey, IdentityEncoding};
 use crate::series_index::samples::histogram::ChunkBound;
 use crate::series_index::samples::metadata::{
     self, Block, Column, KeyRef, Page, PageReference, pack,
 };
 use crate::series_index::samples::{
-    ColumnarSamplesFormat, FLOAT64_ENCODING, MANIFEST_LIMIT, Manifest, MetricSeriesId, Part,
-    TimestampColumn, TimestampUnit, VERSION, ValueColumn, codec, histogram, invalid, require,
-    valid_rows,
+    ColumnarSamplesFormat, FLOAT64_ENCODING, KEY_PAGES_VERSION, MANIFEST_LIMIT, Manifest,
+    MetricSeriesId, PAGED_RAW_KEYS_VERSION, Part, RAW_KEYS_VERSION, TimestampColumn, TimestampUnit,
+    VERSION, ValueColumn, checksummed_keys, codec, histogram, invalid, ipc_pages, key_pages,
+    require, valid_rows,
 };
 
 use crate::sst::DEFAULT_WRITE_BUFFER_SIZE;
@@ -80,6 +81,21 @@ impl SampleBuffer {
     }
 }
 
+#[derive(Default)]
+struct BlockScratch {
+    timestamps: Vec<i64>,
+    sequences: Vec<u64>,
+    operations: Vec<u8>,
+    encoded: Vec<u8>,
+    compressed: Vec<u8>,
+}
+
+#[derive(Default)]
+struct DescriptorScratch {
+    raw: Vec<u8>,
+    compressed: Vec<u8>,
+}
+
 struct Row {
     id: MetricSeriesId,
     time: i64,
@@ -96,6 +112,16 @@ enum PendingField {
     },
 }
 impl PendingField {
+    fn clear(&mut self) {
+        match self {
+            Self::Float(values) => values.clear(),
+            Self::Histogram { runs, bound } => {
+                runs.clear();
+                *bound = ChunkBound::default();
+            }
+        }
+    }
+
     fn new(field: &ValueColumn) -> Self {
         if field.is_histogram() {
             Self::Histogram {
@@ -112,13 +138,53 @@ enum FieldInput<'a> {
     Float(&'a Float64Array),
     Histogram(&'a ArrayRef, &'a StructArray),
 }
+#[derive(Default)]
+pub(crate) struct SamplesWriteTimings {
+    pub(crate) encode_blocks: Duration,
+    pub(crate) encode_keys: Duration,
+    pub(crate) descriptors: Duration,
+    pub(crate) append_chunks: Duration,
+    pub(crate) append_key: Duration,
+    pub(crate) row_ingestion: Duration,
+    pub(crate) flush_blocks: Duration,
+    pub(crate) finish_groups: Duration,
+    pub(crate) key_area: Duration,
+    pub(crate) part_close: Duration,
+    pub(crate) manifest_publish: Duration,
+    pub(crate) part_tail_write: Duration,
+    pub(crate) key_output: Duration,
+    pub(crate) ipc_sample_bytes: u64,
+    pub(crate) ipc_key_bytes: u64,
+    pub(crate) ipc_directory_bytes: u64,
+    pub(crate) ipc_visible_buffers: usize,
+    pub(crate) part_directory: Duration,
+    pub(crate) sample_preparation: Duration,
+    pub(crate) part_close_wait: Duration,
+    pub(crate) part_tail_bytes: usize,
+    pub(crate) descriptor_bounds: Duration,
+    pub(crate) descriptor_serialize: Duration,
+    pub(crate) descriptor_pages: usize,
+    pub(crate) sample_blocks: usize,
+    pub(crate) descriptor_raw_bytes: usize,
+    pub(crate) descriptor_stored_bytes: usize,
+    pub(crate) nested_group_and_part: Duration,
+}
+
 pub(crate) struct SamplesWriter {
+    timings: SamplesWriteTimings,
+    scratch: Option<BlockScratch>,
+    descriptor_scratch: Option<DescriptorScratch>,
+    stage_timers: bool,
+    ipc_pages: Option<ipc_pages::Encoder>,
+    contiguous_payload: bool,
+    skip_block_id_scan: bool,
+    descriptor_compressor: Option<zstd::bulk::Compressor<'static>>,
     options: ColumnarSamplesFormat,
     manifest: Manifest,
     outputs: Outputs,
     compressor: zstd::bulk::Compressor<'static>,
+    key_compressor: Option<zstd::bulk::Compressor<'static>>,
     output_buffer: SampleBuffer,
-    offsets: SparseOffsetsCache,
     /// Canonical sparse key of the series that owns `rows` and `last`.
     series_key: Option<ExactSeriesKey>,
     rows: Vec<Row>,
@@ -171,11 +237,31 @@ impl SamplesWriter {
             .map(ValueColumn::new)
             .collect::<Result<Vec<_>>>()?;
         let pending_fields = fields.iter().map(PendingField::new).collect();
+        let no_key_checksum =
+            cfg!(feature = "test") && std::env::var_os("MITO_BENCH_NO_KEY_CHECKSUM").is_some();
+        let ipc = options
+            .ipc_samples
+            .map(ipc_pages::Encoder::new)
+            .transpose()?;
+        let ipc_samples = ipc.is_some();
         let manifest = Manifest {
             prefix: prefix.to_string(),
             format: ArtifactFormat::ColumnarSamples,
-            version: VERSION,
-            identity_encoding: IdentityEncoding::CURRENT_SAMPLES,
+            version: if ipc_samples {
+                super::IPC_PAGES_VERSION
+            } else {
+                match (options.compress_keys, no_key_checksum) {
+                    (true, true) => PAGED_RAW_KEYS_VERSION,
+                    (true, false) => KEY_PAGES_VERSION,
+                    (false, true) => RAW_KEYS_VERSION,
+                    (false, false) => VERSION,
+                }
+            },
+            identity_encoding: if options.compress_keys && !ipc_samples {
+                IdentityEncoding::ExactSparseKeyPages
+            } else {
+                IdentityEncoding::CURRENT_SAMPLES
+            },
             region_id: metadata.region_id.as_u64(),
             source_file_id,
             generation,
@@ -197,8 +283,48 @@ impl SamplesWriter {
             manifest_bytes <= MANIFEST_LIMIT,
             "samples schema exceeds manifest limit",
         )?;
+        let key_compressor = if options.compress_keys {
+            Some(
+                zstd::bulk::Compressor::new(1)
+                    .map_err(|error| invalid(format!("sample key compressor: {error}")))?,
+            )
+        } else {
+            None
+        };
+        #[cfg(feature = "test")]
+        let (reuse_buffers, reuse_descriptors, stage_timers, fast_descriptors) = (
+            std::env::var_os("MITO_BENCH_REUSE_SAMPLES").is_some(),
+            std::env::var_os("MITO_BENCH_REUSE_DESCRIPTORS").is_some(),
+            std::env::var_os("MITO_BENCH_STAGE_TIMERS").is_some(),
+            std::env::var_os("MITO_BENCH_FAST_DESCRIPTORS").is_some(),
+        );
+        #[cfg(not(feature = "test"))]
+        let (reuse_buffers, reuse_descriptors, stage_timers, fast_descriptors) =
+            (false, false, false, false);
+        #[cfg(feature = "test")]
+        let contiguous_payload = std::env::var_os("MITO_BENCH_CONTIGUOUS_PAYLOAD").is_some();
+        #[cfg(not(feature = "test"))]
+        let contiguous_payload = false;
+        let descriptor_compressor = if fast_descriptors {
+            Some(
+                zstd::bulk::Compressor::new(1)
+                    .map_err(|e| invalid(format!("descriptor compression: {e}")))?,
+            )
+        } else {
+            None
+        };
         Ok(Self {
+            scratch: (reuse_buffers || contiguous_payload).then(BlockScratch::default),
+            descriptor_scratch: reuse_descriptors.then(DescriptorScratch::default),
+            stage_timers,
+            ipc_pages: ipc,
+            contiguous_payload,
+            skip_block_id_scan: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_SKIP_BLOCK_ID_SCAN").is_some(),
+            descriptor_compressor,
+            timings: Default::default(),
             options,
+            key_compressor,
             manifest,
             outputs: Outputs {
                 store,
@@ -210,7 +336,6 @@ impl SamplesWriter {
             compressor: zstd::bulk::Compressor::new(3)
                 .map_err(|e| invalid(format!("sample compression: {e}")))?,
             output_buffer: SampleBuffer::default(),
-            offsets: SparseOffsetsCache::new(),
             series_key: None,
             rows: Vec::new(),
             fields: pending_fields,
@@ -228,6 +353,72 @@ impl SamplesWriter {
             failed: false,
         })
     }
+    async fn write_ipc_batch(&mut self, batch: &RecordBatch) -> Result<()> {
+        if batch.num_rows() == 0 {
+            return Ok(());
+        }
+        let (samples, key) = ipc_pages::input_columns(batch, &self.manifest)?;
+        let page_rows = ipc_pages::Encoder::page_rows(&samples);
+        for offset in (0..samples.num_rows()).step_by(page_rows) {
+            if self.outputs.active.is_none() {
+                let id = u32::try_from(self.manifest.files.len())
+                    .map_err(|_| invalid("too many sample parts"))?;
+                self.outputs.open(self.manifest.part_path(id)).await?;
+                self.output_buffer
+                    .write(&mut self.outputs, &metadata::header(self.manifest.version))
+                    .await?;
+                self.position = metadata::HEADER_SIZE;
+            }
+            let input = samples.slice(offset, page_rows.min(samples.num_rows() - offset));
+            let start = Instant::now();
+            let encoder = self.ipc_pages.as_mut().unwrap();
+            let page = encoder.encode(&input, batch.column(key).as_ref(), offset, self.position)?;
+            self.timings.encode_blocks += start.elapsed();
+            let end = page.group.root.payload.end()?;
+            self.timings.ipc_sample_bytes += page.group.payload_end - page.group.start;
+            self.timings.ipc_key_bytes += page.key_area.len() as u64;
+            self.timings.ipc_directory_bytes += page.directory.len() as u64;
+            self.timings.ipc_visible_buffers = self.timings.ipc_visible_buffers.max(
+                DEFAULT_WRITE_BUFFER_SIZE.as_bytes() as usize
+                    + page.sample.ipc_message.capacity()
+                    + page.sample.arrow_data.capacity()
+                    + page.key_area.capacity()
+                    + page.directory.capacity()
+                    + self.groups.capacity() * std::mem::size_of::<metadata::Group>(),
+            );
+            let length = page.sample.ipc_message.len();
+            self.output_buffer
+                .write(&mut self.outputs, &(length as u64).to_le_bytes())
+                .await?;
+            self.output_buffer
+                .write(&mut self.outputs, &page.sample.ipc_message)
+                .await?;
+            self.output_buffer
+                .write(
+                    &mut self.outputs,
+                    &[0; 7][..length.next_multiple_of(8) - length],
+                )
+                .await?;
+            self.output_buffer
+                .write(&mut self.outputs, &page.sample.arrow_data)
+                .await?;
+            self.output_buffer
+                .write(&mut self.outputs, &page.key_area)
+                .await?;
+            self.output_buffer
+                .write(&mut self.outputs, &page.directory)
+                .await?;
+            encoder.recycle_key_area(page.key_area);
+            self.groups.push(page.group);
+            self.position = end;
+            if self.position >= self.options.part_bytes || self.groups.len() == metadata::MAX_GROUPS
+            {
+                self.finish_part().await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn write_batch(&mut self, batch: &RecordBatch) -> Result<()> {
         require(batch.num_columns() >= 4, "samples require flat batches")?;
         let column = |name: &str| {
@@ -304,9 +495,8 @@ impl SamplesWriter {
                 .as_ref()
                 .is_none_or(|current| current.bytes() != key);
             if new_series {
-                // Validate the whole key once per series: identity is the exact key, and a
-                // malformed one must not reach a block descriptor.
-                let exact = ExactSeriesKey::from_sparse_key(key, &mut self.offsets)?;
+                let exact = ExactSeriesKey::from_prevalidated_sparse_key(key)
+                    .ok_or_else(|| invalid("sample series key is shorter than its ID fields"))?;
                 if self.last.is_some() {
                     // Rows arrive in canonical sparse-key order.
                     let previous = self
@@ -334,7 +524,11 @@ impl SamplesWriter {
                     )?;
                     id
                 }
-                _ => decode_series_id(key, &mut self.offsets)?,
+                _ => self
+                    .series_key
+                    .as_ref()
+                    .ok_or_else(|| invalid("missing sample series key"))?
+                    .id(),
             };
             let mut bounds = self.histogram_bounds(&fields, i);
             if self.rows.len() == self.options.block_rows
@@ -396,26 +590,66 @@ impl SamplesWriter {
         if self.rows.is_empty() {
             return Ok(());
         }
-        let rows = std::mem::take(&mut self.rows);
-        let fields = std::mem::replace(
-            &mut self.fields,
-            self.manifest.fields.iter().map(PendingField::new).collect(),
-        );
+        let start = self.stage_timers.then(|| {
+            (
+                Instant::now(),
+                self.timings.finish_groups + self.timings.part_close,
+            )
+        });
+        let result = self.flush_block_inner().await;
+        if let Some((start, nested)) = start {
+            self.timings.flush_blocks += start.elapsed();
+            self.timings.sample_blocks += 1;
+            self.timings.nested_group_and_part +=
+                self.timings.finish_groups + self.timings.part_close - nested;
+        }
+        result
+    }
+
+    async fn flush_block_inner(&mut self) -> Result<()> {
+        let mut rows = std::mem::take(&mut self.rows);
+        let mut fields = if self.scratch.is_some() {
+            std::mem::take(&mut self.fields)
+        } else {
+            std::mem::replace(
+                &mut self.fields,
+                self.manifest.fields.iter().map(PendingField::new).collect(),
+            )
+        };
         let key = self
             .series_key
             .as_ref()
             .ok_or_else(|| invalid("sample block has no series key"))?;
-        let (mut block, chunks) = encode_block(
+        let started = Instant::now();
+        let (mut block, chunks, preparation) = encode_block(
             &rows,
-            fields,
+            &fields,
             key,
             &self.manifest,
             self.ordinal,
             &mut self.compressor,
+            self.scratch.as_mut(),
+            self.contiguous_payload,
+            self.skip_block_id_scan,
+            self.stage_timers,
         )?;
+        self.timings.sample_preparation += preparation;
+        if self.scratch.is_some() {
+            rows.clear();
+            fields.iter_mut().for_each(PendingField::clear);
+            self.rows = rows;
+            self.fields = fields;
+        }
+        self.timings.encode_blocks += started.elapsed();
         // Bytes one copy of this series' key costs in a part's key area: the key and its stored
         // checksum.
-        let key_len = key.bytes().len() as u64 + metadata::KEY_CHECKSUM_BYTES;
+        let checksummed = checksummed_keys(self.manifest.version);
+        let key_len = key.bytes().len() as u64
+            + if checksummed {
+                metadata::KEY_CHECKSUM_BYTES
+            } else {
+                0
+            };
         self.ordinal = self
             .ordinal
             .checked_add(1)
@@ -450,15 +684,35 @@ impl SamplesWriter {
                 .map_err(|_| invalid("too many sample parts"))?;
             self.outputs.open(self.manifest.part_path(id)).await?;
             self.output_buffer
-                .write(&mut self.outputs, &metadata::header())
+                .write(&mut self.outputs, &metadata::header(self.manifest.version))
                 .await?;
             self.position = metadata::HEADER_SIZE;
         }
-        for (column, chunk) in block.columns.iter_mut().zip(chunks) {
-            column.payload.offset = self.position;
-            self.position = column.payload.end()?;
-            self.output_buffer.write(&mut self.outputs, &chunk).await?;
+        let append_start = self.stage_timers.then(Instant::now);
+        if self.contiguous_payload {
+            let end = self
+                .position
+                .checked_add(chunks.bytes.len() as u64)
+                .ok_or_else(|| invalid("sample payload offset overflow"))?;
+            for column in &mut block.columns {
+                column.payload.offset += self.position;
+            }
+            self.output_buffer
+                .write(&mut self.outputs, &chunks.bytes)
+                .await?;
+            self.position = end;
+            self.scratch.as_mut().unwrap().encoded = chunks.bytes;
+        } else {
+            for (column, chunk) in block.columns.iter_mut().zip(chunks.columns) {
+                column.payload.offset = self.position;
+                self.position = column.payload.end()?;
+                self.output_buffer.write(&mut self.outputs, &chunk).await?;
+            }
         }
+        if let Some(start) = append_start {
+            self.timings.append_chunks += start.elapsed();
+        }
+        let key_start = self.stage_timers.then(Instant::now);
         if !new_series && let Some(previous) = self.leaves.last().and_then(|leaf| leaf.last()) {
             block.key = previous.key;
         } else {
@@ -469,8 +723,13 @@ impl SamplesWriter {
                 .bytes();
             block.key.offset = self.keys.len() as u64;
             self.keys.extend_from_slice(key);
-            self.keys
-                .extend_from_slice(&codec::checksum(key).to_le_bytes());
+            if checksummed {
+                self.keys
+                    .extend_from_slice(&codec::checksum(key).to_le_bytes());
+            }
+        }
+        if let Some(start) = key_start {
+            self.timings.append_key += start.elapsed();
         }
         if self.leaves.is_empty() || self.leaf_bytes + size > self.options.page_bytes {
             self.leaves.push(Vec::new());
@@ -493,23 +752,72 @@ impl SamplesWriter {
         Ok(())
     }
     async fn write_page(&mut self, page: Page) -> Result<PageReference> {
+        let descriptor_start = self.stage_timers.then(Instant::now);
         let bounds = page.bounds()?;
-        let (payload, bytes) = pack(&mut self.compressor, &page.encode(), self.position, 1, true)?;
+        let after_bounds = self.stage_timers.then(Instant::now);
+        if let (Some(start), Some(end)) = (descriptor_start, after_bounds) {
+            self.timings.descriptor_bounds += end - start;
+        }
+        let compressor = self
+            .descriptor_compressor
+            .as_mut()
+            .unwrap_or(&mut self.compressor);
+        let allocated;
+        let (payload, bytes) = if let Some(scratch) = self.descriptor_scratch.as_mut() {
+            page.encode_into(&mut scratch.raw);
+            if let Some(start) = after_bounds {
+                self.timings.descriptor_serialize += start.elapsed();
+                self.timings.descriptor_raw_bytes += scratch.raw.len();
+            }
+            metadata::pack_page_into(
+                compressor,
+                &scratch.raw,
+                &mut scratch.compressed,
+                self.position,
+            )?
+        } else {
+            let (payload, bytes) = pack(compressor, &page.encode(), self.position, 1, true)?;
+            allocated = bytes;
+            (payload, allocated.as_slice())
+        };
+        if let Some(start) = descriptor_start {
+            self.timings.descriptors += start.elapsed();
+            self.timings.descriptor_pages += 1;
+            self.timings.descriptor_stored_bytes += bytes.len();
+        }
         self.position = payload.end()?;
-        self.output_buffer.write(&mut self.outputs, &bytes).await?;
+        self.output_buffer.write(&mut self.outputs, bytes).await?;
         Ok(PageReference { bounds, payload })
     }
     async fn finish_group(&mut self) -> Result<()> {
         if self.leaves.is_empty() {
             return Ok(());
         }
+        let group_start = self.stage_timers.then(Instant::now);
         let payload_end = self.position;
+        let raw_keys = std::mem::take(&mut self.keys);
+        let stored_keys = match &mut self.key_compressor {
+            Some(compressor) => {
+                let started = Instant::now();
+                let encoded = key_pages::encode(&raw_keys, compressor)?;
+                self.timings.encode_keys += started.elapsed();
+                encoded
+            }
+            None => raw_keys,
+        };
         let key_end = payload_end
-            .checked_add(self.keys.len() as u64)
+            .checked_add(stored_keys.len() as u64)
             .ok_or_else(|| invalid("sample key area overflow"))?;
+        let output_start = self.stage_timers.then(Instant::now);
         self.output_buffer
-            .write(&mut self.outputs, &std::mem::take(&mut self.keys))
+            .write(&mut self.outputs, &stored_keys)
             .await?;
+        if let Some(start) = output_start {
+            self.timings.key_output += start.elapsed();
+        }
+        if let Some(start) = group_start {
+            self.timings.key_area += start.elapsed();
+        }
         self.position = key_end;
         let mut children = Vec::with_capacity(self.leaves.len());
         for mut leaf in std::mem::take(&mut self.leaves) {
@@ -542,6 +850,9 @@ impl SamplesWriter {
         self.group_blocks = 0;
         self.descriptor_bytes = 0;
         self.leaf_bytes = 12;
+        if let Some(start) = group_start {
+            self.timings.finish_groups += start.elapsed();
+        }
         Ok(())
     }
     async fn finish_part(&mut self) -> Result<()> {
@@ -550,14 +861,29 @@ impl SamplesWriter {
         if groups.is_empty() {
             return Ok(());
         }
+        let part_start = self.stage_timers.then(Instant::now);
         let bytes = metadata::encode_directory(&groups);
+        if let Some(start) = part_start {
+            self.timings.part_directory += start.elapsed();
+        }
         let file_length = self
             .position
             .checked_add(bytes.len() as u64)
             .ok_or_else(|| invalid("sample part length overflow"))?;
+        let tail_start = self.stage_timers.then(Instant::now);
+        if self.stage_timers {
+            self.timings.part_tail_bytes += self.output_buffer.bytes.len() + bytes.len();
+        }
         self.output_buffer.write(&mut self.outputs, &bytes).await?;
         self.output_buffer.flush(&mut self.outputs).await?;
+        let close_start = self.stage_timers.then(Instant::now);
+        if let (Some(start), Some(end)) = (tail_start, close_start) {
+            self.timings.part_tail_write += end - start;
+        }
         self.outputs.close().await?;
+        if let Some(start) = close_start {
+            self.timings.part_close_wait += start.elapsed();
+        }
         let part_id = u32::try_from(self.manifest.files.len())
             .map_err(|_| invalid("too many sample parts"))?;
         let part = Part::from_groups(part_id, file_length, &groups)?;
@@ -569,12 +895,16 @@ impl SamplesWriter {
         )?;
         self.manifest.files.push(part);
         self.position = 0;
+        if let Some(start) = part_start {
+            self.timings.part_close += start.elapsed();
+        }
         Ok(())
     }
     async fn complete(&mut self) -> Result<ArtifactMetadata> {
         require(!self.failed, "sample writer failed previously")?;
         self.flush_block().await?;
         self.finish_part().await?;
+        let manifest_start = self.stage_timers.then(Instant::now);
         let bytes = serde_json::to_vec(&self.manifest).context(SerdeJsonSnafu)?;
         require(
             bytes.len() <= MANIFEST_LIMIT,
@@ -598,12 +928,29 @@ impl SamplesWriter {
         self.outputs.write(bytes).await?;
         self.outputs.close().await?;
         self.outputs.commit().await;
+        if let Some(start) = manifest_start {
+            self.timings.manifest_publish += start.elapsed();
+        }
         Ok(ArtifactMetadata {
             format: ArtifactFormat::ColumnarSamples,
             generation: self.manifest.generation,
             objects,
             file_size,
         })
+    }
+}
+
+impl SamplesWriter {
+    pub(crate) async fn finish_with_timings(
+        mut self: Box<Self>,
+    ) -> Result<(ArtifactMetadata, SamplesWriteTimings)> {
+        let result = self.complete().await;
+        if result.is_err()
+            && let Err(error) = self.outputs.cleanup().await
+        {
+            common_telemetry::warn!(error; "Cleaning failed samples build");
+        }
+        result.map(|artifact| (artifact, self.timings))
     }
 }
 
@@ -628,37 +975,55 @@ impl FormatWriter for SamplesWriter {
     async fn write(&mut self, batch: &RecordBatch) -> Result<()> {
         require(!self.failed, "sample writer failed previously")?;
         self.failed = true;
-        let result = self.write_batch(batch).await;
+        let start = self
+            .stage_timers
+            .then(|| (Instant::now(), self.timings.flush_blocks));
+        let result = if self.ipc_pages.is_some() {
+            self.write_ipc_batch(batch).await
+        } else {
+            self.write_batch(batch).await
+        };
+        if let Some((start, blocks)) = start {
+            self.timings.row_ingestion += start.elapsed() - (self.timings.flush_blocks - blocks);
+        }
         if result.is_ok() {
             self.failed = false;
         }
         result
     }
-    async fn finish(mut self: Box<Self>) -> Result<ArtifactMetadata> {
-        let result = self.complete().await;
-        if result.is_err()
-            && let Err(error) = self.outputs.cleanup().await
-        {
-            common_telemetry::warn!(error; "Cleaning failed samples build");
-        }
-        result
+    async fn finish(self: Box<Self>) -> Result<ArtifactMetadata> {
+        self.finish_with_timings()
+            .await
+            .map(|(artifact, _)| artifact)
     }
     async fn abort(mut self: Box<Self>) -> Result<()> {
         self.outputs.cleanup().await
     }
 }
+#[derive(Default)]
+struct EncodedChunks {
+    columns: Vec<Vec<u8>>,
+    bytes: Vec<u8>,
+}
+
 fn encode_block(
     rows: &[Row],
-    fields: Vec<PendingField>,
+    fields: &[PendingField],
     key: &ExactSeriesKey,
     manifest: &Manifest,
     ordinal: u64,
     compressor: &mut zstd::bulk::Compressor<'_>,
-) -> Result<(Block, Vec<Vec<u8>>)> {
+    scratch: Option<&mut BlockScratch>,
+    contiguous: bool,
+    skip_block_id_scan: bool,
+    stage_timers: bool,
+) -> Result<(Block, EncodedChunks, Duration)> {
+    let started = stage_timers.then(Instant::now);
+    let mut preparation = Duration::ZERO;
     let first = rows.first().ok_or_else(|| invalid("empty sample block"))?;
     let last = rows.last().ok_or_else(|| invalid("empty sample block"))?;
     require(
-        rows.iter().all(|row| row.id == key.id()),
+        skip_block_id_scan || rows.iter().all(|row| row.id == key.id()),
         "sample block mixes series",
     )?;
     let mut block = Block {
@@ -674,26 +1039,97 @@ fn encode_block(
         rows: rows.len() as u32,
         columns: Vec::new(),
     };
-    let mut chunks = Vec::new();
-    let mut push = |role, id, encoding, bytes: Vec<u8>, nulls| -> Result<()> {
-        let (payload, bytes) = pack(compressor, &bytes, 0, encoding, false)?;
+    let mut chunks = EncodedChunks::default();
+    let mut push = |role,
+                    id,
+                    encoding,
+                    bytes: &mut Vec<u8>,
+                    nulls,
+                    start,
+                    compressed: &mut Vec<u8>|
+     -> Result<()> {
+        let payload = if contiguous {
+            metadata::pack_chunk_tail(compressor, bytes, compressed, start, encoding)?
+        } else {
+            let (payload, stored) = pack(compressor, bytes, 0, encoding, false)?;
+            chunks.columns.push(stored);
+            bytes.clear();
+            payload
+        };
         block.columns.push(Column {
             role,
             id,
             payload,
             nulls,
         });
-        chunks.push(bytes);
         Ok(())
     };
-    let (encoding, bytes) = codec::encode_time(&rows.iter().map(|r| r.time).collect::<Vec<_>>());
-    push(1, manifest.timestamp.column_id, encoding, bytes, 0)?;
-    let (encoding, bytes) =
-        codec::encode_sequence(&rows.iter().map(|r| r.sequence).collect::<Vec<_>>());
-    push(2, 0, encoding, bytes, 0)?;
-    let (encoding, bytes) =
-        codec::encode_operations(&rows.iter().map(|r| r.operation).collect::<Vec<_>>());
-    push(3, 0, encoding, bytes, 0)?;
+    let mut unused_compression_buffer = Vec::new();
+    let mut scratch = scratch;
+    if let Some(scratch) = scratch.as_deref_mut() {
+        scratch.timestamps.clear();
+        scratch.sequences.clear();
+        scratch.operations.clear();
+        for row in rows {
+            scratch.timestamps.push(row.time);
+            scratch.sequences.push(row.sequence);
+            scratch.operations.push(row.operation);
+        }
+        preparation = started.map_or(Duration::ZERO, |start| start.elapsed());
+        let out = &mut scratch.encoded;
+        out.clear();
+        let start = out.len();
+        let encoding = codec::append_time(&scratch.timestamps, out);
+        push(
+            1,
+            manifest.timestamp.column_id,
+            encoding,
+            out,
+            0,
+            start,
+            &mut scratch.compressed,
+        )?;
+        let start = out.len();
+        let encoding = codec::append_sequence(&scratch.sequences, out);
+        push(2, 0, encoding, out, 0, start, &mut scratch.compressed)?;
+        let start = out.len();
+        let encoding = codec::append_operations(&scratch.operations, out);
+        push(3, 0, encoding, out, 0, start, &mut scratch.compressed)?;
+    } else {
+        let (encoding, mut bytes) =
+            codec::encode_time(&rows.iter().map(|r| r.time).collect::<Vec<_>>());
+        push(
+            1,
+            manifest.timestamp.column_id,
+            encoding,
+            &mut bytes,
+            0,
+            0,
+            &mut unused_compression_buffer,
+        )?;
+        let (encoding, mut bytes) =
+            codec::encode_sequence(&rows.iter().map(|r| r.sequence).collect::<Vec<_>>());
+        push(
+            2,
+            0,
+            encoding,
+            &mut bytes,
+            0,
+            0,
+            &mut unused_compression_buffer,
+        )?;
+        let (encoding, mut bytes) =
+            codec::encode_operations(&rows.iter().map(|r| r.operation).collect::<Vec<_>>());
+        push(
+            3,
+            0,
+            encoding,
+            &mut bytes,
+            0,
+            0,
+            &mut unused_compression_buffer,
+        )?;
+    }
     for (field, pending) in manifest.fields.iter().zip(fields) {
         match pending {
             PendingField::Float(values) => {
@@ -703,13 +1139,30 @@ fn encode_block(
                 )?;
                 let nulls = values.iter().filter(|v| v.is_none()).count();
                 if nulls != rows.len() {
-                    push(
-                        4,
-                        field.column_id,
-                        FLOAT64_ENCODING,
-                        codec::encode_float(&values),
-                        nulls as u32,
-                    )?;
+                    if let Some(scratch) = scratch.as_deref_mut() {
+                        let start = scratch.encoded.len();
+                        codec::append_float(values, &mut scratch.encoded);
+                        push(
+                            4,
+                            field.column_id,
+                            FLOAT64_ENCODING,
+                            &mut scratch.encoded,
+                            nulls as u32,
+                            start,
+                            &mut scratch.compressed,
+                        )?;
+                    } else {
+                        let mut encoded = codec::encode_float(values);
+                        push(
+                            4,
+                            field.column_id,
+                            FLOAT64_ENCODING,
+                            &mut encoded,
+                            nulls as u32,
+                            0,
+                            &mut unused_compression_buffer,
+                        )?;
+                    }
                 }
             }
             PendingField::Histogram { runs, .. } => {
@@ -725,18 +1178,38 @@ fn encode_block(
                 require(array.len() == rows.len(), "sample field row count mismatch")?;
                 // An all-null field has no chunk, as for Float64 fields.
                 if array.null_count() != rows.len() {
-                    push(
-                        4,
-                        field.column_id,
-                        histogram::ENCODING,
-                        histogram::encode(array)?,
-                        array.null_count() as u32,
-                    )?;
+                    let mut encoded = histogram::encode(array)?;
+                    if let Some(scratch) = scratch.as_deref_mut().filter(|_| contiguous) {
+                        let start = scratch.encoded.len();
+                        scratch.encoded.extend_from_slice(&encoded);
+                        push(
+                            4,
+                            field.column_id,
+                            histogram::ENCODING,
+                            &mut scratch.encoded,
+                            array.null_count() as u32,
+                            start,
+                            &mut scratch.compressed,
+                        )?;
+                    } else {
+                        push(
+                            4,
+                            field.column_id,
+                            histogram::ENCODING,
+                            &mut encoded,
+                            array.null_count() as u32,
+                            0,
+                            &mut unused_compression_buffer,
+                        )?;
+                    }
                 }
             }
         }
     }
-    Ok((block, chunks))
+    if let Some(scratch) = scratch.filter(|_| contiguous) {
+        chunks.bytes = std::mem::take(&mut scratch.encoded);
+    }
+    Ok((block, chunks, preparation))
 }
 
 #[cfg(test)]

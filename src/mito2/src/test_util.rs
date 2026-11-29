@@ -1824,3 +1824,366 @@ pub(crate) fn mock_schema_metadata_manager() -> (Arc<SchemaMetadataManager>, KvB
         kv_backend as KvBackendRef,
     )
 }
+
+/// Decode a bounded prefix of an existing Narthex SST into the same flat batch shape
+/// used by the Parquet writer. The source store is only used for reads.
+pub async fn read_narthex_sst_fixture(
+    region_path: &std::path::Path,
+    file: crate::sst::file::FileMeta,
+    metadata: &store_api::metadata::RegionMetadata,
+    row_limit: usize,
+) -> Vec<datatypes::arrow::record_batch::RecordBatch> {
+    use datatypes::arrow::array::{ArrayRef, BinaryArray, DictionaryArray, UInt32Array};
+    use datatypes::arrow::compute::concat_batches;
+    use datatypes::arrow::datatypes::UInt32Type;
+    use datatypes::arrow::record_batch::RecordBatch;
+    use futures::TryStreamExt;
+
+    use crate::series_index::format::{SamplesFormatReader, SamplesReadRequest};
+    use crate::series_index::samples::reader::SamplesReader;
+    use crate::sst::file::FileHandle;
+    use crate::sst::file_purger::NoopFilePurger;
+    use crate::sst::{FlatSchemaOptions, to_flat_sst_arrow_schema};
+
+    const BATCH_ROWS: usize = 8192;
+    let store = ObjectStore::new(Fs::default().root(region_path.to_str().unwrap())).unwrap();
+    let reader = SamplesReader::open(store, FileHandle::new(file, Arc::new(NoopFilePurger)), "")
+        .await
+        .unwrap();
+    let schema = to_flat_sst_arrow_schema(
+        metadata,
+        &FlatSchemaOptions::from_encoding(metadata.primary_key_encoding),
+    );
+    let projection = schema
+        .fields()
+        .iter()
+        .filter(|field| field.name() != "__primary_key")
+        .map(|field| field.name().clone())
+        .collect();
+    let mut stream = reader
+        .read(SamplesReadRequest {
+            projection,
+            ..Default::default()
+        })
+        .unwrap();
+    let mut batches = Vec::new();
+    let mut pending = Vec::new();
+    let mut pending_rows = 0;
+    let mut remaining = row_limit;
+    while remaining > 0 {
+        let Some(sample) = stream.try_next().await.unwrap() else {
+            break;
+        };
+        let mut offset = 0;
+        while offset < sample.num_rows() && remaining > 0 {
+            let rows = (sample.num_rows() - offset)
+                .min(BATCH_ROWS - pending_rows)
+                .min(remaining);
+            let columns: Vec<ArrayRef> = schema
+                .fields()
+                .iter()
+                .map(|field| {
+                    if field.name() == "__primary_key" {
+                        return Arc::new(DictionaryArray::<UInt32Type>::new(
+                            UInt32Array::from(vec![0; rows]),
+                            Arc::new(BinaryArray::from_vec(vec![sample.key.bytes()])),
+                        )) as ArrayRef;
+                    }
+                    sample
+                        .column_by_name(field.name())
+                        .unwrap()
+                        .slice(offset, rows)
+                })
+                .collect();
+            pending.push(RecordBatch::try_new(schema.clone(), columns).unwrap());
+            offset += rows;
+            pending_rows += rows;
+            remaining -= rows;
+            if pending_rows == BATCH_ROWS {
+                batches.push(concat_batches(&schema, &pending).unwrap());
+                pending.clear();
+                pending_rows = 0;
+            }
+        }
+    }
+    if !pending.is_empty() {
+        batches.push(concat_batches(&schema, &pending).unwrap());
+    }
+    batches
+}
+
+/// Pre-resolved exact keys for a fixture series selection.
+pub struct BenchSeriesSelection(
+    std::collections::BTreeSet<crate::series_index::identity::ExactSeriesKey>,
+);
+
+impl BenchSeriesSelection {
+    pub fn from_keys(keys: &[Vec<u8>]) -> Self {
+        let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
+        Self(
+            keys.iter()
+                .map(|key| {
+                    crate::series_index::identity::ExactSeriesKey::from_sparse_key(
+                        key,
+                        &mut offsets,
+                    )
+                    .unwrap()
+                })
+                .collect(),
+        )
+    }
+}
+
+/// Direct samples reader used by the SST-format benchmark.
+pub struct BenchSamples {
+    reader: crate::series_index::samples::reader::SamplesReader,
+}
+
+impl BenchSamples {
+    pub async fn open(
+        store: ObjectStore,
+        region_dir: &str,
+        region_id: RegionId,
+        file: &crate::sst::parquet::SstInfo,
+        warm: bool,
+    ) -> Self {
+        use crate::cache::{CacheManager, CacheStrategy};
+        use crate::series_index::samples::reader::SamplesReader;
+        use crate::sst::file::FileHandle;
+        use crate::sst::file_purger::NoopFilePurger;
+
+        let handle = FileHandle::new(bench_file_meta(region_id, file), Arc::new(NoopFilePurger));
+        let cache = warm.then(|| {
+            CacheStrategy::EnableAll(Arc::new(
+                CacheManager::builder()
+                    .sst_meta_cache_size(64 * 1024 * 1024)
+                    .page_cache_size(256 * 1024 * 1024)
+                    .build(),
+            ))
+            .columnar_metadata()
+        });
+        Self {
+            reader: SamplesReader::open_cached(store, handle, region_dir, cache.flatten())
+                .await
+                .unwrap(),
+        }
+    }
+
+    fn read(
+        &self,
+        key: Option<&[u8]>,
+    ) -> futures::stream::BoxStream<
+        'static,
+        crate::error::Result<crate::series_index::format::SamplesBatch>,
+    > {
+        use crate::series_index::format::{SamplesFormatReader, SamplesReadRequest};
+        use crate::series_index::identity::ExactSeriesKey;
+
+        let projection = self
+            .reader
+            .schema()
+            .fields()
+            .iter()
+            .filter(|field| field.name() != "__primary_key")
+            .map(|field| field.name().clone())
+            .collect();
+        let keys = key.map(|key| {
+            let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
+            std::collections::BTreeSet::from([
+                ExactSeriesKey::from_sparse_key(key, &mut offsets).unwrap()
+            ])
+        });
+        self.reader
+            .read(SamplesReadRequest {
+                projection,
+                keys,
+                ..Default::default()
+            })
+            .unwrap()
+    }
+
+    pub async fn scan_ipc_sample_pages(&self, projection: &[String]) -> Option<usize> {
+        use futures::TryStreamExt;
+        let mut stream = self.reader.read_ipc_sample_pages(projection).unwrap()?;
+        let mut rows = 0;
+        while let Some(batch) = stream.try_next().await.unwrap() {
+            rows += batch.num_rows();
+            std::hint::black_box(batch);
+        }
+        Some(rows)
+    }
+
+    /// Scan the exact keys resolved from the requested table and TSIDs by the benchmark.
+    pub async fn scan_series_set(
+        &self,
+        table_id: Option<u32>,
+        keys: Option<&BenchSeriesSelection>,
+        projection: &[String],
+        mut consume: impl FnMut(&datatypes::arrow::record_batch::RecordBatch),
+    ) -> usize {
+        use crate::series_index::format::{SamplesFormatReader, SamplesReadRequest};
+        use futures::TryStreamExt;
+        let mut stream = self
+            .reader
+            .read(SamplesReadRequest {
+                table_id,
+                keys: keys.map(|keys| keys.0.clone()),
+                projection: projection.to_vec(),
+                ..Default::default()
+            })
+            .unwrap();
+        let mut rows = 0;
+        while let Some(batch) = stream.try_next().await.unwrap() {
+            rows += batch.num_rows();
+            consume(&batch);
+        }
+        rows
+    }
+
+    pub async fn first_key(&self) -> Vec<u8> {
+        use futures::TryStreamExt;
+
+        self.read(None)
+            .try_next()
+            .await
+            .unwrap()
+            .expect("fixture must contain a series")
+            .key
+            .bytes()
+            .to_vec()
+    }
+
+    pub async fn scan(&self, key: Option<&[u8]>) -> usize {
+        use futures::TryStreamExt;
+
+        self.read(key)
+            .try_fold(0, |rows, batch| async move { Ok(rows + batch.num_rows()) })
+            .await
+            .unwrap()
+    }
+
+    pub async fn assert_equal(&self, other: &Self, key: Option<&[u8]>) {
+        use futures::TryStreamExt;
+
+        let mut left = self.read(key);
+        let mut right = other.read(key);
+        loop {
+            let next = left.try_next().await.unwrap();
+            assert_eq!(next, right.try_next().await.unwrap());
+            if next.is_none() {
+                break;
+            }
+        }
+    }
+}
+
+/// Access the region's production SST writer for the format benchmark.
+pub fn bench_region_access_layer(
+    engine: &MitoEngine,
+    region_id: RegionId,
+) -> crate::access_layer::AccessLayerRef {
+    engine.find_region(region_id).unwrap().access_layer()
+}
+
+/// Snapshot live files for benchmark readback after compaction.
+pub fn bench_region_files(
+    engine: &MitoEngine,
+    region_id: RegionId,
+) -> Vec<crate::sst::file::FileMeta> {
+    let region = engine.find_region(region_id).unwrap();
+    region
+        .version_control
+        .current()
+        .version
+        .ssts
+        .levels()
+        .iter()
+        .flat_map(|level| level.files())
+        .map(|file| file.meta_ref().clone())
+        .collect()
+}
+
+/// Construct manifest metadata for a fixture written through the SST access layer.
+pub fn bench_file_meta(
+    region_id: RegionId,
+    file: &crate::sst::parquet::SstInfo,
+) -> crate::sst::file::FileMeta {
+    crate::sst::file::FileMeta {
+        region_id,
+        file_id: file.file_id,
+        time_range: file.time_range,
+        level: 0,
+        file_size: file.file_size,
+        max_row_group_uncompressed_size: file.max_row_group_uncompressed_size,
+        max_row_group_decoded_size: file.max_row_group_decoded_size,
+        available_indexes: file.index_metadata.build_available_indexes(),
+        indexes: file.index_metadata.build_indexes().unwrap(),
+        index_file_size: file.index_metadata.file_size,
+        index_version: 0,
+        num_rows: file.num_rows as u64,
+        num_row_groups: file.num_row_groups,
+        sequence: None,
+        partition_expr: None,
+        num_series: file.num_series,
+        primary_key_min: None,
+        primary_key_max: None,
+        preserve_row_sequence: true,
+        format: file.format.clone(),
+    }
+}
+
+/// Snapshot cumulative payload I/O counters for a single-threaded fixture replay.
+pub fn bench_samples_read_counters() -> [u64; 4] {
+    use crate::metrics::{COLUMNAR_READ_BYTES, COLUMNAR_READ_COUNT};
+
+    [
+        COLUMNAR_READ_BYTES.with_label_values(&["requested"]).get(),
+        COLUMNAR_READ_BYTES.with_label_values(&["fetched"]).get(),
+        COLUMNAR_READ_COUNT
+            .with_label_values(&["payload_cache_hits"])
+            .get(),
+        COLUMNAR_READ_COUNT
+            .with_label_values(&["payload_cache_misses"])
+            .get(),
+    ]
+}
+
+/// Count batch fetches served by the Narthex sample, key and payload paths.
+pub fn bench_samples_read_calls() -> u64 {
+    crate::metrics::COLUMNAR_READ_COUNT
+        .with_label_values(&["payload_reads"])
+        .get()
+}
+
+/// Cumulative reader stage seconds for the sequential scan benchmark.
+pub fn bench_samples_stage_seconds() -> [f64; 5] {
+    [
+        "columnar_metadata_wall",
+        "columnar_payload_fetch_wall",
+        "columnar_key_page_decode",
+        "columnar_decode",
+        "columnar_ipc_key_and_batch",
+    ]
+    .map(|stage| {
+        crate::metrics::READ_STAGE_ELAPSED
+            .with_label_values(&[stage])
+            .get_sample_sum()
+    })
+}
+
+/// Open a retained series-index artifact and verify that its first exact key is readable.
+pub async fn verify_narthex_series_fixture(
+    region_path: &std::path::Path,
+    file: crate::sst::file::FileMeta,
+) {
+    use futures::TryStreamExt;
+
+    use crate::series_index::columnar::reader::ColumnarReader;
+    use crate::sst::file::FileHandle;
+    use crate::sst::file_purger::NoopFilePurger;
+
+    let store = ObjectStore::new(Fs::default().root(region_path.to_str().unwrap())).unwrap();
+    let handle = FileHandle::new(file, Arc::new(NoopFilePurger));
+    let reader = ColumnarReader::open(store, handle, "").await.unwrap();
+    assert!(reader.read_full_keys().try_next().await.unwrap().is_some());
+}
