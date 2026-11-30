@@ -1131,7 +1131,7 @@ async fn overlapping_buckets_keep_colliding_physical_tags(#[case] mixed: bool) {
     let identities: HashSet<Vec<u8>> = source
         .candidates
         .iter()
-        .map(|candidate| candidate.key.to_vec())
+        .map(|candidate| candidate.key.bytes().to_vec())
         .collect();
     assert_eq!(2, identities.len(), "colliding series keep distinct keys");
     if !mixed {

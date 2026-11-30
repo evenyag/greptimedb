@@ -284,13 +284,11 @@ fn predicate_conjuncts(predicate: Option<&Predicate>) -> Vec<&Expr> {
 }
 
 struct Candidate {
-    /// Coarse prefix of the exact key; only a hash, never identity.
-    id: MetricSeriesId,
     /// The canonical sparse key: the identity every comparison, sample attribution and output
     /// chunk uses. It must not be qualified by region: every region holding a fragment of one
     /// series has to report the same identity, or the fragments never meet in one owner above
     /// the regions.
-    key: Buffer,
+    key: ExactSeriesKey,
     tags: HashMap<u32, Option<String>>,
     metric: Option<SeriesLabels>,
 }
@@ -613,8 +611,7 @@ impl ColumnarPreparedSource {
                         }
                     }
                     tag_values += values.len() as u64;
-                    let key = Buffer::from(exact.bytes().to_vec());
-                    let bytes = key.len()
+                    let bytes = exact.bytes().len()
                         + values.values().flatten().map(String::len).sum::<usize>()
                         + values.capacity() * (std::mem::size_of::<(u32, Option<String>)>() + 16)
                         + std::mem::size_of::<Candidate>()
@@ -638,12 +635,10 @@ impl ColumnarPreparedSource {
                     } else {
                         None
                     };
-                    let id = exact.id();
                     candidates.insert(
-                        exact,
+                        exact.clone(),
                         Candidate {
-                            id,
-                            key,
+                            key: exact,
                             tags: values,
                             metric,
                         },
@@ -676,7 +671,7 @@ impl ColumnarPreparedSource {
             .counts
             .insert("prepare_retained_rows", retained_rows as u64);
         let mut candidates: Vec<_> = candidates.into_values().collect();
-        candidates.sort_unstable_by(|a, b| a.key.as_slice().cmp(b.key.as_slice()));
+        candidates.sort_unstable_by(|a, b| a.key.cmp(&b.key));
         preparation_metrics.add_elapsed("columnar_prepare_sort", started.elapsed());
         Ok(Self {
             context,
@@ -764,23 +759,18 @@ impl ColumnarPreparedSource {
                         .iter()
                         .map(|candidate| {
                             std::mem::size_of::<ExactSeriesKey>()
-                                + candidate.key.len()
+                                + candidate.key.bytes().len()
                                 + std::mem::size_of::<MetricSeriesId>()
                                 + 64
                         })
                         .sum::<usize>();
                     reservation.try_grow(selection_bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
-                    // Exact ownership: a block is read only when its own key is selected,
-                    // never because a colliding partner shares the identifier. Coarse
-                    // pruning bounds are derived from these keys inside the reader.
-                    // The keys are built from the one key the candidate retains, so the
-                    // selection costs one owned copy per series rather than a second copy
-                    // alongside every candidate.
-                    let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
+                    // Discovery already validated the canonical key. Share it across
+                    // each SST's selection while retaining exact-key collision handling.
                     let keys = candidates[range.clone()]
                         .iter()
-                        .map(|c| ExactSeriesKey::from_sparse_key(c.key.as_slice(), &mut offsets))
-                        .collect::<Result<BTreeSet<_>>>()?;
+                        .map(|candidate| candidate.key.clone())
+                        .collect::<BTreeSet<_>>();
                     let mut stage_metrics = crate::metrics::ColumnarReadMetrics::default();
                     let schema = reader.schema();
                     let metadata = context.input.region_metadata();
@@ -820,7 +810,7 @@ impl ColumnarPreparedSource {
                             )?,
                             SamplesBatch::Series { batch, key } => {
                                 let ordinal = candidates[range.clone()]
-                                    .binary_search_by(|candidate| candidate.key.as_slice().cmp(key.bytes()))
+                                    .binary_search_by(|candidate| candidate.key.bytes().cmp(key.bytes()))
                                     .map_err(|_| invalid("sample contains an unselected series"))?
                                     + range.start;
                                 let flat = sample_to_flat(batch, &candidates[ordinal], &context, sample_schema.as_ref())?;
@@ -886,7 +876,7 @@ impl PreparedSeriesSource for ColumnarPreparedSource {
             .get(ordinal)
             .ok_or_else(|| BoxedError::new(invalid("series ordinal out of bounds")))?;
         Ok(SeriesInfo {
-            primary_key: candidate.key.clone(),
+            primary_key: Buffer::from(candidate.key.shared_bytes()),
             metric: candidate.metric.clone(),
         })
     }
@@ -918,10 +908,10 @@ impl PreparedSeriesSource for ColumnarPreparedSource {
             // The resolver can outlive the exhausted sample stream.
             let _reservation = &reservation;
             let ordinal = candidates
-                .binary_search_by(|candidate| candidate.key.as_slice().cmp(key.as_slice()))
+                .binary_search_by(|candidate| candidate.key.bytes().cmp(key.as_slice()))
                 .map_err(|_| BoxedError::new(invalid("unknown merged series identity")))?;
             Ok((
-                candidates[ordinal].key.clone(),
+                Buffer::from(candidates[ordinal].key.shared_bytes()),
                 candidates[ordinal]
                     .metric
                     .clone()
@@ -1024,7 +1014,7 @@ fn sample_to_flat(
     let schema = sample_schema
         .cloned()
         .unwrap_or_else(|| context.input.mapper.input_arrow_schema(false));
-    let key = &candidate.key;
+    let key = Buffer::from(candidate.key.shared_bytes());
     let metadata = context.input.region_metadata();
     let mut arrays = Vec::<ArrayRef>::new();
     for field in schema.fields() {
@@ -1059,11 +1049,14 @@ fn sample_to_flat(
                 if column.semantic_type == SemanticType::Tag {
                     if column.column_id == ReservedColumnId::table_id() {
                         Arc::new(UInt32Array::from(vec![
-                            candidate.id.table_id;
+                            candidate.key.id().table_id;
                             batch.num_rows()
                         ]))
                     } else if column.column_id == ReservedColumnId::tsid() {
-                        Arc::new(UInt64Array::from(vec![candidate.id.tsid; batch.num_rows()]))
+                        Arc::new(UInt64Array::from(vec![
+                            candidate.key.id().tsid;
+                            batch.num_rows()
+                        ]))
                     } else {
                         let value = candidate
                             .tags
@@ -1313,7 +1306,10 @@ impl SamplePartitionFilter {
             .zip(&self.inputs)
             .map(|(field, input)| match input {
                 PartitionInput::TableId => {
-                    Ok(Arc::new(UInt32Array::from(vec![candidate.id.table_id; rows])) as ArrayRef)
+                    Ok(
+                        Arc::new(UInt32Array::from(vec![candidate.key.id().table_id; rows]))
+                            as ArrayRef,
+                    )
                 }
                 PartitionInput::Tag(column_id) => {
                     let value = candidate

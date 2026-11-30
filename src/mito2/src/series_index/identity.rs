@@ -163,6 +163,11 @@ impl ExactSeriesKey {
         &self.key
     }
 
+    /// Shares the canonical encoded bytes with Arrow without copying the key.
+    pub(crate) fn shared_bytes(&self) -> Bytes {
+        self.key.clone()
+    }
+
     /// Builds the key from a view already validated against `key`.
     fn from_view(view: &SparsePrimaryKeyView<'_, '_>, key: &[u8]) -> Self {
         Self {
