@@ -1897,7 +1897,7 @@ pub async fn bench_rewrite_ipc_samples(
             "sample rewrite changed the row count",
         ));
     }
-    let (artifact, _) = writer.finish_with_timings().await?;
+    let (artifact, _) = Box::new(writer).finish_with_timings().await?;
     let (manifest_size, parts) = if artifact.sample_tail_sizes.is_some() {
         (0, artifact.objects.as_slice())
     } else {
