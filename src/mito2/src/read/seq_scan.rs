@@ -165,6 +165,17 @@ impl SeqScan {
         let partition_ranges = &self.properties.partitions[0];
 
         if let Some(preparation) = &self.narthex_preparation {
+            if cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_DIRECT_COMPACTION").is_some()
+                && let Some(reader) = crate::read::series_scan::prepared::read_compaction_samples(
+                    self.stream_ctx.clone(),
+                    partition_ranges,
+                    &part_metrics,
+                )
+                .await?
+            {
+                return Ok(reader);
+            }
             let source = preparation
                 .prepare_batches(
                     self.stream_ctx.clone(),

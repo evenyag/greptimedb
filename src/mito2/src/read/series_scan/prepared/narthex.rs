@@ -46,7 +46,10 @@ use store_api::metric_engine_consts::{
 
 /// Validates every assignment before opening authoritative objects. Missing support is an
 /// error, never permission to read narthex files through the legacy adapter.
-fn file_indices(context: &StreamContext, ranges: &[PartitionRange]) -> Result<BTreeSet<usize>> {
+pub(super) fn file_indices(
+    context: &StreamContext,
+    ranges: &[PartitionRange],
+) -> Result<BTreeSet<usize>> {
     let mut files = BTreeSet::new();
     for range in ranges {
         let range = context
@@ -156,26 +159,7 @@ pub(crate) async fn open_sources(
     windows.retain(|start, _| !unavailable.contains(start));
     for i in indices {
         let file = &context.input.files[i];
-        let reader = SamplesReader::open_cached(
-            context.input.access_layer.object_store().clone(),
-            file.clone(),
-            &context
-                .input
-                .access_layer
-                .build_region_dir(file.region_id()),
-            context.input.cache_strategy.columnar_metadata(),
-        )
-        .await?;
-        // Match Parquet: foreign SSTs use the destination admission sequence,
-        // while local SSTs retain their encoded row sequences. A local file's
-        // sequence metadata is only a bound, not a replacement for every row.
-        let sequence = if file.region_id() != context.input.region_metadata().region_id {
-            file.meta_ref().sequence.map(|sequence| sequence.get())
-        } else {
-            None
-        };
-        let reader: Arc<dyn SamplesFormatReader> =
-            Arc::new(NarthexSamplesReader { reader, sequence });
+        let reader = open_sample_file(context, file).await?;
         if !crate::sst::file::series_windows_cover(&windows, file.meta_ref()) {
             series.readers.push_back((
                 Box::new(NarthexSeriesReader::new(
@@ -216,6 +200,32 @@ pub(crate) async fn open_sources(
         }
     }
     Ok((samples, series))
+}
+
+pub(super) async fn open_sample_file(
+    context: &StreamContext,
+    file: &crate::sst::file::FileHandle,
+) -> Result<Arc<dyn SamplesFormatReader>> {
+    let reader = SamplesReader::open_cached(
+        context.input.access_layer.object_store().clone(),
+        file.clone(),
+        &context
+            .input
+            .access_layer
+            .build_region_dir(file.region_id()),
+        context.input.cache_strategy.columnar_metadata(),
+    )
+    .await?;
+    // Match Parquet: foreign SSTs use the destination admission sequence,
+    // while local SSTs retain their encoded row sequences. A local file's
+    // sequence metadata is only a bound, not a replacement for every row.
+    let sequence = if file.region_id() != context.input.region_metadata().region_id {
+        file.meta_ref().sequence.map(|sequence| sequence.get())
+    } else {
+        None
+    };
+    let reader: Arc<dyn SamplesFormatReader> = Arc::new(NarthexSamplesReader { reader, sequence });
+    Ok(reader)
 }
 
 /// Applies COPY admission sequences before snapshot visibility and deduplication.

@@ -981,6 +981,77 @@ pub(crate) fn sample_merge_schema(
     Ok(Some(schema))
 }
 
+/// Benchmarks a compaction stream that reads complete ordered sample files.
+pub(crate) async fn read_compaction_samples(
+    context: Arc<StreamContext>,
+    ranges: &[PartitionRange],
+    metrics: &PartitionMetrics,
+) -> Result<Option<BoxedRecordBatchStream>> {
+    let input = &context.input;
+    let metadata = input.region_metadata();
+    let schema = input.mapper.input_arrow_schema(true);
+    if input.num_memtables() != 0
+        || input.time_range.is_some()
+        || input.predicate_group().predicate().is_some()
+        || metadata
+            .partition_expr
+            .as_deref()
+            .is_some_and(|rule| !rule.is_empty())
+        || schema.fields().iter().any(|field| {
+            metadata
+                .column_by_name(field.name())
+                .is_some_and(|column| column.semantic_type == SemanticType::Tag)
+        })
+    {
+        return Ok(None);
+    }
+    let mut sources: Vec<BoxedRecordBatchStream> = Vec::new();
+    for index in narthex::file_indices(&context, ranges)? {
+        let reader = narthex::open_sample_file(&context, &input.files[index]).await?;
+        let projection = sample_projection(&reader.schema(), &context)
+            .into_iter()
+            .filter(|name| schema.index_of(name).is_ok())
+            .collect();
+        let mut batches = reader.read(SamplesReadRequest {
+            projection,
+            page_batches: true,
+            ..Default::default()
+        })?;
+        let schema = schema.clone();
+        let context = context.clone();
+        sources.push(Box::pin(async_stream::try_stream! {
+            while let Some(samples) = batches.try_next().await? {
+                let flat = match samples {
+                    SamplesBatch::Page(batch) => sample_page_to_flat(batch, &schema)?,
+                    SamplesBatch::Series { batch, key } => {
+                        let candidate = Candidate { key, tags: HashMap::new(), metric: None };
+                        sample_to_flat(batch, &candidate, &context, Some(&schema))?
+                    }
+                };
+                let flat = filter_visibility(flat, &context)?;
+                if flat.num_rows() > 0 {
+                    yield flat;
+                }
+            }
+        }));
+    }
+    if sources.is_empty() {
+        return Ok(None);
+    }
+    let field_start = schema
+        .fields()
+        .iter()
+        .position(|field| {
+            metadata
+                .column_by_name(field.name())
+                .is_some_and(|column| column.semantic_type == SemanticType::Field)
+        })
+        .unwrap_or(0);
+    SeqScan::merge_flat_sources(&context, sources, Some(metrics), false, schema, field_start)
+        .await
+        .map(Some)
+}
+
 fn sample_page_to_flat(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
     let columns = schema
         .fields()
