@@ -1825,6 +1825,99 @@ pub(crate) fn mock_schema_metadata_manager() -> (Arc<SchemaMetadataManager>, KvB
     )
 }
 
+/// Rewrites one IPC samples SST into an empty staging directory with its existing identity.
+pub async fn bench_rewrite_ipc_samples(
+    source: &std::path::Path,
+    staging: &std::path::Path,
+    mut file: crate::sst::file::FileMeta,
+    metadata: store_api::metadata::RegionMetadataRef,
+    ipc_samples: Option<bool>,
+) -> crate::error::Result<crate::sst::file::FileMeta> {
+    use futures::TryStreamExt;
+    use snafu::ResultExt;
+
+    use crate::error::OpenDalSnafu;
+    use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
+    use crate::series_index::samples::ColumnarSamplesFormat;
+    use crate::series_index::samples::reader::SamplesReader;
+    use crate::series_index::samples::writer::SamplesWriter;
+    use crate::sst::file::{FileFormat, FileHandle, NarthexPartMeta, NarthexSamplesMeta};
+    use crate::sst::file_purger::NoopFilePurger;
+
+    let source =
+        ObjectStore::new(Fs::default().root(source.to_str().unwrap())).context(OpenDalSnafu)?;
+    let dest =
+        ObjectStore::new(Fs::default().root(staging.to_str().unwrap())).context(OpenDalSnafu)?;
+    let reader = SamplesReader::open(
+        source,
+        FileHandle::new(file.clone(), Arc::new(NoopFilePurger)),
+        "",
+    )
+    .await?;
+    let mut writer = SamplesWriter::new(
+        ColumnarSamplesFormat {
+            ipc_samples,
+            ..Default::default()
+        },
+        metadata.clone(),
+        dest,
+        &crate::sst::location::narthex_file_dir("", file.file_id),
+        file.file_id,
+        file.file_id,
+    )?;
+    let schema = crate::sst::to_flat_sst_arrow_schema(
+        &metadata,
+        &crate::sst::FlatSchemaOptions::from_encoding(metadata.primary_key_encoding),
+    );
+    let projection = schema
+        .fields()
+        .iter()
+        .filter(|field| field.name() != "__primary_key")
+        .map(|field| field.name().clone())
+        .collect();
+    let mut batches = reader.read(SamplesReadRequest {
+        page_batches: true,
+        projection,
+        ..Default::default()
+    })?;
+    let mut rows = 0;
+    while let Some(batch) = batches.try_next().await? {
+        let SamplesBatch::Page(batch) = batch else {
+            return Err(crate::series_index::columnar::invalid(
+                "expected IPC page during rewrite",
+            ));
+        };
+        rows += batch.num_rows() as u64;
+        writer.write(&batch).await?;
+    }
+    if rows != file.num_rows {
+        return Err(crate::series_index::columnar::invalid(
+            "sample rewrite changed the row count",
+        ));
+    }
+    let (artifact, _) = writer.finish_with_timings().await?;
+    let (manifest_size, parts) = if artifact.sample_tail_sizes.is_some() {
+        (0, artifact.objects.as_slice())
+    } else {
+        let (manifest, parts) = artifact.objects.split_first().ok_or_else(|| {
+            crate::series_index::columnar::invalid("missing rewritten samples manifest")
+        })?;
+        (manifest.file_size, parts)
+    };
+    file.file_size = artifact.file_size;
+    file.format = FileFormat::NarthexSamples(Box::new(NarthexSamplesMeta {
+        manifest_size,
+        part_tail_sizes: artifact.sample_tail_sizes,
+        parts: parts
+            .iter()
+            .map(|part| NarthexPartMeta {
+                file_size: part.file_size,
+            })
+            .collect(),
+    }));
+    Ok(file)
+}
+
 /// Decode a bounded prefix of an existing Narthex SST into the same flat batch shape
 /// used by the Parquet writer. The source store is only used for reads.
 pub async fn read_narthex_sst_fixture(
