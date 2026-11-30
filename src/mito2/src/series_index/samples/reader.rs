@@ -575,8 +575,19 @@ impl SamplesFormatReader for SamplesReader {
                     };
                     // A full sample scan can stream adjacent groups with one bounded read.
                     // Keys-only discovery leaves samples on disk and uses group-local ranges.
-                    let read_ahead = complete && !ipc_pages::separate_ranges()
+                    let filtered_read_ahead = cfg!(feature = "test")
+                        && manifest.version == super::IPC_TAIL_VERSION
+                        && std::env::var_os("MITO_BENCH_IPC_FILTERED_COALESCE").is_some();
+                    let read_ahead = (complete || filtered_read_ahead) && !ipc_pages::separate_ranges()
                         && projection.iter().any(|&column| column >= 2);
+                    let selected_for_read_ahead = |group: &metadata::Group| {
+                        complete || (matches(group.root.bounds, &request, ids.as_ref())
+                            && ids.as_ref().is_none_or(|ids| {
+                                ids.range(group.root.bounds.first..=group.root.bounds.last)
+                                    .nth(3)
+                                    .is_some()
+                            }))
+                    };
                     let mut window = None;
                     let mut window_offset = 0;
                     let mut window_limit = 0;
@@ -595,14 +606,14 @@ impl SamplesFormatReader for SamplesReader {
                         if !matches(group.root.bounds, &request, ids.as_ref()) { continue; }
                         if index >= window_limit {
                             window = None;
-                            if read_ahead {
+                            if read_ahead && selected_for_read_ahead(group) {
                                 let start = group.start;
                                 let cap = start.saturating_add(ipc_pages::MAX_COALESCED_GROUP);
                                 let mut limit = index;
                                 let mut end = start;
                                 for next in &groups[index..] {
                                     let next_end = next.root.payload.end()?;
-                                    if next_end > cap { break; }
+                                    if next_end > cap || !selected_for_read_ahead(next) { break; }
                                     limit += 1;
                                     end = next_end;
                                 }
