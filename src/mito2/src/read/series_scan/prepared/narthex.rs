@@ -23,7 +23,10 @@ use datatypes::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datatypes::arrow::record_batch::RecordBatch;
 use datatypes::value::Value;
 use futures::{TryStreamExt, stream::BoxStream};
-use mito_codec::row_converter::{CompositeValues, PrimaryKeyCodec, SparsePrimaryKeyCodec};
+use mito_codec::row_converter::sparse::SparsePrimaryKeyView;
+use mito_codec::row_converter::{
+    CompositeValues, PrimaryKeyCodec, SparseOffsetsCache, SparsePrimaryKeyCodec,
+};
 use snafu::ResultExt;
 use store_api::metadata::RegionMetadataRef;
 use store_api::region_engine::PartitionRange;
@@ -310,6 +313,20 @@ impl FormatReader for NarthexSeriesReader {
     fn read(&self, request: SeriesReadRequest) -> Result<BoxStream<'static, Result<RecordBatch>>> {
         let schema = self.schema.clone();
         let tags = self.tags.clone();
+        let equalities = request
+            .filters
+            .iter()
+            .filter_map(|filter| {
+                if !filter.is_eq() {
+                    return None;
+                }
+                let (id, _) = tags.iter().find(|(_, name)| name == filter.column_name())?;
+                let Value::String(value) = filter.literal_value()? else {
+                    return None;
+                };
+                Some((*id, value.as_utf8().to_owned()))
+            })
+            .collect::<Vec<_>>();
         let mut stream = self.samples.read(SamplesReadRequest {
             table_id: request.table_id,
             ids: request.ids.clone(),
@@ -319,10 +336,25 @@ impl FormatReader for NarthexSeriesReader {
         Ok(Box::pin(async_stream::try_stream! {
             let mut previous: Option<ExactSeriesKey> = None;
             let mut keys = Vec::with_capacity(1024);
+            let mut offsets = SparseOffsetsCache::new();
+            let mut value = Vec::new();
             while let Some(samples) = stream.try_next().await? {
                 let key = samples.into_key().ok_or_else(|| invalid("expected a series discovery key"))?;
                 if previous.as_ref() == Some(&key) { continue; }
                 previous = Some(key.clone());
+                if !equalities.is_empty() {
+                    let mut view = SparsePrimaryKeyView::new(key.bytes(), &mut offsets).context(DecodeSnafu)?;
+                    let mut matched = true;
+                    for (id, expected) in &equalities {
+                        if view.label(*id, &mut value).context(DecodeSnafu)? != Some(expected.as_str()) {
+                            matched = false;
+                            break;
+                        }
+                    }
+                    if !matched {
+                        continue;
+                    }
+                }
                 keys.push(key);
                 if keys.len() == 1024 {
                     yield series_batch(&schema, &tags, &keys, &request)?;
