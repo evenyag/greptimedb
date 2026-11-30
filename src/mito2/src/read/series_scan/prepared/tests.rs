@@ -711,6 +711,26 @@ fn series_pushdown_preserves_predicate_semantics() {
     )
     .unwrap();
     let table = col(DATA_SCHEMA_TABLE_ID_COLUMN_NAME);
+    let tsid = col(DATA_SCHEMA_TSID_COLUMN_NAME);
+    let positive = tsid.clone().in_list(vec![lit(1u64), lit(2u64)], false);
+    let narrow = tsid.clone().in_list(vec![lit(2u64)], false);
+    let negated = tsid.in_list(vec![lit(2u64)], true);
+    let table_10 = table.clone().eq(lit(10u32));
+    let (request, _) = series_read_request(&schema, &[&table_10, &positive, &narrow]);
+    assert_eq!(
+        Some(BTreeSet::from([MetricSeriesId {
+            table_id: 10,
+            tsid: 2
+        }])),
+        request.ids
+    );
+    assert!(
+        series_read_request(&schema, &[&table_10, &negated])
+            .0
+            .ids
+            .is_none()
+    );
+    assert!(series_read_request(&schema, &[&positive]).0.ids.is_none());
     let cases = vec![
         table.clone().eq(lit(10u32)).and(col("tag").is_null()),
         lit(20u32).eq(table.clone()).and(col("tag").not_eq(lit(""))),

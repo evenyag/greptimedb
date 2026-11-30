@@ -176,6 +176,57 @@ for root, _, files in os.walk(sys.argv[1]):
     assert!(status.success(), "could not evict the isolated fixture");
 }
 
+/// Request eviction of this fixture and check every page with mincore.
+pub(super) fn verify_cold_fixture(path: &Path) -> bool {
+    let status = std::process::Command::new("python3")
+        .args([
+            "-c",
+            r#"
+import ctypes as c
+import os
+import sys
+
+libc = c.CDLL(None, use_errno=True)
+libc.mmap.argtypes = [c.c_void_p, c.c_size_t, c.c_int, c.c_int, c.c_int, c.c_long]
+libc.mmap.restype = c.c_void_p
+libc.mincore.argtypes = [c.c_void_p, c.c_size_t, c.c_void_p]
+libc.munmap.argtypes = [c.c_void_p, c.c_size_t]
+page = os.sysconf("SC_PAGE_SIZE")
+resident = False
+checked = 0
+for root, _, names in os.walk(sys.argv[1]):
+    for name in names:
+        if not (name.endswith(".samples") or name == "manifest.json"):
+            continue
+        with open(os.path.join(root, name), "rb", buffering=0) as source:
+            fd = source.fileno()
+            size = os.fstat(fd).st_size
+            assert size > 0
+            os.fdatasync(fd)
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+            address = libc.mmap(None, size, 1, 1, fd, 0)
+            assert address != c.c_void_p(-1).value
+            states = (c.c_ubyte * ((size + page - 1) // page))()
+            try:
+                assert libc.mincore(address, size, states) == 0
+                resident |= any(state & 1 for state in states)
+                checked += 1
+            finally:
+                assert libc.munmap(address, size) == 0
+assert checked > 0
+sys.exit(3 if resident else 0)
+"#,
+        ])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(
+        status.success() || status.code() == Some(3),
+        "failed to check fixture page residency"
+    );
+    status.success()
+}
+
 /// Build a fixed-row replay with controlled, sorted series runs from real exact keys.
 pub(super) fn with_series_density(
     batches: &[RecordBatch],

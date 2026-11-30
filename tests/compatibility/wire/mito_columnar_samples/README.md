@@ -46,3 +46,13 @@ Do not regenerate this fixture just to make a reader change pass. Preserve its
 bytes for future reader compatibility; introduce a separate versioned fixture
 when the approved format changes. This is a frozen-byte compatibility check,
 not a cross-binary upgrade/downgrade test.
+
+## Version 6 tail inventory
+
+`v6-catalog-entry.json` freezes the experimental tail-based samples inventory.
+It describes two sample objects with exact tail lengths. The zero manifest
+size indicates that the descriptor lives in each sample part. The owning
+`tail_samples_inventory_identifies_every_object_as_a_part` Rust test checks
+object enumeration, tail length cardinality, and decoding of an older
+inventory without the optional field. This fixture covers the catalog entry.
+It contains no sample payload bytes.

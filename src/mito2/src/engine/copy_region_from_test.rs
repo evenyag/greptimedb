@@ -1219,6 +1219,7 @@ async fn test_region_storage_format_admission(
 
     let foreign_format = if source_format == "narthex" {
         FileFormat::NarthexSamples(Box::new(NarthexSamplesMeta {
+            part_tail_sizes: None,
             manifest_size: 1,
             parts: Default::default(),
         }))

@@ -640,3 +640,30 @@ series-run directory. The directory carries cumulative row ends and relative
 key extents. The manifest version selects the reader once per SST. All
 parts of the SST use the same layout. Raw and compressed IPC buffers share
 the version, since the IPC message identifies its compression.
+
+## Experimental version 6 IPC part tails
+
+Version 6 retains the V5 IPC sample, key-chunk, and group-directory encodings.
+The part ends with the group index, a JSON part descriptor, and a 24-byte
+trailer. The trailer contains the eight-byte magic `NXSAMP06` followed by the
+index and descriptor lengths as little-endian u64 values. V6 group-directory
+references write zero in the legacy checksum slot. The tail, group directories,
+sample pages, and key chunks carry no format checksums. The directory can be
+stored raw or Zstd-compressed. The benchmark selects raw directories with
+`MITO_BENCH_IPC_RAW_DIRECTORY`.
+
+The descriptor contains the artifact identity, schema, and one part record
+with the physical part ID and its sample bounds and counts. Its `file_size`
+field is zero. The authoritative size comes from the region catalog, avoiding
+a length dependency between the descriptor and encoded tail. Multipart readers
+check that the schemas agree and the part bounds remain ordered.
+
+A version-6 samples inventory records `manifest_size = 0`, the ordered part
+sizes, and `part_tail_sizes` in part-ID order. The reader obtains the descriptor
+and directory with one exact range read per part. Single-series reads
+binary-search the fixed-width index and decode only matching groups. Each
+part is a separately owned object for cache, copying, and cleanup. This prototype is selected by
+`MITO_BENCH_IPC_TAIL` in a benchmark-enabled build that also selects IPC pages.
+
+V6 parts are immutable across region copies. Readers bind the part tail to the
+SST file ID and generation and take the owning region from the catalog entry.

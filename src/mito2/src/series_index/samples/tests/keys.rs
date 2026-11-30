@@ -70,7 +70,7 @@ fn collect_times(batches: &[SamplesBatch]) -> Vec<(u32, u64, i64)> {
 }
 
 fn exact_keys(batches: &[SamplesBatch]) -> Vec<ExactSeriesKey> {
-    batches.iter().map(|batch| batch.key.clone()).collect()
+    batches.iter().map(|batch| batch.key().clone()).collect()
 }
 
 /// A region with the 1,024 fields the manifest allows, so the widest possible descriptor and

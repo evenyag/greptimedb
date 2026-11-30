@@ -247,13 +247,17 @@ pub(crate) async fn write_samples(
         descriptor_stored_bytes = ?timings.descriptor_stored_bytes,
         "Narthex no-validation writer stages"
     );
-    // The samples codec returns its manifest first, then parts in ID order.
-    let (manifest, parts) = artifact.objects.split_first().ok_or_else(|| {
-        InvalidRecordBatchSnafu {
-            reason: "missing Narthex samples manifest",
-        }
-        .build()
-    })?;
+    let (manifest_size, parts) = if artifact.sample_tail_sizes.is_some() {
+        (0, artifact.objects.as_slice())
+    } else {
+        let (manifest, parts) = artifact.objects.split_first().ok_or_else(|| {
+            InvalidRecordBatchSnafu {
+                reason: "missing Narthex samples manifest",
+            }
+            .build()
+        })?;
+        (manifest.file_size, parts)
+    };
     let unit = request.metadata.time_index_type().unit();
     let info = SstInfo {
         file_id: id,
@@ -270,7 +274,8 @@ pub(crate) async fn write_samples(
         file_metadata: None,
         index_metadata: Default::default(),
         format: FileFormat::NarthexSamples(Box::new(NarthexSamplesMeta {
-            manifest_size: manifest.file_size,
+            part_tail_sizes: artifact.sample_tail_sizes,
+            manifest_size,
             parts: parts
                 .iter()
                 .map(|part| NarthexPartMeta {
@@ -363,7 +368,14 @@ pub(crate) async fn write_series(
                 )
                 .await?
                 .read(Default::default())?
-                .map_ok(|block| (block.key, block.batch.num_rows() as u64))
+                .map(|block| {
+                    let block = block?;
+                    let rows = block.num_rows() as u64;
+                    let key = block
+                        .into_key()
+                        .ok_or_else(|| invalid("expected a series maintenance key"))?;
+                    Ok((key, rows))
+                })
                 .boxed(),
                 FileFormat::Parquet => {
                     return Err(invalid("expected Narthex series or samples"));

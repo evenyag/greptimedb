@@ -119,8 +119,21 @@ impl MetadataCache {
 #[derive(Clone)]
 pub(crate) struct ObjectReader {
     remote: object_store::Reader,
+    #[cfg(all(unix, feature = "test"))]
+    positional: Option<BenchPositionalFile>,
     refill: Option<Arc<NarthexRefill>>,
     local: Option<(FileCacheRef, IndexKey)>,
+}
+
+#[cfg(all(unix, feature = "test"))]
+#[derive(Clone)]
+enum BenchPositionalFile {
+    Inline(Arc<std::fs::File>),
+    Worker {
+        path: Arc<std::path::Path>,
+        size: u64,
+        file: Arc<std::sync::OnceLock<Arc<std::fs::File>>>,
+    },
 }
 
 struct NarthexRefill {
@@ -130,6 +143,14 @@ struct NarthexRefill {
     pin: crate::sst::file::FileHandle,
     queued: std::sync::atomic::AtomicBool,
 }
+
+#[cfg(all(unix, feature = "test"))]
+pub(crate) static BENCH_POSITIONAL_READ: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(all(unix, feature = "test"))]
+pub(crate) static BENCH_NATIVE_POSITIONAL_READ: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 impl ObjectReader {
     pub(crate) async fn open(
@@ -170,8 +191,36 @@ impl ObjectReader {
             .gap(gap)
             .await
             .context(crate::error::OpenDalSnafu)?;
+        #[cfg(all(unix, feature = "test"))]
+        let positional = {
+            let inline = BENCH_POSITIONAL_READ.load(std::sync::atomic::Ordering::Relaxed);
+            let worker = matches!(kind, FileType::Samples(Some(_)))
+                && (BENCH_NATIVE_POSITIONAL_READ.load(std::sync::atomic::Ordering::Relaxed)
+                    || std::env::var_os("MITO_BENCH_IPC_NATIVE_ASYNC").is_some());
+            if (inline || worker) && store.info().scheme() == object_store::services::FS_SCHEME {
+                let path =
+                    std::path::Path::new(&store.info().root()).join(path.trim_start_matches('/'));
+                if inline {
+                    Some(BenchPositionalFile::Inline(Arc::new(
+                        std::fs::File::open(path)
+                            .map_err(bench_positional_error)
+                            .context(crate::error::OpenDalSnafu)?,
+                    )))
+                } else {
+                    Some(BenchPositionalFile::Worker {
+                        path: path.into(),
+                        size,
+                        file: Arc::new(std::sync::OnceLock::new()),
+                    })
+                }
+            } else {
+                None
+            }
+        };
         Ok(Self {
             remote,
+            #[cfg(all(unix, feature = "test"))]
+            positional,
             local,
             refill,
         })
@@ -213,6 +262,39 @@ impl ObjectReader {
         &self,
         range: std::ops::Range<u64>,
     ) -> object_store::Result<bytes::Bytes> {
+        #[cfg(all(unix, feature = "test"))]
+        if let Some(positional) = &self.positional {
+            match positional {
+                BenchPositionalFile::Inline(file) => return bench_read_at(file, range),
+                // Keep the storage backend's read-ahead behavior for large scan windows.
+                BenchPositionalFile::Worker { path, size, file }
+                    if range.end == *size || range.end - range.start <= 64 * 1024 =>
+                {
+                    let path = path.clone();
+                    let file = file.clone();
+                    return tokio::task::spawn_blocking(move || {
+                        let handle = match file.get() {
+                            Some(handle) => handle,
+                            None => {
+                                let opened =
+                                    std::fs::File::open(path).map_err(bench_positional_error)?;
+                                file.get_or_init(|| Arc::new(opened))
+                            }
+                        };
+                        bench_read_at(handle, range)
+                    })
+                    .await
+                    .map_err(|error| {
+                        object_store::Error::new(
+                            object_store::ErrorKind::Unexpected,
+                            "fixture positional read worker",
+                        )
+                        .set_source(error)
+                    })?;
+                }
+                BenchPositionalFile::Worker { .. } => {}
+            }
+        }
         if let Some((cache, key)) = &self.local
             && let Some(mut bytes) = cache.read_ranges(*key, std::slice::from_ref(&range)).await
         {
@@ -221,6 +303,28 @@ impl ObjectReader {
         self.queue_refill();
         self.remote.read(range).await.map(|b| b.to_bytes())
     }
+}
+
+#[cfg(all(unix, feature = "test"))]
+fn bench_read_at(
+    file: &std::fs::File,
+    range: std::ops::Range<u64>,
+) -> object_store::Result<bytes::Bytes> {
+    use std::os::unix::fs::FileExt;
+
+    let mut bytes = vec![0; (range.end - range.start) as usize];
+    file.read_exact_at(&mut bytes, range.start)
+        .map_err(bench_positional_error)?;
+    Ok(bytes.into())
+}
+
+#[cfg(all(unix, feature = "test"))]
+fn bench_positional_error(error: std::io::Error) -> object_store::Error {
+    object_store::Error::new(
+        object_store::ErrorKind::Unexpected,
+        "fixture positional read",
+    )
+    .set_source(error)
 }
 
 /// Byte ranges are relative to one validated payload or key area of an immutable part.

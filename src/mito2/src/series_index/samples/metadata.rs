@@ -201,22 +201,27 @@ pub(super) fn pack_chunk_tail(
 }
 
 pub(super) fn pack_page_into<'a>(
-    compressor: &mut zstd::bulk::Compressor<'_>,
+    compressor: Option<&mut zstd::bulk::Compressor<'_>>,
     raw: &'a [u8],
     compressed: &'a mut Vec<u8>,
     offset: u64,
+    checksum: bool,
 ) -> Result<(PayloadReference, &'a [u8])> {
     require(
         !raw.is_empty() && raw.len() <= PAGE_LIMIT,
         "sample encoded payload exceeds limit",
     )?;
-    compressed.clear();
-    compressed.reserve(zstd::zstd_safe::compress_bound(raw.len()));
-    compressor
-        .compress_to_buffer(raw, compressed)
-        .map_err(|e| invalid(format!("sample compression: {e}")))?;
-    let (compression, stored) = if compressed.len() < raw.len() {
-        (1, compressed.as_slice())
+    let (compression, stored) = if let Some(compressor) = compressor {
+        compressed.clear();
+        compressed.reserve(zstd::zstd_safe::compress_bound(raw.len()));
+        compressor
+            .compress_to_buffer(raw, compressed)
+            .map_err(|e| invalid(format!("sample compression: {e}")))?;
+        if compressed.len() < raw.len() {
+            (1, compressed.as_slice())
+        } else {
+            (0, raw)
+        }
     } else {
         (0, raw)
     };
@@ -224,7 +229,7 @@ pub(super) fn pack_page_into<'a>(
         offset,
         stored: stored.len() as u32,
         decoded: raw.len() as u32,
-        checksum: codec::checksum(stored),
+        checksum: if checksum { codec::checksum(stored) } else { 0 },
         encoding: 1,
         compression,
     };
@@ -844,6 +849,49 @@ pub(super) fn encode_directory(groups: &[Group]) -> Vec<u8> {
     bytes
 }
 
+// The region catalog supplies the exact tail length for one range read.
+pub(super) const TAIL_TRAILER_SIZE: usize = 24;
+const TAIL_MAGIC: &[u8; 8] = b"NXSAMP06";
+
+pub(super) fn encode_part_tail(groups: &[Group], descriptor: &[u8]) -> Vec<u8> {
+    let mut bytes =
+        Vec::with_capacity(groups.len() * GROUP_BYTES + descriptor.len() + TAIL_TRAILER_SIZE);
+    for group in groups {
+        group.encode(&mut bytes);
+    }
+    let index_len = bytes.len();
+    bytes.extend_from_slice(descriptor);
+    bytes.extend_from_slice(TAIL_MAGIC);
+    put_u64(&mut bytes, index_len as u64);
+    put_u64(&mut bytes, descriptor.len() as u64);
+    bytes
+}
+
+pub(super) fn decode_part_tail(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+    let data_len = bytes
+        .len()
+        .checked_sub(TAIL_TRAILER_SIZE)
+        .ok_or_else(|| invalid("truncated sample part tail"))?;
+    let (data, trailer) = bytes.split_at(data_len);
+    let mut trailer = Cursor::new(trailer);
+    require(
+        trailer.take(8)? == TAIL_MAGIC,
+        "invalid sample part tail magic",
+    )?;
+    let index_len = trailer.u64()?;
+    let descriptor_len = trailer.u64()?;
+    require(
+        index_len > 0
+            && index_len <= (MAX_GROUPS * GROUP_BYTES) as u64
+            && index_len.is_multiple_of(GROUP_BYTES as u64)
+            && descriptor_len > 0
+            && descriptor_len <= super::MANIFEST_LIMIT as u64
+            && index_len.checked_add(descriptor_len) == Some(data_len as u64),
+        "invalid sample part tail lengths",
+    )?;
+    Ok(data.split_at(index_len as usize))
+}
+
 pub(super) struct DirectoryFooter {
     pub length: u64,
     checksum: u64,
@@ -864,50 +912,156 @@ impl DirectoryFooter {
         Ok(Self { length, checksum })
     }
 
-    pub fn groups(&self, bytes: &[u8], end: u64) -> Result<Vec<Group>> {
+    pub fn validate_index(&self, bytes: &[u8]) -> Result<()> {
         require(
             bytes.len() as u64 == self.length && self.checksum == codec::checksum(bytes),
             "invalid sample directory checksum or length",
-        )?;
-        let mut start = HEADER_SIZE;
-        let mut c = Cursor::new(bytes);
-        let mut groups: Vec<Group> = Vec::with_capacity(bytes.len() / GROUP_BYTES);
-        while c.remaining() > 0 {
-            let root = PageReference::decode(&mut c)?;
-            let depth = c.u32()?;
-            let payload_end = c.u64()?;
-            let key_end = c.u64()?;
-            let rows = c.u64()?;
-            let blocks = c.u64()?;
-            let next = root.payload.end()?;
+        )
+    }
+}
+
+pub(super) fn decode_groups(bytes: &[u8], end: u64) -> Result<Vec<Group>> {
+    let mut start = HEADER_SIZE;
+    let mut groups: Vec<Group> = Vec::with_capacity(bytes.len() / GROUP_BYTES);
+    // The footer already fixes the entry width. Decode the fixed offsets
+    // after checking that width once, then validate the decoded references.
+    let (entries, remainder) = bytes.as_chunks::<GROUP_BYTES>();
+    require(remainder.is_empty(), "truncated sample directory entry")?;
+    for entry in entries {
+        let group = decode_group(entry, start, end)?;
+        let next = group.root.payload.end()?;
+        if let Some(previous) = groups.last() {
             require(
-                (1..=2).contains(&depth)
-                    && rows >= blocks
-                    && blocks > 0
-                    && start < payload_end
-                    && payload_end < key_end
-                    && next <= end,
-                "invalid sample group boundaries",
+                previous.root.bounds.last <= group.root.bounds.first,
+                "unordered sample groups",
             )?;
-            root.payload.validate(key_end, next, true)?;
-            if let Some(previous) = groups.last() {
-                require(
-                    previous.root.bounds.last <= root.bounds.first,
-                    "unordered sample groups",
-                )?;
-            }
-            groups.push(Group {
-                start,
-                rows,
-                blocks,
-                root,
-                depth,
-                payload_end,
-                key_end,
-            });
-            start = next;
         }
-        require(start == end, "sample directory does not follow last group")?;
+        groups.push(group);
+        start = next;
+    }
+    require(start == end, "sample directory does not follow last group")?;
+    Ok(groups)
+}
+
+fn decode_group(entry: &[u8; GROUP_BYTES], start: u64, end: u64) -> Result<Group> {
+    let u16_at = |offset| u16::from_le_bytes(entry[offset..][..2].try_into().unwrap());
+    let u32_at = |offset| u32::from_le_bytes(entry[offset..][..4].try_into().unwrap());
+    let u64_at = |offset| u64::from_le_bytes(entry[offset..][..8].try_into().unwrap());
+    let root = PageReference {
+        bounds: Bounds {
+            first: MetricSeriesId {
+                table_id: u32_at(0),
+                tsid: u64_at(4),
+            },
+            last: MetricSeriesId {
+                table_id: u32_at(12),
+                tsid: u64_at(16),
+            },
+            min: u64_at(24) as i64,
+            max: u64_at(32) as i64,
+        },
+        payload: PayloadReference {
+            offset: u64_at(40),
+            stored: u32_at(48),
+            decoded: u32_at(52),
+            checksum: u64_at(56),
+            encoding: u16_at(64),
+            compression: u16_at(66),
+        },
+    };
+    root.bounds.validate()?;
+    require(u32_at(68) == 0, "nonzero sample payload reserved field")?;
+    if root.payload.encoding != 1 || root.payload.compression > 1 {
+        return Err(unsupported("samples metadata codec"));
+    }
+    let depth = u32_at(72);
+    let payload_end = u64_at(76);
+    let key_end = u64_at(84);
+    let rows = u64_at(92);
+    let blocks = u64_at(100);
+    let next = root.payload.end()?;
+    require(
+        (1..=2).contains(&depth)
+            && rows >= blocks
+            && blocks > 0
+            && start < payload_end
+            && payload_end < key_end
+            && next <= end,
+        "invalid sample group boundaries",
+    )?;
+    root.payload.validate(key_end, next, true)?;
+    Ok(Group {
+        start,
+        rows,
+        blocks,
+        root,
+        depth,
+        payload_end,
+        key_end,
+    })
+}
+
+pub(super) struct PartTailIndex {
+    bytes: bytes::Bytes,
+    end: u64,
+}
+
+impl PartTailIndex {
+    pub(super) fn new(bytes: bytes::Bytes, end: u64, part: &super::Part) -> Result<Self> {
+        let (entries, remainder) = bytes.as_chunks::<GROUP_BYTES>();
+        require(
+            !entries.is_empty() && remainder.is_empty(),
+            "invalid sample tail index length",
+        )?;
+        require(
+            Self::id(&entries[0], 0) == part.first
+                && Self::id(entries.last().unwrap(), 12) == part.last
+                && Self::group_end(entries.last().unwrap())? == end,
+            "sample tail index bounds mismatch",
+        )?;
+        Ok(Self { bytes, end })
+    }
+
+    pub(super) fn retained_size(&self) -> usize {
+        std::mem::size_of::<Self>() + self.bytes.len()
+    }
+
+    fn id(entry: &[u8; GROUP_BYTES], offset: usize) -> MetricSeriesId {
+        MetricSeriesId {
+            table_id: u32::from_le_bytes(entry[offset..offset + 4].try_into().unwrap()),
+            tsid: u64::from_le_bytes(entry[offset + 4..offset + 12].try_into().unwrap()),
+        }
+    }
+
+    fn group_end(entry: &[u8; GROUP_BYTES]) -> Result<u64> {
+        let offset = u64::from_le_bytes(entry[40..48].try_into().unwrap());
+        let size = u32::from_le_bytes(entry[48..52].try_into().unwrap());
+        offset
+            .checked_add(u64::from(size))
+            .ok_or_else(|| invalid("sample group offset overflow"))
+    }
+
+    pub(super) fn point(&self, id: MetricSeriesId) -> Result<Vec<Group>> {
+        let (entries, _) = self.bytes.as_chunks::<GROUP_BYTES>();
+        let start = entries.partition_point(|entry| Self::id(entry, 12) < id);
+        let end = entries.partition_point(|entry| Self::id(entry, 0) <= id);
+        require(start <= end, "unordered sample groups")?;
+        (start..end)
+            .map(|index| {
+                let offset = if index == 0 {
+                    HEADER_SIZE
+                } else {
+                    Self::group_end(&entries[index - 1])?
+                };
+                decode_group(&entries[index], offset, self.end)
+            })
+            .collect()
+    }
+
+    pub(super) fn all(&self, part: &super::Part) -> Result<Vec<Group>> {
+        let groups = decode_groups(&self.bytes, self.end)?;
+        let expected = super::Part::from_groups(part.part_id, part.file_size, &groups)?;
+        require(*part == expected, "sample tail part inventory mismatch")?;
         Ok(groups)
     }
 }

@@ -25,8 +25,9 @@
 
 mod writer_fixture;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -35,31 +36,38 @@ use api::v1::region::{StrictWindow, compact_request};
 use api::v1::{ArrowIpc, Rows};
 use common_test_util::temp_dir::create_temp_dir;
 use criterion::{Criterion, SamplingMode, Throughput, criterion_group, criterion_main};
+use datafusion::physical_plan::metrics::ExecutionPlanMetricsSet;
+use datafusion::prelude::{col, lit};
 use datatypes::arrow::array::{
     Array, BinaryArray, BooleanArray, DictionaryArray, TimestampMillisecondArray,
 };
 use datatypes::arrow::compute::{cast, filter_record_batch};
 use datatypes::arrow::datatypes::{DataType, Schema, UInt32Type};
 use datatypes::arrow::record_batch::RecordBatch;
+use datatypes::data_type::DataType as _;
+use futures::TryStreamExt;
 use mito2::access_layer::{Metrics, WriteType};
 use mito2::config::MitoConfig;
 use mito2::engine::MitoEngine;
 use mito2::manifest::action::RegionEdit;
 use mito2::sst::FormatType;
-use mito2::sst::file::FileMeta;
+use mito2::sst::file::{FileFormat, FileMeta};
 use mito2::sst::parquet::WriteOptions;
 use mito2::test_util::{
-    BenchSamples, CreateRequestBuilder, TestEnv, bench_file_meta, bench_region_access_layer,
-    bench_region_files, bench_samples_read_counters, build_rows_for_key, flush_region,
-    read_narthex_sst_fixture, rows_schema,
+    BenchSamples, CreateRequestBuilder, TestEnv, bench_compaction_stage_seconds, bench_file_meta,
+    bench_ipc_flat_batches, bench_ipc_read_schedule, bench_region_access_layer, bench_region_files,
+    bench_samples_read_counters, build_rows_for_key, flush_region, read_narthex_sst_fixture,
+    rows_schema,
 };
 use store_api::metadata::RegionMetadata;
-use store_api::region_engine::{RegionEngine, RegionRole};
+use store_api::region_engine::{
+    BoundTag, MitoCopyRegionFromRequest, QueryScanContext, RawLabelSource, RegionEngine, RegionRole,
+};
 use store_api::region_request::{
     PathType, RegionBulkInsertsRequest, RegionCompactRequest, RegionCreateRequest,
     RegionOpenRequest, RegionPutRequest, RegionRequest,
 };
-use store_api::storage::RegionId;
+use store_api::storage::{RegionId, ScanRequest};
 use writer_fixture::{fixture_write_request, prepare_fixture_write, read_parquet_fixture};
 
 const REGION_ID: RegionId = RegionId::new(1, 1);
@@ -238,6 +246,11 @@ fn bench_fixture_writers(c: &mut Criterion, path: &Path) {
     } else {
         read_parquet_fixture(path)
     };
+    if std::env::var_os("MITO_BENCH_POSITIONAL_IPC").is_some() {
+        bench_ipc_read_schedule(true, false);
+    } else if std::env::var_os("MITO_BENCH_SEPARATE_IPC_RANGES").is_some() {
+        bench_ipc_read_schedule(false, true);
+    }
     if std::env::var_os("MITO_BENCH_MIXED_LAYOUT").is_some() {
         let prefix = &batches[..12];
         bench_fixture_compaction(
@@ -259,6 +272,10 @@ fn bench_fixture_writers(c: &mut Criterion, path: &Path) {
     } else {
         batches
     };
+    if std::env::var_os("MITO_BENCH_PREPARED_READ").is_some() {
+        runtime.block_on(bench_prepared_read(&metadata, &batches));
+        return;
+    }
     if std::env::var_os("MITO_SST_MATCHED_READS").is_some() {
         writer_fixture::matched_read::run(&runtime, &metadata, &batches);
         return;
@@ -475,6 +492,210 @@ fn bench_fixture_reads(
     group.finish();
 }
 
+/// Measures candidate discovery and consumes the real raw-series stream.
+async fn bench_prepared_read(metadata: &Arc<RegionMetadata>, batches: &[RecordBatch]) {
+    let mut env = TestEnv::new().await;
+    let engine = env.create_engine(engine_config()).await;
+    let id = metadata.region_id;
+    create_fixture_region(&engine, metadata, "narthex").await;
+    let layer = bench_region_access_layer(&engine, id);
+    if std::env::var_os("MITO_BENCH_DENSE_BLOCKS").is_some() {
+        layer.enable_benchmark_compressed_keys();
+    } else {
+        layer.set_benchmark_ipc_samples(Some(false));
+    }
+    let files = layer
+        .write_sst(
+            fixture_write_request(metadata, batches, FormatType::Narthex),
+            &WriteOptions::default(),
+            &mut Metrics::new(WriteType::Flush),
+        )
+        .await
+        .unwrap();
+    engine
+        .edit_region(
+            id,
+            RegionEdit {
+                files_to_add: files.iter().map(|file| bench_file_meta(id, file)).collect(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let id = if std::env::var_os("MITO_BENCH_COPY_V6").is_some() {
+        assert!(files.iter().all(|file| {
+            matches!(&file.format, FileFormat::NarthexSamples(meta) if meta.part_tail_sizes.is_some())
+        }));
+        let target = RegionId::from_u64(id.as_u64() ^ 1);
+        let mut target_metadata = metadata.as_ref().clone();
+        target_metadata.region_id = target;
+        create_fixture_region(&engine, &target_metadata, "narthex").await;
+        let copy = engine
+            .copy_region_from(
+                target,
+                MitoCopyRegionFromRequest {
+                    source_region_id: id,
+                    parallelism: 2,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(copy.copied_file_ids.len(), files.len());
+        target
+    } else {
+        id
+    };
+    let live_metadata = engine.get_metadata(id).await.unwrap();
+    let labels = RawLabelSource::PrimaryKey {
+        metric_name: Arc::from("fixture"),
+        physical_metadata: live_metadata.clone(),
+        logical_tags: live_metadata
+            .column_metadatas
+            .iter()
+            .filter(|column| {
+                column.semantic_type == api::v1::SemanticType::Tag
+                    && live_metadata.primary_key.contains(&column.column_id)
+                    && column.column_schema.name != "__name__"
+                    && column.column_schema.data_type.as_arrow_type() == DataType::Utf8
+            })
+            .map(|column| BoundTag {
+                column_id: column.column_id,
+                name: Arc::from(column.column_schema.name.as_str()),
+            })
+            .collect::<Vec<_>>()
+            .into(),
+    };
+    let mut by_table = BTreeMap::<u32, BTreeSet<u64>>::new();
+    for batch in batches {
+        let keys = cast(
+            batch.column_by_name("__primary_key").unwrap(),
+            &DataType::Binary,
+        )
+        .unwrap();
+        for key in keys
+            .as_any()
+            .downcast_ref::<BinaryArray>()
+            .unwrap()
+            .iter()
+            .flatten()
+        {
+            let (table, tsid) =
+                mito_codec::row_converter::sparse::read_prevalidated_series_ids(key).unwrap();
+            by_table.entry(table).or_default().insert(tsid);
+        }
+    }
+    let (&table, ids) = by_table.iter().max_by_key(|(_, ids)| ids.len()).unwrap();
+    let ids = ids.iter().copied().collect::<Vec<_>>();
+    for (scenario, count) in [("full", 0), ("one", 1), ("scattered_1024", 1024)] {
+        if count > ids.len() {
+            continue;
+        }
+        let filters = if count == 0 {
+            vec![]
+        } else {
+            let selected = (0..count)
+                .map(|i| {
+                    if count == 1 {
+                        ids[ids.len() / 2]
+                    } else {
+                        ids[i * ids.len() / count]
+                    }
+                })
+                .map(lit)
+                .collect();
+            vec![
+                col("__table_id").eq(lit(table)),
+                col("__tsid").in_list(selected, false),
+            ]
+        };
+        let mut timings = Vec::new();
+        let mut expected = None;
+        let mut digest = DefaultHasher::new();
+        let mut io = (0, 0);
+        for repeat in 0..8 {
+            let fetched = bench_samples_read_counters()[1];
+            let page_count = bench_ipc_flat_batches();
+            let started = Instant::now();
+            let scanner = engine
+                .handle_query(
+                    id,
+                    ScanRequest {
+                        filters: filters.clone(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            let metrics = ExecutionPlanMetricsSet::new();
+            let source = scanner
+                .prepare_series(&QueryScanContext::default(), &metrics, &labels)
+                .await
+                .unwrap()
+                .expect("Narthex scanner must expose prepared series");
+            let discovery = started.elapsed();
+            let mut stream = source.read_series(0..source.num_series()).unwrap();
+            let (mut chunks, mut rows, mut finished) = (0, 0, 0);
+            while let Some(chunk) = stream.try_next().await.unwrap() {
+                rows += chunk.time.len();
+                chunks += 1;
+                finished += usize::from(chunk.is_last);
+                if repeat == 0 {
+                    // Fingerprint rows and logical series ends, independent of chunk boundaries.
+                    for (row, timestamp) in chunk.time.as_buffer().iter().enumerate() {
+                        timestamp.hash(&mut digest);
+                        for field in chunk.fields.iter() {
+                            match field.sample(row) {
+                                datatypes::series::samples::SampleRef::Float(value) => {
+                                    Some(value.to_bits()).hash(&mut digest);
+                                }
+                                datatypes::series::samples::SampleRef::Missing => {
+                                    None::<u64>.hash(&mut digest);
+                                }
+                                _ => panic!("this fixture must have numeric fields"),
+                            }
+                        }
+                        let last = chunk.is_last && row + 1 == chunk.time.len();
+                        last.hash(&mut digest);
+                        if last {
+                            chunk.primary_key.as_slice().hash(&mut digest);
+                        }
+                    }
+                }
+            }
+            let elapsed = started.elapsed();
+            if repeat == 0 {
+                io = (
+                    bench_samples_read_counters()[1] - fetched,
+                    bench_ipc_flat_batches() - page_count,
+                );
+            } else {
+                timings.push((elapsed, discovery));
+            }
+            assert!(rows > 0 && chunks > 0);
+            assert_eq!(finished, source.num_series());
+            if count > 0 {
+                assert_eq!(
+                    finished, count,
+                    "fixture selectors identify distinct series"
+                );
+            }
+            assert_eq!(*expected.get_or_insert((rows, chunks)), (rows, chunks));
+        }
+        timings.sort_unstable();
+        let (total, discovery) = timings[timings.len() / 2];
+        let (rows, chunks) = expected.unwrap();
+        println!(
+            "prepared_read,{scenario},{rows},{chunks},{:.3},{:.3},{},{},{}",
+            total.as_secs_f64() * 1000.0,
+            discovery.as_secs_f64() * 1000.0,
+            digest.finish(),
+            io.0,
+            io.1,
+        );
+    }
+    engine.stop().await.unwrap();
+}
+
 async fn create_fixture_region(engine: &MitoEngine, metadata: &RegionMetadata, format: &str) {
     engine
         .handle_request(
@@ -666,10 +887,12 @@ fn bench_fixture_compaction(
                     let input_files = files.len();
                     let region_dir = env.data_home().join("data").join(layer.build_region_dir(id));
                     let input_paths: Vec<_> = files.iter().map(|file| {
-                        let name = if format == FormatType::Narthex {
-                            format!("{}/manifest.json", file.file_id)
-                        } else {
-                            format!("{}.parquet", file.file_id)
+                        let name = match &file.format {
+                            FileFormat::NarthexSamples(meta) if meta.part_tail_sizes.is_some() => {
+                                format!("{}/part-0.samples", file.file_id)
+                            }
+                            FileFormat::NarthexSamples(_) => format!("{}/manifest.json", file.file_id),
+                            _ => format!("{}.parquet", file.file_id),
                         };
                         region_dir.join(name)
                     }).collect();
@@ -681,9 +904,21 @@ fn bench_fixture_compaction(
                     if std::env::var_os("MITO_BENCH_MIXED_LAYOUT").is_some() {
                         layer.set_benchmark_ipc_samples(None);
                     }
+                    let stages_before = bench_compaction_stage_seconds();
+                    let page_batches_before = bench_ipc_flat_batches();
                     let start = Instant::now();
                     engine.handle_request(id, compact_request()).await.unwrap();
                     let compaction_elapsed = start.elapsed();
+                    if std::env::var_os("MITO_BENCH_MIXED_LAYOUT").is_some() {
+                        let [source, write] = bench_compaction_stage_seconds();
+                        println!(
+                            "compaction_stages,{name},{:.3},{:.3},{:.3},{}",
+                            compaction_elapsed.as_secs_f64() * 1000.0,
+                            (source - stages_before[0]) * 1000.0,
+                            (write - stages_before[1]) * 1000.0,
+                            bench_ipc_flat_batches() - page_batches_before,
+                        );
+                    }
                     elapsed += compaction_elapsed;
                     let stats = engine.get_region_statistic(id).unwrap();
                     assert!(stats.sst_num < input_files as u64, "compaction must reduce file count");

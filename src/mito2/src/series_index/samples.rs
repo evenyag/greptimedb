@@ -18,6 +18,8 @@ pub(crate) mod bulk;
 mod codec;
 mod histogram;
 mod ipc_pages;
+#[cfg(feature = "test")]
+pub(crate) use ipc_pages::BENCH_SEPARATE_RANGES;
 mod key_pages;
 mod metadata;
 #[cfg(test)]
@@ -125,6 +127,77 @@ const KEY_PAGES_VERSION: u32 = 2;
 const RAW_KEYS_VERSION: u32 = 3;
 const PAGED_RAW_KEYS_VERSION: u32 = 4;
 const IPC_PAGES_VERSION: u32 = 5;
+const IPC_TAIL_VERSION: u32 = 6;
+
+#[cfg(feature = "test")]
+pub(crate) fn bench_part_tail(part: &[u8], descriptor: &[u8]) -> Result<(Vec<u8>, u64)> {
+    let footer_start = part
+        .len()
+        .checked_sub(metadata::FOOTER_SIZE as usize)
+        .ok_or_else(|| invalid("truncated V5 part"))?;
+    let footer = metadata::DirectoryFooter::decode(&part[footer_start..])?;
+    let index_start = footer_start
+        .checked_sub(footer.length as usize)
+        .ok_or_else(|| invalid("truncated V5 index"))?;
+    let index = &part[index_start..footer_start];
+    footer.validate_index(index)?;
+    let groups = metadata::decode_groups(index, index_start as u64)?;
+    let tail = metadata::encode_part_tail(&groups, descriptor);
+    let (decoded_index, decoded_descriptor) = metadata::decode_part_tail(&tail)?;
+    require(
+        decoded_index == index && decoded_descriptor == descriptor,
+        "part tail round-trip mismatch",
+    )?;
+    let mut candidate = part[..index_start].to_vec();
+    candidate.extend_from_slice(&tail);
+    Ok((candidate, tail.len() as u64))
+}
+
+#[cfg(feature = "test")]
+pub(crate) async fn bench_load_part_tail(
+    store: &ObjectStore,
+    path: &str,
+    part_size: u64,
+    tail_size: u64,
+) -> Result<usize> {
+    use snafu::ResultExt;
+
+    use crate::cache::columnar::ObjectReader;
+    use crate::cache::file_cache::FileType;
+    use crate::error::OpenDalSnafu;
+
+    let index_start = part_size
+        .checked_sub(tail_size)
+        .filter(|&start| start >= metadata::HEADER_SIZE)
+        .ok_or_else(|| invalid("sample metadata tail outside part"))?;
+    let reader = ObjectReader::open(
+        None,
+        None,
+        FileType::Samples(Some(0)),
+        store,
+        path,
+        part_size,
+    )
+    .await?;
+    let bytes = reader
+        .read(index_start..part_size)
+        .await
+        .context(OpenDalSnafu)?;
+    let (directory, descriptor) = metadata::decode_part_tail(&bytes)?;
+    let manifest: Manifest = serde_json::from_slice(descriptor)
+        .map_err(|error| invalid(format!("invalid sample tail descriptor: {error}")))?;
+    manifest.validate_schema()?;
+    let groups = metadata::decode_groups(directory, index_start)?;
+    let [part] = manifest.files.as_slice() else {
+        return Err(invalid("expected a single-part tail fixture"));
+    };
+    require(
+        Part::from_groups(0, part.file_size, &groups)? == *part,
+        "sample tail part inventory mismatch",
+    )?;
+    std::hint::black_box(manifest.schema());
+    Ok(groups.len())
+}
 
 fn paged_keys(version: u32) -> bool {
     matches!(version, KEY_PAGES_VERSION | PAGED_RAW_KEYS_VERSION)

@@ -176,6 +176,7 @@ pub(crate) struct SamplesWriter {
     descriptor_scratch: Option<DescriptorScratch>,
     stage_timers: bool,
     ipc_pages: Option<ipc_pages::Encoder>,
+    sample_tail_sizes: Option<smallvec::SmallVec<[u64; 1]>>,
     contiguous_payload: bool,
     skip_block_id_scan: bool,
     descriptor_compressor: Option<zstd::bulk::Compressor<'static>>,
@@ -239,15 +240,20 @@ impl SamplesWriter {
         let pending_fields = fields.iter().map(PendingField::new).collect();
         let no_key_checksum =
             cfg!(feature = "test") && std::env::var_os("MITO_BENCH_NO_KEY_CHECKSUM").is_some();
+        let inline_tail = options.ipc_samples.is_some()
+            && cfg!(feature = "test")
+            && std::env::var_os("MITO_BENCH_IPC_TAIL").is_some();
         let ipc = options
             .ipc_samples
-            .map(ipc_pages::Encoder::new)
+            .map(|compress| ipc_pages::Encoder::new(compress, !inline_tail))
             .transpose()?;
         let ipc_samples = ipc.is_some();
         let manifest = Manifest {
             prefix: prefix.to_string(),
             format: ArtifactFormat::ColumnarSamples,
-            version: if ipc_samples {
+            version: if inline_tail {
+                super::IPC_TAIL_VERSION
+            } else if ipc_samples {
                 super::IPC_PAGES_VERSION
             } else {
                 match (options.compress_keys, no_key_checksum) {
@@ -318,6 +324,7 @@ impl SamplesWriter {
             descriptor_scratch: reuse_descriptors.then(DescriptorScratch::default),
             stage_timers,
             ipc_pages: ipc,
+            sample_tail_sizes: inline_tail.then(Default::default),
             contiguous_payload,
             skip_block_id_scan: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_SKIP_BLOCK_ID_SCAN").is_some(),
@@ -770,10 +777,11 @@ impl SamplesWriter {
                 self.timings.descriptor_raw_bytes += scratch.raw.len();
             }
             metadata::pack_page_into(
-                compressor,
+                Some(compressor),
                 &scratch.raw,
                 &mut scratch.compressed,
                 self.position,
+                true,
             )?
         } else {
             let (payload, bytes) = pack(compressor, &page.encode(), self.position, 1, true)?;
@@ -862,7 +870,18 @@ impl SamplesWriter {
             return Ok(());
         }
         let part_start = self.stage_timers.then(Instant::now);
-        let bytes = metadata::encode_directory(&groups);
+        let part_id = u32::try_from(self.manifest.files.len())
+            .map_err(|_| invalid("too many sample parts"))?;
+        let bytes = if let Some(tail_sizes) = &mut self.sample_tail_sizes {
+            let mut descriptor = self.manifest.clone();
+            descriptor.files = vec![Part::from_groups(part_id, 0, &groups)?];
+            let descriptor = serde_json::to_vec(&descriptor).context(SerdeJsonSnafu)?;
+            let bytes = metadata::encode_part_tail(&groups, &descriptor);
+            tail_sizes.push(bytes.len() as u64);
+            bytes
+        } else {
+            metadata::encode_directory(&groups)
+        };
         if let Some(start) = part_start {
             self.timings.part_directory += start.elapsed();
         }
@@ -884,8 +903,6 @@ impl SamplesWriter {
         if let Some(start) = close_start {
             self.timings.part_close_wait += start.elapsed();
         }
-        let part_id = u32::try_from(self.manifest.files.len())
-            .map_err(|_| invalid("too many sample parts"))?;
         let part = Part::from_groups(part_id, file_length, &groups)?;
         self.manifest_bytes += serde_json::to_vec(&part).context(SerdeJsonSnafu)?.len()
             + usize::from(!self.manifest.files.is_empty());
@@ -904,6 +921,27 @@ impl SamplesWriter {
         require(!self.failed, "sample writer failed previously")?;
         self.flush_block().await?;
         self.finish_part().await?;
+        if let Some(tail_sizes) = self.sample_tail_sizes.take() {
+            let mut file_size = 0u64;
+            let mut objects = Vec::with_capacity(self.manifest.files.len());
+            for part in &self.manifest.files {
+                file_size = file_size
+                    .checked_add(part.file_size)
+                    .ok_or_else(|| invalid("sample artifact size overflow"))?;
+                objects.push(ArtifactObject {
+                    path: self.manifest.part_path(part.part_id),
+                    file_size: part.file_size,
+                });
+            }
+            self.outputs.commit().await;
+            return Ok(ArtifactMetadata {
+                format: ArtifactFormat::ColumnarSamples,
+                generation: self.manifest.generation,
+                objects,
+                file_size,
+                sample_tail_sizes: Some(tail_sizes),
+            });
+        }
         let manifest_start = self.stage_timers.then(Instant::now);
         let bytes = serde_json::to_vec(&self.manifest).context(SerdeJsonSnafu)?;
         require(
@@ -933,6 +971,7 @@ impl SamplesWriter {
         }
         Ok(ArtifactMetadata {
             format: ArtifactFormat::ColumnarSamples,
+            sample_tail_sizes: None,
             generation: self.manifest.generation,
             objects,
             file_size,

@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datatypes::arrow::array::{
-    Array, ArrayRef, BinaryArray, BinaryDictionaryBuilder, Float64Array, UInt8Array, UInt64Array,
+    Array, ArrayRef, BinaryArray, BinaryDictionaryBuilder, DictionaryArray, Float64Array,
+    UInt8Array, UInt64Array,
 };
 use datatypes::arrow::datatypes::{DataType, Field, Schema, UInt32Type};
 use datatypes::arrow::record_batch::RecordBatch;
@@ -216,6 +217,7 @@ fn samples_handle(
     parts: impl Iterator<Item = u64>,
 ) -> FileHandle {
     let samples = NarthexSamplesMeta {
+        part_tail_sizes: None,
         manifest_size,
         parts: parts
             .map(|file_size| NarthexPartMeta { file_size })
@@ -278,9 +280,75 @@ fn part_groups(bytes: &[u8]) -> Vec<Group> {
     let footer_start = bytes.len() - FOOTER_SIZE as usize;
     let footer = metadata::DirectoryFooter::decode(&bytes[footer_start..]).unwrap();
     let start = footer_start - footer.length as usize;
-    footer
-        .groups(&bytes[start..footer_start], start as u64)
-        .unwrap()
+    footer.validate_index(&bytes[start..footer_start]).unwrap();
+    metadata::decode_groups(&bytes[start..footer_start], start as u64).unwrap()
+}
+
+#[test]
+fn part_tail_validates_framing() {
+    let group = Group {
+        start: HEADER_SIZE,
+        rows: 1,
+        blocks: 1,
+        root: PageReference {
+            bounds: Bounds {
+                first: MetricSeriesId {
+                    table_id: 1,
+                    tsid: 2,
+                },
+                last: MetricSeriesId {
+                    table_id: 1,
+                    tsid: 2,
+                },
+                min: 3,
+                max: 3,
+            },
+            payload: metadata::PayloadReference {
+                offset: 32,
+                stored: 8,
+                decoded: 8,
+                checksum: 0,
+                encoding: 1,
+                compression: 0,
+            },
+        },
+        depth: 1,
+        payload_end: 24,
+        key_end: 32,
+    };
+    let descriptor = br#"{"version":6}"#;
+    let mut tail = metadata::encode_part_tail(std::slice::from_ref(&group), descriptor);
+    let (index, decoded) = metadata::decode_part_tail(&tail).unwrap();
+    assert_eq!(metadata::GROUP_BYTES, index.len());
+    assert_eq!(descriptor.as_slice(), decoded);
+    assert!(metadata::decode_part_tail(&tail[..tail.len() - 1]).is_err());
+    let trailer = tail.len() - metadata::TAIL_TRAILER_SIZE;
+    tail[trailer] ^= 1;
+    assert!(metadata::decode_part_tail(&tail).is_err());
+
+    let mut next = group.clone();
+    next.start += 40 - HEADER_SIZE;
+    next.payload_end += 40 - HEADER_SIZE;
+    next.key_end += 40 - HEADER_SIZE;
+    next.root.payload.offset = next.key_end;
+    let end = next.root.payload.end().unwrap();
+    let id = group.root.bounds.first;
+    let groups = [group, next];
+    let part = super::Part::from_groups(0, end, &groups).unwrap();
+    let tail = metadata::encode_part_tail(&groups, descriptor);
+    let (index, _) = metadata::decode_part_tail(&tail).unwrap();
+    let index =
+        metadata::PartTailIndex::new(bytes::Bytes::copy_from_slice(index), end, &part).unwrap();
+    let found = index.point(id).unwrap();
+    assert_eq!(2, found.len());
+    assert_eq!(40, found[1].start);
+    assert!(
+        index
+            .point(MetricSeriesId { tsid: 3, ..id })
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(2, index.all(&part).unwrap().len());
 }
 
 /// Reads the descriptor and root page of a one-part artifact, plus the part's bytes. Tests
@@ -995,7 +1063,7 @@ async fn group_pruning_preserves_colliding_keys_and_skips_unselected_ranges() {
         .await
         .unwrap();
     assert_eq!(batches.len(), 1);
-    assert_eq!(batches[0].key, selected);
+    assert_eq!(batches[0].key(), &selected);
     assert_eq!(collect_rows(&batches)[0].2, 50);
     // Group 0 misses on time and group 3 misses on ID. Group 2 shares both
     // coarse bounds with the match, so only its exact key can disqualify it.
@@ -1049,8 +1117,8 @@ async fn group_pruning_preserves_colliding_keys_and_skips_unselected_ranges() {
             .unwrap();
         assert_eq!(collect_rows(&actual), collect_rows(&expected));
         assert_eq!(
-            actual.iter().map(|b| &b.key).collect::<Vec<_>>(),
-            expected.iter().map(|b| &b.key).collect::<Vec<_>>()
+            actual.iter().map(|b| b.key()).collect::<Vec<_>>(),
+            expected.iter().map(|b| b.key()).collect::<Vec<_>>()
         );
     }
 
@@ -2090,12 +2158,12 @@ async fn exact_key_is_emitted_once_per_batch() {
         .unwrap();
     assert_eq!(8192, batches.iter().map(|b| b.num_rows()).sum::<usize>());
     let expected = exact(&m, &[label.as_str(), "z"], 1, 7);
-    assert!(batches.iter().all(|batch| batch.key == expected));
+    assert!(batches.iter().all(|batch| batch.key() == &expected));
     // The key is the batch's, not a column: the artifact schema keeps it, output batches do not.
     assert!(
         batches
             .iter()
-            .all(|batch| batch.batch.column_by_name(PRIMARY_KEY).is_none())
+            .all(|batch| batch.column_by_name(PRIMARY_KEY).is_none())
     );
     assert_eq!(0, pool.reserved());
 }
@@ -2483,7 +2551,7 @@ async fn narthex_prepared_discovery_empty_projection_skips_payload() {
         2,
         discovered
             .iter()
-            .map(|batch| &batch.key)
+            .map(|batch| batch.key())
             .collect::<BTreeSet<_>>()
             .len()
     );
@@ -2773,7 +2841,7 @@ async fn compressed_key_pages_preserve_exact_series_and_rows() {
         .unwrap();
     assert_eq!(rows, collect_rows(&result));
 
-    let selected = result[4096].key.clone();
+    let selected = result[4096].key().clone();
     let request = SamplesReadRequest {
         keys: Some(std::collections::BTreeSet::from([selected])),
         ..full_request()
@@ -2813,8 +2881,34 @@ async fn ipc_pages_round_trip_with_series_spanning_pages() {
             .await
             .unwrap();
         assert_eq!(collect_rows(&batches), rows);
+        let pages = reader
+            .read(SamplesReadRequest {
+                page_batches: true,
+                ..full_request()
+            })
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert_eq!(pages.len(), 2);
+        assert!(
+            pages
+                .iter()
+                .all(|page| matches!(page, SamplesBatch::Page(_)))
+        );
+        assert_eq!(collect_rows(&pages), rows);
+        let page = &pages[1];
+        let dictionary = page
+            .column_by_name(PRIMARY_KEY)
+            .unwrap()
+            .as_any()
+            .downcast_ref::<DictionaryArray<UInt32Type>>()
+            .unwrap();
+        assert_eq!(dictionary.keys().value(0), 0);
+        assert_eq!(dictionary.keys().value(page.num_rows() - 1), 1);
+
         let request = SamplesReadRequest {
-            keys: Some(std::collections::BTreeSet::from([batches[0].key.clone()])),
+            keys: Some(std::collections::BTreeSet::from([batches[0].key().clone()])),
             start: Some(1023),
             end: Some(1025),
             ..full_request()

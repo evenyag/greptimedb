@@ -13,15 +13,18 @@
 // limitations under the License.
 
 use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::Bytes;
 use datatypes::arrow::array::{
-    Array, BinaryArray, DictionaryArray, RecordBatch, RecordBatchOptions, UInt32Array, UInt64Array,
+    Array, ArrayRef, BinaryArray, BinaryBuilder, DictionaryArray, RecordBatch, RecordBatchOptions,
+    UInt32Array, UInt64Array,
 };
 use datatypes::arrow::buffer::Buffer;
-use datatypes::arrow::datatypes::{Schema, SchemaRef, UInt32Type};
+use datatypes::arrow::compute::take;
+use datatypes::arrow::datatypes::{DataType, Field, Schema, SchemaRef, UInt32Type};
 use datatypes::arrow::ipc::{
     self,
     reader::read_record_batch,
@@ -29,6 +32,7 @@ use datatypes::arrow::ipc::{
 };
 use mito_codec::row_converter::{SparseOffsetsCache, sparse::read_prevalidated_series_ids};
 use snafu::ResultExt;
+use store_api::storage::consts::PRIMARY_KEY_COLUMN_NAME;
 
 use super::metadata::{self, Bounds, Group, PageReference};
 use super::{Manifest, MetricSeriesId, codec, invalid, require};
@@ -38,7 +42,7 @@ use crate::metrics::ColumnarReadMetrics;
 use crate::series_index::format::{SamplesBatch, SamplesReadRequest};
 use crate::series_index::identity::ExactSeriesKey;
 
-const PAGE_ROWS: usize = 1024;
+pub(super) const PAGE_ROWS: usize = 1024;
 const KEY_BYTES: usize = 64 * 1024;
 const KEY_COUNT: usize = 128;
 const MAX_KEY_BYTES: usize = 16 * 1024 * 1024;
@@ -96,11 +100,12 @@ struct Chunk {
 }
 
 pub(super) struct Encoder {
+    checksum_directory: bool,
     options: IpcWriteOptions,
     ipc: IpcWriteContext,
     dictionaries: DictionaryTracker,
     key_compressor: zstd::bulk::Compressor<'static>,
-    directory_compressor: zstd::bulk::Compressor<'static>,
+    directory_compressor: Option<zstd::bulk::Compressor<'static>>,
     raw: Vec<u8>,
     stored: Vec<u8>,
     key_area: Vec<u8>,
@@ -115,7 +120,7 @@ pub(super) struct EncodedPage {
 }
 
 impl Encoder {
-    pub(super) fn new(compress_samples: bool) -> Result<Self> {
+    pub(super) fn new(compress_samples: bool, checksum_directory: bool) -> Result<Self> {
         let options = if compress_samples {
             IpcWriteOptions::default()
                 .try_with_compression(Some(ipc::CompressionType::ZSTD))
@@ -124,12 +129,19 @@ impl Encoder {
         } else {
             IpcWriteOptions::default()
         };
+        let raw_directory = cfg!(feature = "test")
+            && !checksum_directory
+            && std::env::var_os("MITO_BENCH_IPC_RAW_DIRECTORY").is_some();
+        let directory_compressor = (!raw_directory)
+            .then(|| zstd::bulk::Compressor::new(1).map_err(failure))
+            .transpose()?;
         Ok(Self {
             options,
+            checksum_directory,
             ipc: IpcWriteContext::default(),
             dictionaries: DictionaryTracker::new(false),
             key_compressor: zstd::bulk::Compressor::new(1).map_err(failure)?,
-            directory_compressor: zstd::bulk::Compressor::new(1).map_err(failure)?,
+            directory_compressor,
             raw: Vec::new(),
             stored: Vec::new(),
             key_area: Vec::new(),
@@ -264,10 +276,11 @@ impl Encoder {
             self.raw.extend(c.decoded.to_le_bytes());
         }
         let (payload, bytes) = metadata::pack_page_into(
-            &mut self.directory_compressor,
+            self.directory_compressor.as_mut(),
             &self.raw,
             &mut self.stored,
             key_end,
+            self.checksum_directory,
         )?;
         let (time, _) = datatypes::timestamp::timestamp_array_to_primitive(samples.column(0))
             .ok_or_else(|| invalid("IPC page lacks timestamp"))?;
@@ -312,17 +325,56 @@ fn number<const N: usize>(bytes: &[u8], at: usize) -> Result<[u8; N]> {
         .map_err(failure)
 }
 
+// Unfiltered scans can read the adjacent sample and key payloads with the directory.
+pub(super) const MAX_COALESCED_GROUP: u64 = 256 * 1024;
+
+#[cfg(feature = "test")]
+pub(crate) static BENCH_SEPARATE_RANGES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(super) fn separate_ranges() -> bool {
+    #[cfg(feature = "test")]
+    {
+        BENCH_SEPARATE_RANGES.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(not(feature = "test"))]
+    {
+        false
+    }
+}
+
+pub(super) fn record_group_io(metrics: &mut ColumnarReadMetrics, bytes: usize, started: Instant) {
+    *metrics.bytes.entry("ipc_group_read").or_default() += bytes as u64;
+    *metrics.counts.entry("ipc_group_read").or_default() += 1;
+    metrics.add_elapsed("ipc_group_range_wall", started.elapsed());
+}
+
+struct ReadChunk {
+    rows: Range<usize>,
+    first: usize,
+    decoded: usize,
+    range: Range<u64>,
+}
+
 #[derive(Default)]
 pub(super) struct Decoder {
+    checksum_directory: bool,
     raw: Vec<u8>,
+    copy_keys: bool,
+    read_samples_for_discovery: bool,
     validation_probe: Option<SparseOffsetsCache>,
     zstd: Option<zstd::bulk::Decompressor<'static>>,
     directory: codec::PayloadDecoder,
 }
 
 impl Decoder {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(checksum_directory: bool) -> Self {
         Self {
+            checksum_directory,
+            copy_keys: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_COPY_IPC_KEYS").is_some(),
+            read_samples_for_discovery: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_READ_IPC_DISCOVERY_SAMPLES").is_some(),
             validation_probe: (cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_VALIDATE_IPC_KEYS").is_some())
             .then(SparseOffsetsCache::new),
@@ -334,20 +386,85 @@ impl Decoder {
         &mut self,
         reader: &ObjectReader,
         group: &Group,
+        prefetched: Option<Bytes>,
         request: &SamplesReadRequest,
         ids: Option<&BTreeSet<MetricSeriesId>>,
         projection: &[usize],
         schema: SchemaRef,
         disk_schema: SchemaRef,
+        page_schema: Option<&SchemaRef>,
         metrics: &mut ColumnarReadMetrics,
     ) -> Result<Vec<SamplesBatch>> {
         let directory_started = Instant::now();
         let reference = &group.root.payload;
-        let stored = reader
-            .read(reference.offset..reference.end()?)
-            .await
-            .context(OpenDalSnafu)?;
-        let index = reference.unpack_with_decoder(&stored, &mut self.directory)?;
+        let end = reference.end()?;
+        let needs_samples = self.read_samples_for_discovery
+            || projection.iter().any(|&column| column >= 2)
+            || request.start.is_some()
+            || request.end.is_some();
+        let start = if needs_samples {
+            group.start
+        } else {
+            group.payload_end
+        };
+        let separate = separate_ranges();
+        let full_scan = ids.is_none() && request.table_id.is_none();
+        // Cap extra key bytes independently of the full-scan window. For V6,
+        // coalesce a small group if several selected IDs would use its chunks.
+        let selected_group = !separate
+            && needs_samples
+            && group.key_end - group.payload_end <= 32 * 1024
+            && (ids.is_some_and(|ids| ids.len() == 1)
+                || (!self.checksum_directory
+                    && ids.is_some_and(|ids| {
+                        ids.range(group.root.bounds.first..=group.root.bounds.last)
+                            .nth(3)
+                            .is_some()
+                    })));
+        let whole = !separate
+            && (full_scan || selected_group)
+            && request.start.is_none()
+            && request.end.is_none()
+            && end
+                .checked_sub(start)
+                .is_some_and(|size| size <= MAX_COALESCED_GROUP);
+        let whole = whole || prefetched.is_some();
+        let window_start = if whole { start } else { reference.offset };
+        let window = if let Some(bytes) = prefetched {
+            bytes
+        } else {
+            let read_started = Instant::now();
+            let window = reader.read(window_start..end).await.context(OpenDalSnafu)?;
+            record_group_io(metrics, window.len(), read_started);
+            if whole {
+                *metrics.counts.entry("payload_reads").or_default() += 1;
+            }
+            window
+        };
+        require(
+            window.len() as u64 == end - window_start,
+            "truncated IPC directory window",
+        )?;
+        if whole {
+            *metrics.bytes.entry("fetched").or_default() += reference.offset - start;
+        }
+        let directory = window.slice((reference.offset - window_start) as usize..);
+        let unpack_started = Instant::now();
+        let index = if self.checksum_directory {
+            reference.unpack_with_decoder(&directory, &mut self.directory)?
+        } else {
+            require(
+                directory.len() == reference.stored as usize,
+                "truncated IPC directory",
+            )?;
+            self.directory.decompress(
+                &directory,
+                reference.compression,
+                reference.decoded as usize,
+            )?
+        };
+        let prune_started = Instant::now();
+        metrics.add_elapsed("ipc_directory_unpack", prune_started - unpack_started);
         let run_count = u16::from_le_bytes(number(index, 0)?) as usize;
         let chunk_count = u16::from_le_bytes(number(index, 2)?) as usize;
         require(
@@ -357,65 +474,152 @@ impl Decoder {
                 && index.len() == 4 + run_count * 14 + chunk_count * 18,
             "invalid IPC directory length",
         )?;
-        let run = |i| -> Result<Run> {
-            let at = 4 + i * 14;
-            Ok(Run {
-                id: MetricSeriesId {
-                    table_id: u32::from_le_bytes(number(index, at)?),
-                    tsid: u64::from_le_bytes(number(index, at + 4)?),
-                },
-                end: u16::from_le_bytes(number(index, at + 12)?),
-            })
+        let (runs, _) = index[4..4 + run_count * 14].as_chunks::<14>();
+        let id_at = |entry: &[u8; 14]| MetricSeriesId {
+            table_id: u32::from_le_bytes(entry[..4].try_into().unwrap()),
+            tsid: u64::from_le_bytes(entry[4..12].try_into().unwrap()),
+        };
+        let end_at = |entry: &[u8; 14]| u16::from_le_bytes([entry[12], entry[13]]);
+        let point = ids
+            .filter(|ids| !self.checksum_directory && ids.len() == 1)
+            .and_then(BTreeSet::first);
+        let (first, last) = if let Some(id) = point {
+            // The writer sorts sparse keys by their big-endian table and series
+            // prefix. Take the whole ID run to preserve exact-key collisions.
+            let first = runs.partition_point(|entry| id_at(entry) < *id);
+            let last = runs.partition_point(|entry| id_at(entry) <= *id);
+            require(first <= last, "unordered IPC series runs")?;
+            (first, last)
+        } else {
+            (0, run_count)
         };
         let mut selected = Vec::new();
-        let mut previous = 0;
-        for i in 0..run_count {
-            let current = run(i)?;
+        let mut previous = if first == 0 {
+            0
+        } else {
+            end_at(&runs[first - 1])
+        };
+        for (i, entry) in (first..last).zip(&runs[first..last]) {
+            let current = Run {
+                id: id_at(entry),
+                end: end_at(entry),
+            };
             require(
                 current.end > previous && u64::from(current.end) <= group.rows,
                 "invalid IPC row span",
             )?;
+            let start = previous;
+            previous = current.end;
             if ids.is_none_or(|ids| ids.contains(&current.id))
                 && request.table_id.is_none_or(|id| id == current.id.table_id)
             {
-                selected.push((i, previous, current));
-                previous = selected.last().unwrap().2.end;
-            } else {
-                previous = current.end;
+                selected.push((i, start, current));
             }
         }
         require(
-            u64::from(previous) == group.rows,
+            u64::from(end_at(&runs[run_count - 1])) == group.rows,
             "invalid IPC group row count",
         )?;
+        metrics.add_elapsed("ipc_directory_prune", prune_started.elapsed());
         metrics.add_elapsed("columnar_metadata_wall", directory_started.elapsed());
         if selected.is_empty() {
             return Ok(Vec::new());
         }
-        let len = group.payload_end - group.start;
-        require(
-            len <= MAX_SAMPLE_BYTES as u64,
-            "IPC sample page exceeds byte limit",
-        )?;
-        let sample_started = Instant::now();
-        let payload = reader
-            .read(group.start..group.payload_end)
-            .await
-            .context(OpenDalSnafu)?;
-        *metrics.bytes.entry("fetched").or_default() += payload.len() as u64;
-        *metrics.counts.entry("payload_reads").or_default() += 1;
-        metrics.add_elapsed("columnar_payload_fetch_wall", sample_started.elapsed());
-        let decode_started = Instant::now();
-        let batch = decode_batch(payload, disk_schema)?;
-        metrics.add_elapsed("columnar_decode", decode_started.elapsed());
-        require(
-            batch.num_rows() as u64 == group.rows,
-            "IPC batch row mismatch",
-        )?;
-        let (time, _) = datatypes::timestamp::timestamp_array_to_primitive(batch.column(0))
-            .ok_or_else(|| invalid("IPC batch lacks timestamp"))?;
+        // The prepared merge can express a full scan as an exact-key set. A group whose
+        // every directory run survives coarse pruning can still read a single payload window.
+        let grouped_payload = if !whole
+            && !separate
+            && selected.len() == run_count
+            && group.key_end - start <= MAX_COALESCED_GROUP
+        {
+            let started = Instant::now();
+            let bytes = reader
+                .read(start..group.key_end)
+                .await
+                .context(OpenDalSnafu)?;
+            require(
+                bytes.len() as u64 == group.key_end - start,
+                "truncated IPC payload window",
+            )?;
+            record_group_io(metrics, bytes.len(), started);
+            *metrics.bytes.entry("fetched").or_default() += bytes.len() as u64;
+            *metrics.counts.entry("payload_reads").or_default() += 1;
+            metrics.add_elapsed("columnar_payload_fetch_wall", started.elapsed());
+            Some(bytes)
+        } else {
+            None
+        };
+        let payload_window = if whole {
+            Some(&window)
+        } else {
+            grouped_payload.as_ref()
+        };
+        let batch = if !needs_samples {
+            None
+        } else {
+            let len = group.payload_end - group.start;
+            require(
+                len <= MAX_SAMPLE_BYTES as u64,
+                "IPC sample page exceeds byte limit",
+            )?;
+            let sample_started = Instant::now();
+            let payload = if let Some(bytes) = payload_window {
+                bytes.slice(..len as usize)
+            } else {
+                let payload = reader
+                    .read(group.start..group.payload_end)
+                    .await
+                    .context(OpenDalSnafu)?;
+                *metrics.bytes.entry("fetched").or_default() += payload.len() as u64;
+                *metrics.counts.entry("payload_reads").or_default() += 1;
+                record_group_io(metrics, payload.len(), sample_started);
+                payload
+            };
+            metrics.add_elapsed("columnar_payload_fetch_wall", sample_started.elapsed());
+            let decode_started = Instant::now();
+            let batch = decode_batch(payload, disk_schema)?;
+            metrics.add_elapsed("columnar_decode", decode_started.elapsed());
+            require(
+                batch.num_rows() as u64 == group.rows,
+                "IPC batch row mismatch",
+            )?;
+            Some(batch)
+        };
+        let time = if request.start.is_some() || request.end.is_some() {
+            Some(
+                datatypes::timestamp::timestamp_array_to_primitive(
+                    batch
+                        .as_ref()
+                        .ok_or_else(|| invalid("missing IPC sample page"))?
+                        .column(0),
+                )
+                .ok_or_else(|| invalid("IPC batch lacks timestamp"))?
+                .0,
+            )
+        } else {
+            None
+        };
+        // Arrow Binary offsets are signed. Large keys still work through the series path.
+        let page_batches = if page_schema.is_some() && batch.is_some() {
+            let mut decoded_key_bytes = 0u64;
+            for chunk in 0..chunk_count {
+                let at = 4 + run_count * 14 + chunk * 18;
+                decoded_key_bytes += u64::from(u32::from_le_bytes(number(index, at + 14)?));
+            }
+            decoded_key_bytes <= i32::MAX as u64
+        } else {
+            false
+        };
+        let mut keys = page_batches.then(BinaryBuilder::new);
+        let mut row_indices = Vec::new();
+        let mut key_indices = Vec::new();
+        let mut tables = Vec::new();
+        let mut tsids = Vec::new();
+        let want_table = page_batches && projection.contains(&0);
+        let want_tsid = page_batches && projection.contains(&1);
         let mut output = Vec::new();
         let mut position = 0;
+        let mut chunks = Vec::with_capacity(chunk_count);
         for chunk_idx in 0..chunk_count {
             let at = 4 + run_count * 14 + chunk_idx * 18;
             let first = u16::from_le_bytes(number(index, at)?) as usize;
@@ -447,10 +651,57 @@ impl Decoder {
                 .checked_add(stored as u64)
                 .ok_or_else(|| invalid("IPC key range overflow"))?;
             require(limit <= group.key_end, "IPC key chunk outside key area")?;
+            chunks.push(ReadChunk {
+                rows: position..next,
+                first,
+                decoded,
+                range: offset..limit,
+            });
+            position = next;
+        }
+        require(position == selected.len(), "missing IPC key chunk")?;
+        let mut key_window = Bytes::new();
+        let mut key_range = 0..0;
+        for (index, chunk) in chunks.iter().enumerate() {
+            let ReadChunk {
+                rows,
+                first,
+                decoded,
+                range,
+            } = chunk;
+            let first = *first;
+            let decoded = *decoded;
             let key_started = Instant::now();
-            let stored = reader.read(offset..limit).await.context(OpenDalSnafu)?;
-            *metrics.bytes.entry("fetched").or_default() += stored.len() as u64;
-            *metrics.counts.entry("payload_reads").or_default() += 1;
+            let stored = if let Some(bytes) = payload_window {
+                bytes.slice((range.start - start) as usize..(range.end - start) as usize)
+            } else {
+                if range.start < key_range.start || range.end > key_range.end {
+                    let mut end = range.end;
+                    if !separate {
+                        for next in &chunks[index + 1..] {
+                            if next.range.start != end
+                                || next.range.end - range.start > MAX_COALESCED_GROUP
+                            {
+                                break;
+                            }
+                            end = next.range.end;
+                        }
+                    }
+                    key_range = range.start..end;
+                    key_window = reader.read(key_range.clone()).await.context(OpenDalSnafu)?;
+                    require(
+                        key_window.len() as u64 == key_range.end - key_range.start,
+                        "truncated IPC key window",
+                    )?;
+                    *metrics.bytes.entry("fetched").or_default() += key_window.len() as u64;
+                    *metrics.counts.entry("payload_reads").or_default() += 1;
+                    record_group_io(metrics, key_window.len(), key_started);
+                }
+                key_window.slice(
+                    (range.start - key_range.start) as usize
+                        ..(range.end - key_range.start) as usize,
+                )
+            };
             metrics.add_elapsed("columnar_payload_fetch_wall", key_started.elapsed());
             let key_decode_started = Instant::now();
             if self.zstd.is_none() {
@@ -468,17 +719,23 @@ impl Decoder {
                 self.raw.len() == decoded,
                 "IPC key chunk decoded length mismatch",
             )?;
+            // A lone selection should not pin an entire decoded key chunk.
+            let shared = (!page_batches
+                && !self.copy_keys
+                && rows.len() > 1
+                && self.validation_probe.is_none())
+            .then(|| Bytes::from(std::mem::take(&mut self.raw)));
+            let raw = shared.as_deref().unwrap_or(&self.raw);
             let output_started = Instant::now();
             let mut cursor = 0;
             let mut slot = first;
-            for (i, start, run) in &selected[position..next] {
+            for (i, start, run) in &selected[rows.clone()] {
                 while slot < *i {
-                    cursor += 4 + u32::from_le_bytes(number(&self.raw, cursor)?) as usize;
+                    cursor += 4 + u32::from_le_bytes(number(raw, cursor)?) as usize;
                     slot += 1;
                 }
-                let len = u32::from_le_bytes(number(&self.raw, cursor)?) as usize;
-                let key = self
-                    .raw
+                let len = u32::from_le_bytes(number(raw, cursor)?) as usize;
+                let key = raw
                     .get(cursor + 4..cursor + 4 + len)
                     .ok_or_else(|| invalid("truncated IPC key"))?;
                 if request
@@ -488,6 +745,43 @@ impl Decoder {
                 {
                     continue;
                 }
+                let rows = usize::from(run.end - *start);
+                let (low, high) = time.as_ref().map_or((0, rows), |time| {
+                    let values = &time.values()[usize::from(*start)..usize::from(run.end)];
+                    let low = request
+                        .start
+                        .map_or(0, |start| values.partition_point(|&v| v < start));
+                    let high = request
+                        .end
+                        .map_or(rows, |end| values.partition_point(|&v| v < end));
+                    (low, high)
+                });
+                if low >= high {
+                    continue;
+                }
+                let count = high - low;
+                let offset = usize::from(*start) + low;
+                if let Some(keys) = &mut keys {
+                    if let Some(offsets) = self.validation_probe.as_mut() {
+                        let validated = ExactSeriesKey::from_sparse_key(key, offsets)?;
+                        require(validated.id() == run.id, "IPC key identifier mismatch")?;
+                    }
+                    require(
+                        keys.values_slice().len() + key.len() <= i32::MAX as usize,
+                        "IPC page key dictionary exceeds Arrow binary limit",
+                    )?;
+                    let index = keys.offsets_slice().len() as u32 - 1;
+                    keys.append_value(key);
+                    key_indices.extend(std::iter::repeat_n(index, count));
+                    row_indices.extend(offset as u32..(offset + count) as u32);
+                    if want_table {
+                        tables.extend(std::iter::repeat_n(run.id.table_id, count));
+                    }
+                    if want_tsid {
+                        tsids.extend(std::iter::repeat_n(run.id.tsid, count));
+                    }
+                    continue;
+                }
                 // The writer derives the directory ID from this exact key. The normal read
                 // path trusts that mapping and uses the full bytes for collision-safe lookup.
                 let key = if let Some(offsets) = self.validation_probe.as_mut() {
@@ -495,26 +789,22 @@ impl Decoder {
                     require(key.id() == run.id, "IPC key identifier mismatch")?;
                     key
                 } else {
+                    let key = match &shared {
+                        Some(chunk) => chunk.slice(cursor + 4..cursor + 4 + len),
+                        None => Bytes::copy_from_slice(key),
+                    };
                     ExactSeriesKey::from_ipc_directory(run.id, key)
                 };
-                let values = &time.values()[usize::from(*start)..usize::from(run.end)];
-                let low = request
-                    .start
-                    .map_or(0, |start| values.partition_point(|&v| v < start));
-                let high = request
-                    .end
-                    .map_or(values.len(), |end| values.partition_point(|&v| v < end));
-                if low >= high {
-                    continue;
-                }
-                let count = high - low;
-                let offset = usize::from(*start) + low;
                 let arrays = projection
                     .iter()
                     .map(|&index| match index {
                         0 => Arc::new(UInt32Array::from(vec![run.id.table_id; count])) as _,
                         1 => Arc::new(UInt64Array::from(vec![run.id.tsid; count])) as _,
-                        index => batch.column(index - 2).slice(offset, count),
+                        index => batch
+                            .as_ref()
+                            .unwrap()
+                            .column(index - 2)
+                            .slice(offset, count),
                     })
                     .collect();
                 let output_batch = RecordBatch::try_new_with_options(
@@ -523,15 +813,54 @@ impl Decoder {
                     &RecordBatchOptions::new().with_row_count(Some(count)),
                 )
                 .map_err(failure)?;
-                output.push(SamplesBatch {
+                output.push(SamplesBatch::Series {
                     batch: output_batch,
                     key,
                 });
             }
             metrics.add_elapsed("columnar_ipc_key_and_batch", output_started.elapsed());
-            position = next;
         }
-        require(position == selected.len(), "missing IPC key chunk")?;
+        if let Some(mut keys) = keys.filter(|_| !row_indices.is_empty()) {
+            let started = Instant::now();
+            let batch = batch
+                .as_ref()
+                .ok_or_else(|| invalid("missing IPC sample page"))?;
+            let first = row_indices[0] as usize;
+            let count = row_indices.len();
+            let contiguous = row_indices[count - 1] as usize - first + 1 == count;
+            let rows = (!contiguous).then(|| UInt32Array::from(row_indices));
+            let table: ArrayRef = Arc::new(UInt32Array::from(tables));
+            let tsid: ArrayRef = Arc::new(UInt64Array::from(tsids));
+            let mut columns = projection
+                .iter()
+                .map(|&index| match index {
+                    0 => Ok(table.clone()),
+                    1 => Ok(tsid.clone()),
+                    index => {
+                        let column = batch.column(index - 2);
+                        match &rows {
+                            Some(rows) => take(column.as_ref(), rows, None).map_err(failure),
+                            None if count == batch.num_rows() => Ok(column.clone()),
+                            None => Ok(column.slice(first, count)),
+                        }
+                    }
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let dictionary = DictionaryArray::<UInt32Type>::try_new(
+                UInt32Array::from(key_indices),
+                Arc::new(keys.finish()),
+            )
+            .map_err(failure)?;
+            columns.push(Arc::new(dictionary));
+            let schema = page_schema
+                .ok_or_else(|| invalid("missing IPC page schema"))?
+                .clone();
+            *metrics.counts.entry("ipc_flat_batches").or_default() += 1;
+            output.push(SamplesBatch::Page(
+                RecordBatch::try_new(schema, columns).map_err(failure)?,
+            ));
+            metrics.add_elapsed("columnar_ipc_key_and_batch", started.elapsed());
+        }
         Ok(output)
     }
 }
@@ -560,15 +889,18 @@ pub(super) fn decode_batch(bytes: Bytes, schema: SchemaRef) -> Result<RecordBatc
     .map_err(failure)
 }
 
-pub(super) fn disk_schema(manifest: &Manifest) -> SchemaRef {
+pub(super) fn disk_schema(schema: &Schema) -> SchemaRef {
     Arc::new(Schema::new(
-        manifest
-            .schema()
-            .fields()
-            .iter()
-            .skip(2)
-            .take(3 + manifest.fields.len())
-            .cloned()
-            .collect::<Vec<_>>(),
+        schema.fields()[2..schema.fields().len() - 1].to_vec(),
     ))
+}
+
+pub(super) fn flat_page_schema(projected: &Schema) -> SchemaRef {
+    let mut fields = projected.fields().to_vec();
+    fields.push(Arc::new(Field::new(
+        PRIMARY_KEY_COLUMN_NAME,
+        DataType::Dictionary(Box::new(DataType::UInt32), Box::new(DataType::Binary)),
+        false,
+    )));
+    Arc::new(Schema::new(fields))
 }

@@ -1886,7 +1886,7 @@ pub async fn read_narthex_sst_fixture(
                     if field.name() == "__primary_key" {
                         return Arc::new(DictionaryArray::<UInt32Type>::new(
                             UInt32Array::from(vec![0; rows]),
-                            Arc::new(BinaryArray::from_vec(vec![sample.key.bytes()])),
+                            Arc::new(BinaryArray::from_vec(vec![sample.key().bytes()])),
                         )) as ArrayRef;
                     }
                     sample
@@ -2002,15 +2002,47 @@ impl BenchSamples {
             .unwrap()
     }
 
-    pub async fn scan_ipc_sample_pages(&self, projection: &[String]) -> Option<usize> {
+    pub async fn scan_ipc_sample_pages(
+        &self,
+        projection: &[String],
+        mut consume: impl FnMut(&datatypes::arrow::record_batch::RecordBatch),
+    ) -> Option<usize> {
         use futures::TryStreamExt;
         let mut stream = self.reader.read_ipc_sample_pages(projection).unwrap()?;
         let mut rows = 0;
         while let Some(batch) = stream.try_next().await.unwrap() {
             rows += batch.num_rows();
-            std::hint::black_box(batch);
+            consume(&batch);
         }
         Some(rows)
+    }
+
+    pub async fn scan_ipc_flat(
+        &self,
+        table_id: Option<u32>,
+        keys: Option<&BenchSeriesSelection>,
+        projection: &[String],
+        mut consume: impl FnMut(&datatypes::arrow::record_batch::RecordBatch),
+    ) -> usize {
+        use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
+        use futures::TryStreamExt;
+        let mut stream = self
+            .reader
+            .read(SamplesReadRequest {
+                table_id,
+                keys: keys.map(|keys| keys.0.clone()),
+                projection: projection.to_vec(),
+                page_batches: true,
+                ..Default::default()
+            })
+            .unwrap();
+        let mut rows = 0;
+        while let Some(batch) = stream.try_next().await.unwrap() {
+            assert!(matches!(&batch, SamplesBatch::Page(_)));
+            rows += batch.num_rows();
+            consume(&batch);
+        }
+        rows
     }
 
     /// Scan the exact keys resolved from the requested table and TSIDs by the benchmark.
@@ -2048,7 +2080,8 @@ impl BenchSamples {
             .await
             .unwrap()
             .expect("fixture must contain a series")
-            .key
+            .into_key()
+            .expect("expected a series sample batch")
             .bytes()
             .to_vec()
     }
@@ -2132,6 +2165,62 @@ pub fn bench_file_meta(
     }
 }
 
+/// Repack an exported V5 part for validating the proposed one-read tail framing.
+#[cfg(feature = "test")]
+pub fn bench_ipc_repack_tail(part: &[u8], descriptor: &[u8]) -> (Vec<u8>, u64) {
+    crate::series_index::samples::bench_part_tail(part, descriptor).unwrap()
+}
+
+/// Read and validate the proposed tail through Mito's OpenDAL object reader.
+#[cfg(feature = "test")]
+pub async fn bench_ipc_open_tail(root: &std::path::Path, part_size: u64, tail_size: u64) -> usize {
+    let store = ObjectStore::new(Fs::default().root(root.to_str().unwrap())).unwrap();
+    crate::series_index::samples::bench_load_part_tail(
+        &store,
+        "part-tail.prototype",
+        part_size,
+        tail_size,
+    )
+    .await
+    .unwrap()
+}
+
+/// Select the I/O schedule in the serial, local-file reader benchmark.
+#[cfg(feature = "test")]
+pub fn bench_ipc_read_schedule(positional: bool, separate: bool) {
+    use std::sync::atomic::Ordering;
+    #[cfg(unix)]
+    crate::cache::columnar::BENCH_POSITIONAL_READ.store(positional, Ordering::Relaxed);
+    #[cfg(not(unix))]
+    assert!(!positional);
+    crate::series_index::samples::BENCH_SEPARATE_RANGES.store(separate, Ordering::Relaxed);
+}
+
+/// Enables the async positional backend in an interleaved fixture replay.
+pub fn bench_ipc_native_backend(enabled: bool) {
+    #[cfg(unix)]
+    crate::cache::columnar::BENCH_NATIVE_POSITIONAL_READ
+        .store(enabled, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(unix))]
+    assert!(!enabled);
+}
+
+/// Bytes and range requests for IPC group directories, sample pages and key chunks.
+pub fn bench_ipc_group_io() -> (u64, u64, f64) {
+    use crate::metrics::{COLUMNAR_READ_BYTES, COLUMNAR_READ_COUNT};
+    (
+        COLUMNAR_READ_BYTES
+            .with_label_values(&["ipc_group_read"])
+            .get(),
+        COLUMNAR_READ_COUNT
+            .with_label_values(&["ipc_group_read"])
+            .get(),
+        crate::metrics::READ_STAGE_ELAPSED
+            .with_label_values(&["ipc_group_range_wall"])
+            .get_sample_sum(),
+    )
+}
+
 /// Snapshot cumulative payload I/O counters for a single-threaded fixture replay.
 pub fn bench_samples_read_counters() -> [u64; 4] {
     use crate::metrics::{COLUMNAR_READ_BYTES, COLUMNAR_READ_COUNT};
@@ -2155,14 +2244,65 @@ pub fn bench_samples_read_calls() -> u64 {
         .get()
 }
 
+/// Snapshot cumulative writer-side compaction stage measurements.
+pub fn bench_compaction_stage_seconds() -> [f64; 2] {
+    ["iter_source", "write_batch"].map(|stage| {
+        crate::metrics::COMPACTION_STAGE_ELAPSED
+            .with_label_values(&[stage])
+            .get_sample_sum()
+    })
+}
+
+/// Snapshot emitted IPC page batches.
+pub fn bench_ipc_flat_batches() -> u64 {
+    crate::metrics::COLUMNAR_READ_COUNT
+        .with_label_values(&["ipc_flat_batches"])
+        .get()
+}
+
 /// Cumulative reader stage seconds for the sequential scan benchmark.
-pub fn bench_samples_stage_seconds() -> [f64; 5] {
+pub fn bench_samples_stage_seconds() -> [f64; 7] {
     [
         "columnar_metadata_wall",
         "columnar_payload_fetch_wall",
         "columnar_key_page_decode",
         "columnar_decode",
         "columnar_ipc_key_and_batch",
+        "ipc_directory_unpack",
+        "ipc_directory_prune",
+    ]
+    .map(|stage| {
+        crate::metrics::READ_STAGE_ELAPSED
+            .with_label_values(&[stage])
+            .get_sample_sum()
+    })
+}
+
+/// Cumulative directory validation substage durations for the reader benchmark.
+pub fn bench_samples_index_stage_seconds() -> [f64; 3] {
+    [
+        "samples_part_index_checksum",
+        "samples_part_index_entries",
+        "samples_part_index_inventory",
+    ]
+    .map(|stage| {
+        crate::metrics::READ_STAGE_ELAPSED
+            .with_label_values(&[stage])
+            .get_sample_sum()
+    })
+}
+
+/// Cumulative SST-open stage durations for the sequential read benchmark.
+pub fn bench_samples_open_stage_seconds() -> [f64; 8] {
+    [
+        "samples_manifest_reader",
+        "samples_manifest_read",
+        "samples_manifest_decode",
+        "samples_part_reader",
+        "samples_part_header_read",
+        "samples_part_footer_read",
+        "samples_part_index_read",
+        "samples_part_index_decode",
     ]
     .map(|stage| {
         crate::metrics::READ_STAGE_ELAPSED
