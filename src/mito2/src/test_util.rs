@@ -1837,7 +1837,9 @@ pub async fn bench_rewrite_ipc_samples(
     use snafu::ResultExt;
 
     use crate::error::OpenDalSnafu;
-    use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
+    use crate::series_index::format::{
+        FormatWriter, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
+    };
     use crate::series_index::samples::ColumnarSamplesFormat;
     use crate::series_index::samples::reader::SamplesReader;
     use crate::series_index::samples::writer::SamplesWriter;
