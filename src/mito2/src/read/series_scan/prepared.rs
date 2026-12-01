@@ -690,6 +690,15 @@ impl ColumnarPreparedSource {
     }
 }
 
+async fn prefetch_sample_head(
+    mut source: BoxedRecordBatchStream,
+) -> Result<Option<BoxedRecordBatchStream>> {
+    let head = source.try_next().await?;
+    Ok(head.map(|head| {
+        Box::pin(futures::stream::iter([Ok(head)]).chain(source)) as BoxedRecordBatchStream
+    }))
+}
+
 impl ColumnarPreparedSource {
     pub(crate) fn read_batches(&self, range: Range<usize>) -> Result<BoxedRecordBatchStream> {
         if range.start > range.end || range.end > self.candidates.len() {
@@ -840,13 +849,7 @@ impl ColumnarPreparedSource {
                 // The merge already needs a head from every source. Read at most four
                 // concurrently and keep the source order for equal-key tie breaking.
                 // Each generator stays suspended at its head, retaining its reservation.
-                sources = futures::stream::iter(sources.into_iter().map(|mut source| async move {
-                    let head = source.try_next().await?;
-                    Ok::<_, Error>(head.map(|head| {
-                        Box::pin(futures::stream::iter([Ok(head)]).chain(source))
-                            as BoxedRecordBatchStream
-                    }))
-                }))
+                sources = futures::stream::iter(sources.into_iter().map(prefetch_sample_head))
                 .buffered(4)
                 .try_filter_map(|source| async move { Ok(source) })
                 .try_collect()
