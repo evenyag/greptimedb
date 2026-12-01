@@ -1,0 +1,6 @@
+table 1036
+merge windows, disjoint rows, bulk rows, scalar rows: [127904, 2422648, 3096808, 98072]
+0 3184640 5120 0d3d4e7f3d9d2255 671.519
+table 1126
+merge windows, disjoint rows, bulk rows, scalar rows: [255824, 4845137, 6183519, 196001]
+0 6359040 10240 d1df1b7ad8a0ad6f 1274.286

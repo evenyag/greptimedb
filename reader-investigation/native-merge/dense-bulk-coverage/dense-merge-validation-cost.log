@@ -1,0 +1,9 @@
+output-order 0.526 ns/row
+output-order 0.520 ns/row
+output-order 0.529 ns/row
+bulk-order 0.479 ns/row
+bulk-order 0.480 ns/row
+bulk-order 0.478 ns/row
+bulk-ops 0.410 ns/row
+bulk-ops 0.405 ns/row
+bulk-ops 0.421 ns/row
