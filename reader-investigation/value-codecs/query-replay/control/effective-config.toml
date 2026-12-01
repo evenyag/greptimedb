@@ -1,0 +1,37 @@
+[query]
+experimental_native_promql = true
+parallelism = 4
+
+[[region_engine]]
+[region_engine.mito]
+experimental_enable_series_index = true
+selector_result_cache_size = "0B"
+range_result_cache_size = "0B"
+
+[[region_engine]]
+[region_engine.file]
+
+[storage]
+type = "File"
+data_home = "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-value-codecs-control/db-data"
+copy_root = "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-value-codecs-control/db-data/copy"
+
+[wal]
+provider = "raft_engine"
+dir = "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-value-codecs-control/db-data/wal"
+
+[logging]
+dir = "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-value-codecs-control/logs"
+
+[http]
+addr = "127.0.0.1:14000"
+enable_api_server = false
+
+[grpc]
+bind_addr = "127.0.0.1:14001"
+
+[mysql]
+addr = "127.0.0.1:14002"
+
+[postgres]
+addr = "127.0.0.1:14003"

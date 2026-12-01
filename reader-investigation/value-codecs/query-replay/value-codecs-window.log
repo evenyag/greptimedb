@@ -1,0 +1,8 @@
+merge-disjoint-indexed-value-codecs-control-window 5 {'ms': 156.79584800091106, 'series': 20, 'points': 3000} 127.30838300049072
+merge-disjoint-indexed-value-codecs-control-window 11 {'ms': 162.01441900921054, 'series': 1, 'points': 150} 126.68757940409705
+merge-disjoint-indexed-value-codecs-candidate-window 5 {'ms': 142.1094830002403, 'series': 20, 'points': 3000} 115.69602460222086
+merge-disjoint-indexed-value-codecs-candidate-window 11 {'ms': 151.63574600592256, 'series': 1, 'points': 150} 115.50367630115943
+merge-disjoint-indexed-value-codecs-candidate-window-reverse 5 {'ms': 146.90288099518511, 'series': 20, 'points': 3000} 116.16593069629744
+merge-disjoint-indexed-value-codecs-candidate-window-reverse 11 {'ms': 157.34038499067537, 'series': 1, 'points': 150} 116.00084250094369
+merge-disjoint-indexed-value-codecs-control-window-reverse 5 {'ms': 184.71840998972766, 'series': 20, 'points': 3000} 126.78877800062764
+merge-disjoint-indexed-value-codecs-control-window-reverse 11 {'ms': 160.09844200743828, 'series': 1, 'points': 150} 126.89513980149059

@@ -1,0 +1,6 @@
+greptime-dense-value-codecs.incoming: OK
+GreptimeDB
+branch:
+commit: d2b2aa6ed273a27bfa3e6fbdbdc4d43fc69d3b97
+clean: true
+version: 1.4.0-alpha.0

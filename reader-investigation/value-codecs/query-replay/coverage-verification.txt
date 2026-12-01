@@ -1,0 +1,1 @@
+Both codec arms returned identical values, labels, and evaluation timestamps for all 12 original queries and all 12 shortened-window coverage checks. Reverse-order runs reuse the verified fixtures and use the same pinned binary and flags.

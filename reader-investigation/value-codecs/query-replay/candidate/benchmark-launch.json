@@ -1,0 +1,17 @@
+{
+  "binary": {
+    "path": "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/greptime-dense-value-codecs",
+    "sha256": "1885ce964bad129b8cf2a23a39bbedf774f69ff63f16797fa6dcafd61759ade0"
+  },
+  "benchmark_flags": {
+    "MITO_BENCH_IPC_FILTERED_COALESCE": "1",
+    "MITO_BENCH_FLAT_MERGE_RUNS": "1",
+    "MITO_BENCH_FLAT_MERGE_TYPED_GATHER": "1",
+    "MITO_BENCH_FLAT_MERGE_KEY_RUNS": "1",
+    "MITO_BENCH_FLAT_DIRECT_DEDUP": "1",
+    "MITO_BENCH_BORROW_PREFETCHED_COLUMNS": "1",
+    "MITO_BENCH_PREFETCH_BOUNDARY_COLUMNS": "1",
+    "MITO_BENCH_IPC_SPARSE_GROUPS": "1",
+    "MITO_BENCH_INDEXED_SAMPLE_ADAPTATION": "1"
+  }
+}
