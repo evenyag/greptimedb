@@ -6,6 +6,7 @@ This branch records the K8s query replay from o11ybench #357. The code under tes
 - [Merge and dedup costs before run buffering](merge-baseline-stages.md)
 - [Merge costs with and without run buffering](buffered-merge-stages.md)
 - [CPU profile shares after run buffering](buffered-cpu-shares.md)
+- [VictoriaMetrics CPU profiles and GreptimeDB operator timings](vm-cpu-comparison.md)
 - [Arrow merge and dedup microbenchmarks](arrow-merge-microbench.md)
 - [Dense metadata leaf selection microbenchmark](leaf-selection-microbench.md)
 - [Sample rows read by each engine](scan-volume.md)
