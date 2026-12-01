@@ -46,6 +46,29 @@ use crate::test_util::sst_util::{new_sparse_primary_key, sst_region_metadata_wit
 use crate::test_util::{TestEnv, flush_region};
 
 #[test]
+fn discovery_batch_comparison_preserves_tsid_collisions() {
+    let batch = |count, tag| {
+        RecordBatch::try_from_iter([
+            (
+                DATA_SCHEMA_TABLE_ID_COLUMN_NAME,
+                Arc::new(UInt32Array::from(vec![1])) as ArrayRef,
+            ),
+            (
+                DATA_SCHEMA_TSID_COLUMN_NAME,
+                Arc::new(UInt64Array::from(vec![2])),
+            ),
+            (ROW_COUNT_COLUMN, Arc::new(UInt64Array::from(vec![count]))),
+            ("label", Arc::new(StringArray::from(vec![tag]))),
+        ])
+        .unwrap()
+    };
+    let original = batch(10, Some("a"));
+    assert!(same_series_rows(&original, &batch(20, Some("a"))));
+    assert!(!same_series_rows(&original, &batch(10, Some("b"))));
+    assert!(!same_series_rows(&original, &batch(10, None)));
+}
+
+#[test]
 fn narthex_partition_filter_ignores_empty_and_matching_rules() {
     // Frontend-created unpartitioned regions persist Some("") rather than None.
     assert!(narthex_partition_filter(None, None).unwrap().is_none());
