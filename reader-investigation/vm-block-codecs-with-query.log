@@ -1,0 +1,38 @@
+13 persisted parts
+container_network_receive_bytes_total 5120 candidate series by metric name and time
+rest_client_requests_total 10240 candidate series by metric name and time
+part column codec blocks rows stored_bytes
+all timestamp 1 813220 238894039 33751182
+all timestamp 2 3363265 13000302 10089795
+all timestamp 3 648747 648747 0
+all timestamp 5 15024 56912 101984
+all value 1 458892 134807618 15029605
+all value 2 1987436 7544133 2460593
+all value 3 884050 13695144 0
+all value 4 24360 7156400 3383554
+all value 5 283411 1010591 2718152
+all value 6 1202107 88386114 517282972
+big timestamp 1 813220 238894039 33751182
+big value 1 458892 134807618 15029605
+big value 3 41940 12324908 0
+big value 4 24360 7156400 3383554
+big value 6 288028 84605113 501842426
+container_network_receive_bytes_total timestamp 1 10240 3005440 409600
+container_network_receive_bytes_total timestamp 2 46080 174080 138240
+container_network_receive_bytes_total timestamp 3 5120 5120 0
+container_network_receive_bytes_total value 1 10240 3005440 332800
+container_network_receive_bytes_total value 2 46080 174080 46080
+container_network_receive_bytes_total value 3 5120 5120 0
+rest_client_requests_total timestamp 1 20480 6013494 842123
+rest_client_requests_total timestamp 2 83310 326507 249930
+rest_client_requests_total timestamp 3 19039 19039 0
+rest_client_requests_total value 1 20480 6013494 675788
+rest_client_requests_total value 2 83310 326507 83310
+rest_client_requests_total value 3 19039 19039 0
+small timestamp 2 3363265 13000302 10089795
+small timestamp 3 648747 648747 0
+small timestamp 5 15024 56912 101984
+small value 2 1987436 7544133 2460593
+small value 3 842110 1370236 0
+small value 5 283411 1010591 2718152
+small value 6 914079 3781001 15440546
