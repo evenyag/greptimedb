@@ -352,9 +352,18 @@ pub(super) fn decode_nonnull_float(bytes: &[u8], rows: usize) -> Result<Vec<u64>
     )?;
     let mut values = Vec::with_capacity(rows);
     values.push(current);
-    for _ in 1..rows {
-        current ^= cursor.varint()?;
-        values.push(current);
+    // Skip the word probe on narrow-delta blocks and on blocks with predominantly
+    // wider encodings. The scalar path also handles any width that differs within a block.
+    if (6 * (rows - 1)..=8 * (rows - 1)).contains(&cursor.remaining()) {
+        for _ in 1..rows {
+            current ^= cursor.varint_preferring_seven_bytes()?;
+            values.push(current);
+        }
+    } else {
+        for _ in 1..rows {
+            current ^= cursor.varint()?;
+            values.push(current);
+        }
     }
     cursor.end()?;
     Ok(values)

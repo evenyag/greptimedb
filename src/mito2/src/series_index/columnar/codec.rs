@@ -283,6 +283,29 @@ impl<'a> Cursor<'a> {
             .map(str::to_owned)
             .map_err(|_| invalid("invalid series UTF-8"))
     }
+    /// Reads a seven-byte varint with a word load when the continuation bits match.
+    /// The scalar decoder handles every other width, including the end of the buffer.
+    pub(crate) fn varint_preferring_seven_bytes(&mut self) -> Result<u64> {
+        const CONTINUATION_MASK: u64 = 0x0080_8080_8080_8080;
+        const SEVEN_BYTE_PREFIX: u64 = 0x0000_8080_8080_8080;
+        if let Some(prefix) = self.bytes[self.offset..].first_chunk::<8>() {
+            let word = u64::from_le_bytes(*prefix);
+            if word & CONTINUATION_MASK == SEVEN_BYTE_PREFIX {
+                self.offset += 7;
+                // Remove the continuation bit between each pair of seven-bit groups.
+                let value = (word & 0x0000_0000_0000_007f)
+                    | ((word & 0x0000_0000_0000_7f00) >> 1)
+                    | ((word & 0x0000_0000_007f_0000) >> 2)
+                    | ((word & 0x0000_0000_7f00_0000) >> 3)
+                    | ((word & 0x0000_007f_0000_0000) >> 4)
+                    | ((word & 0x0000_7f00_0000_0000) >> 5)
+                    | ((word & 0x007f_0000_0000_0000) >> 6);
+                return Ok(value);
+            }
+        }
+        self.varint()
+    }
+
     pub(crate) fn varint(&mut self) -> Result<u64> {
         let mut value = 0;
         for shift in (0..70).step_by(7) {
