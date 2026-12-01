@@ -1,0 +1,22 @@
+{
+  "ready": {
+    "cpu_usec": 273989,
+    "anonymous_bytes": 84582400,
+    "peak_bytes": 154132480
+  },
+  "first": {
+    "cpu_usec": 273989,
+    "anonymous_bytes": 84582400,
+    "peak_bytes": 154132480
+  },
+  "warm": {
+    "cpu_usec": 11096494,
+    "anonymous_bytes": 488255488,
+    "peak_bytes": 510812160
+  },
+  "after": {
+    "cpu_usec": 23629423,
+    "anonymous_bytes": 482869248,
+    "peak_bytes": 510812160
+  }
+}

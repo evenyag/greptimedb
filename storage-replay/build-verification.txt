@@ -1,0 +1,6 @@
+greptime-scan-storage.incoming: OK
+GreptimeDB 
+branch: 
+commit: de06038c9216e03082bd05b63b2d83fc8c70f52f
+clean: true
+version: 1.4.0-alpha.0

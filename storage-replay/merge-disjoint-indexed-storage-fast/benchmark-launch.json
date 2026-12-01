@@ -1,0 +1,13 @@
+{
+  "binary": {
+    "path": "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/greptime-scan-storage",
+    "sha256": "759aab548b209e8fed6a4db8b2b841140bbadebb7d4118cf2a4c3ae0ef8b6efe"
+  },
+  "benchmark_flags": {
+    "MITO_BENCH_IPC_FILTERED_COALESCE": "1",
+    "MITO_BENCH_FLAT_MERGE_RUNS": "1",
+    "MITO_BENCH_FLAT_MERGE_TYPED_GATHER": "1",
+    "MITO_BENCH_FLAT_MERGE_KEY_RUNS": "1",
+    "MITO_BENCH_FLAT_DIRECT_DEDUP": "1"
+  }
+}
