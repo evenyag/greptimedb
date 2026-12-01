@@ -674,6 +674,8 @@ impl SamplesFormatReader for SamplesReader {
             // `QueryScanContext`), so a charge here would report rather than enforce.
             let mut decoder = codec::PayloadDecoder::default();
             let mut scratch = ReadScratch::for_stream();
+            let borrow_pages = cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_DENSE_BORROW_PAGES").is_some();
             // Only the consumer identity is hoisted: a reservation still belongs to one block's
             // batch, so it is registered per block and released with that batch.
             let buffers_consumer = request.memory_pool.as_ref()
@@ -872,7 +874,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if !keys_only && block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
-                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_deref(), &projection, areas, &mut metrics).await?;
+                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_deref(), &projection, areas, borrow_pages, &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
                                 let key_only_block = projection.is_empty()
@@ -1138,7 +1140,7 @@ async fn load_block_key(
         reservation,
         transient: peak - retained,
     };
-    let mut fetched = fetch_ranges(reader, ranges, reservation, metrics).await?;
+    let mut fetched = fetch_ranges(reader, ranges, reservation, None, metrics).await?;
     let entry = fetched
         .pop()
         .ok_or_else(|| invalid("missing sample key response"))?;
@@ -1182,13 +1184,15 @@ impl PagedKeys {
             .filter(|end| *end <= physical.end)
             .ok_or_else(|| invalid("sample key page header exceeds its area"))?;
         reserve_keys(memory, key_pages::HEADER_BYTES as usize)?;
-        let header = fetch_ranges(reader, &[physical.start..header_end], memory, metrics).await?;
+        let header =
+            fetch_ranges(reader, &[physical.start..header_end], memory, None, metrics).await?;
         let (logical, directory_bytes, checksum) =
             key_pages::KeyPages::read_header(&header[0], physical.end - physical.start)?;
         // Charge both the fetched directory and the expanded entry array.
         reserve_keys(memory, directory_bytes * 5)?;
         let directory_end = header_end + directory_bytes as u64;
-        let buffers = fetch_ranges(reader, &[header_end..directory_end], memory, metrics).await?;
+        let buffers =
+            fetch_ranges(reader, &[header_end..directory_end], memory, None, metrics).await?;
         self.directory = Some(key_pages::KeyPages::decode_directory(
             logical,
             checksum,
@@ -1223,7 +1227,7 @@ impl PagedKeys {
                 reservation: memory,
                 transient: stored,
             };
-            let buffers = fetch_ranges(reader, &[physical], memory, metrics).await?;
+            let buffers = fetch_ranges(reader, &[physical], memory, None, metrics).await?;
             let started = Instant::now();
             let decoded = page.decode(&buffers[0])?;
             metrics.add_elapsed("columnar_key_page_decode", started.elapsed());
@@ -1384,7 +1388,7 @@ async fn load_page_keys(
         reservation,
         transient: peak - retained,
     };
-    let fetched = fetch_ranges(reader, &ranges, reservation, metrics).await?;
+    let fetched = fetch_ranges(reader, &ranges, reservation, None, metrics).await?;
     for (block, entry) in wanted.iter().take(window).zip(fetched) {
         let key = decode_block_key(block, &entry, offsets, areas.keys.checksummed)?;
         keys.insert((block.key.offset, block.key.length), key);
@@ -1642,6 +1646,7 @@ async fn read_block(
             &[&block.columns[0]],
             &mut scratch.buffers,
             reservation.as_ref(),
+            None,
             metrics,
         )
         .await?;
@@ -1651,6 +1656,7 @@ async fn read_block(
             &columns,
             &mut scratch.buffers,
             reservation.as_ref(),
+            None,
             metrics,
         )
         .await?;
@@ -1703,6 +1709,7 @@ async fn read_block(
             &remaining,
             &mut scratch.buffers,
             reservation.as_ref(),
+            None,
             metrics,
         )
         .await?;
@@ -1868,6 +1875,7 @@ async fn fetch_columns(
     columns: &[&Column],
     buffers: &mut HashMap<u64, bytes::Bytes>,
     reservation: Option<&MemoryReservation>,
+    page_charge: Option<&mut Option<Arc<MemoryReservation>>>,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<()> {
     let columns: Vec<_> = columns
@@ -1882,7 +1890,7 @@ async fn fetch_columns(
         .iter()
         .map(|column| Ok(column.payload.offset..column.payload.end()?))
         .collect::<Result<Vec<_>>>()?;
-    let fetched = fetch_ranges(reader, &ranges, reservation, metrics).await?;
+    let fetched = fetch_ranges(reader, &ranges, reservation, page_charge, metrics).await?;
     for (column, bytes) in columns.iter().zip(fetched) {
         buffers.insert(column.payload.offset, bytes);
     }
@@ -1894,6 +1902,7 @@ async fn fetch_ranges(
     reader: &PartArea,
     ranges: &[std::ops::Range<u64>],
     reservation: Option<&MemoryReservation>,
+    page_charge: Option<&mut Option<Arc<MemoryReservation>>>,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<Vec<bytes::Bytes>> {
     *metrics.counts.entry("column_ranges").or_default() += ranges.len() as u64;
@@ -1918,6 +1927,11 @@ async fn fetch_ranges(
             let cached = reader.cached_ranges(ranges, Some(charge.clone())).await?;
             metrics.add_elapsed("columnar_payload_cache_read", lookup_started.elapsed());
             cached.map(|(buffers, stats)| {
+                if let Some(page_charge) = page_charge {
+                    // Pin the aligned pages until this read-ahead window drops all slices.
+                    *page_charge = Some(charge);
+                    return (buffers, stats);
+                }
                 // Retain only the requested bytes under the caller's original reservation.
                 let copy_started = Instant::now();
                 let buffers = buffers
@@ -2042,6 +2056,7 @@ struct PrefetchedBlocks {
     end: usize,
     buffers: HashMap<u64, bytes::Bytes>,
     _reservation: Option<MemoryReservation>,
+    _page_charge: Option<Arc<MemoryReservation>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2054,6 +2069,7 @@ async fn prefetch_blocks(
     ids: Option<&BTreeSet<MetricSeriesId>>,
     projection: &[usize],
     areas: Areas,
+    borrow_pages: bool,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<PrefetchedBlocks> {
     const MAX_BLOCKS: usize = 128;
@@ -2130,11 +2146,13 @@ async fn prefetch_blocks(
         });
     }
     let mut buffers = HashMap::new();
+    let mut page_charge = None;
     fetch_columns(
         reader,
         &columns,
         &mut buffers,
         reservation.as_ref(),
+        borrow_pages.then_some(&mut page_charge),
         metrics,
     )
     .await?;
@@ -2142,6 +2160,7 @@ async fn prefetch_blocks(
         end,
         buffers,
         _reservation: reservation,
+        _page_charge: page_charge,
     })
 }
 
