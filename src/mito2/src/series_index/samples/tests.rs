@@ -493,6 +493,14 @@ fn sample_codecs_preserve_bits_and_reject_corruption() {
     let mut bad = bytes.clone();
     bad.push(0);
     assert!(codec::decode_float(&bad, bits.len(), 2).is_err());
+    let mut regular = (i64::MIN as u64).to_le_bytes().to_vec();
+    regular.extend_from_slice(&(i64::MAX as u64).to_le_bytes());
+    let timestamps = codec::decode_numbers(&regular, 1, 3).unwrap();
+    assert_eq!(
+        timestamps,
+        [i64::MIN as u64, (-1_i64) as u64, (i64::MAX - 1) as u64]
+    );
+    assert!(codec::decode_numbers(&regular, 1, 4).is_err());
     assert!(codec::decode_numbers(&[255; 18], 4, 2).is_err());
     assert!(codec::decode_operations(&[2], 6, 2).is_err());
     assert!(codec::decode_operations(&[1], 7, 2).is_err());

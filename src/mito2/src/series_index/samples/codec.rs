@@ -99,13 +99,13 @@ pub(super) fn decode_numbers(bytes: &[u8], encoding: u16, rows: usize) -> Result
             step >= 0 && (rows != 1 || step == 0),
             "invalid sample timestamp step",
         )?;
-        let mut last = first as i64;
-        for _ in 1..rows {
-            last = last
-                .checked_add(step)
-                .ok_or_else(|| super::invalid("sample timestamp overflow"))?;
-            values.push(last as u64);
-        }
+        // A nonnegative step keeps every intermediate point between the endpoints.
+        // Use a wider intermediate, since the span can exceed i64 even when both
+        // endpoints are valid signed timestamps.
+        let last = i128::from(first as i64) + i128::from(step) * (rows - 1) as i128;
+        require(last <= i128::from(i64::MAX), "sample timestamp overflow")?;
+        let step = step as u64;
+        values.extend((1..rows).map(|row| first.wrapping_add(step.wrapping_mul(row as u64))));
     } else if encoding == 3 {
         values.resize(rows, first);
     } else {
@@ -127,7 +127,7 @@ pub(super) fn decode_numbers(bytes: &[u8], encoding: u16, rows: usize) -> Result
         }
     }
     c.end()?;
-    if encoding <= 2 {
+    if encoding == 2 {
         require(
             values.windows(2).all(|v| (v[0] as i64) <= v[1] as i64),
             "unordered sample timestamps",
