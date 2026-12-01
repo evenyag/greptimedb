@@ -1,0 +1,6 @@
+equal-sequence conflicts, tombstones, ordered slices, and whole-stream fallback matched
+6359040 rows, 10240 series, 0 fallback groups, 74f7fef59151a8e1
+direct=false [959.852479, 971.457275, 957.913919, 980.449843, 982.194511]
+direct=true [772.3139249999999, 770.10461, 770.111774, 773.147532, 765.478474]
+direct=true [759.677673, 766.899276, 775.668979, 775.814801, 774.113565]
+direct=false [949.234565, 955.635896, 961.836873, 951.444431, 989.229305]

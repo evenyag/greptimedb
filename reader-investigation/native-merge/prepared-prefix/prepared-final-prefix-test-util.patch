@@ -1,0 +1,248 @@
+diff --git a/src/mito2/src/test_util.rs b/src/mito2/src/test_util.rs
+index d4aa982..1fa7fd0 100644
+--- a/src/mito2/src/test_util.rs
++++ b/src/mito2/src/test_util.rs
+@@ -1892,0 +1893,194 @@ pub async fn bench_read_series_index(
++/// Time the native block reader against a retained samples SST and a metric table.
++pub async fn bench_read_dense_samples(
++    root: &std::path::Path,
++    file: crate::sst::file::FileMeta,
++    table_id: u32,
++    iterations: usize,
++) -> crate::error::Result<(Vec<(u128, usize)>, u64)> {
++    use std::hash::{Hash, Hasher};
++
++    use datafusion::execution::memory_pool::GreedyMemoryPool;
++    use datatypes::arrow::array::ArrayData;
++    use futures::TryStreamExt;
++    use snafu::ResultExt;
++
++    use crate::cache::{CacheManager, CacheStrategy};
++    use crate::error::OpenDalSnafu;
++    use crate::series_index::format::{SamplesFormatReader, SamplesReadRequest};
++    use crate::series_index::samples::reader::SamplesReader;
++    use crate::sst::file::FileHandle;
++    use crate::sst::file_purger::NoopFilePurger;
++
++    let store =
++        ObjectStore::new(Fs::default().root(root.to_str().unwrap())).context(OpenDalSnafu)?;
++    let cache = CacheStrategy::EnableAll(Arc::new(
++        CacheManager::builder()
++            .sst_meta_cache_size(64 * 1024 * 1024)
++            .page_cache_size(256 * 1024 * 1024)
++            .build(),
++    ));
++    let handle = FileHandle::new(file, Arc::new(NoopFilePurger));
++    let reader = SamplesReader::open_cached(store, handle, "", cache.columnar_metadata()).await?;
++    let ids = std::env::var("MITO_BENCH_COARSE_SERIES_IDS")
++        .ok()
++        .map(|ids| {
++            ids.split(',')
++                .map(|tsid| crate::series_index::MetricSeriesId {
++                    table_id,
++                    tsid: tsid.parse().unwrap(),
++                })
++                .collect()
++        });
++    let request = SamplesReadRequest {
++        table_id: Some(table_id),
++        ids,
++        memory_pool: Some(Arc::new(GreedyMemoryPool::new(512 * 1024 * 1024))),
++        projection: reader
++            .schema()
++            .fields()
++            .iter()
++            .skip(2)
++            .filter(|field| field.name() != "__primary_key")
++            .map(|field| field.name().clone())
++            .collect(),
++        ..Default::default()
++    };
++    let mut trials = Vec::with_capacity(iterations);
++    for _ in 0..iterations {
++        let start = std::time::Instant::now();
++        let mut stream = reader.read(request.clone())?;
++        let mut rows = 0;
++        while let Some(batch) = stream.try_next().await? {
++            rows += std::hint::black_box(batch.num_rows());
++        }
++        trials.push((start.elapsed().as_micros(), rows));
++    }
++    fn hash_data(data: ArrayData, hash: &mut impl Hasher) {
++        (data.len(), data.offset(), data.null_count()).hash(hash);
++        data.buffers()
++            .iter()
++            .for_each(|buffer| buffer.as_slice().hash(hash));
++        if let Some(nulls) = data.nulls() {
++            nulls.validity().hash(hash);
++        }
++        data.child_data()
++            .iter()
++            .cloned()
++            .for_each(|child| hash_data(child, hash));
++    }
++
++    let mut hash = std::collections::hash_map::DefaultHasher::new();
++    let mut stream = reader.read(request)?;
++    while let Some(batch) = stream.try_next().await? {
++        if let crate::series_index::format::SamplesBatch::Series { key, .. } = &batch {
++            key.bytes().hash(&mut hash);
++        }
++        for array in batch.columns() {
++            hash_data(array.to_data(), &mut hash);
++        }
++    }
++    Ok((trials, hash.finish()))
++}
++
++/// Opens the actual dense and IPC sample streams used by the native merge microbenchmark.
++pub async fn bench_native_sample_streams(
++    root: &std::path::Path,
++    files: Vec<crate::sst::file::FileMeta>,
++    table: u32,
++    page_batches: bool,
++) -> crate::error::Result<(
++    datatypes::arrow::datatypes::SchemaRef,
++    Vec<crate::read::BoxedRecordBatchStream>,
++)> {
++    use datatypes::arrow::array::{ArrayRef, BinaryArray, DictionaryArray, UInt32Array};
++    use datatypes::arrow::buffer::{Buffer, OffsetBuffer};
++    use datatypes::arrow::datatypes::{DataType, Field, Schema, UInt32Type};
++    use datatypes::arrow::record_batch::RecordBatch;
++    use futures::TryStreamExt;
++    use snafu::ResultExt;
++    use store_api::storage::consts::{OP_TYPE_COLUMN_NAME, SEQUENCE_COLUMN_NAME};
++
++    use crate::cache::{CacheManager, CacheStrategy};
++    use crate::error::{NewRecordBatchSnafu, OpenDalSnafu};
++    use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
++    use crate::series_index::samples::reader::SamplesReader;
++    use crate::sst::file::FileHandle;
++    use crate::sst::file_purger::NoopFilePurger;
++
++    let store =
++        ObjectStore::new(Fs::default().root(root.to_str().unwrap())).context(OpenDalSnafu)?;
++    let cache = CacheStrategy::EnableAll(Arc::new(
++        CacheManager::builder()
++            .sst_meta_cache_size(64 * 1024 * 1024)
++            .page_cache_size(256 * 1024 * 1024)
++            .build(),
++    ));
++    let mut streams: Vec<crate::read::BoxedRecordBatchStream> = Vec::new();
++    let mut output = None;
++    for file in files {
++        let reader = SamplesReader::open_cached(
++            store.clone(),
++            FileHandle::new(file, Arc::new(NoopFilePurger)),
++            "",
++            cache.columnar_metadata(),
++        )
++        .await?;
++        let names = [
++            "greptime_value",
++            "greptime_timestamp",
++            SEQUENCE_COLUMN_NAME,
++            OP_TYPE_COLUMN_NAME,
++        ];
++        let schema = reader.schema();
++        let primary = Field::new(
++            "__primary_key",
++            DataType::Dictionary(Box::new(DataType::UInt32), Box::new(DataType::Binary)),
++            false,
++        );
++        let fields = vec![
++            schema.field_with_name(names[0]).unwrap().clone(),
++            schema.field_with_name(names[1]).unwrap().clone(),
++            primary,
++            schema.field_with_name(names[2]).unwrap().clone(),
++            schema.field_with_name(names[3]).unwrap().clone(),
++        ];
++        let output_schema = Arc::new(Schema::new(fields));
++        if let Some(existing) = &output {
++            assert_eq!(existing, &output_schema);
++        }
++        output = Some(output_schema.clone());
++        let mut source = reader.read(SamplesReadRequest {
++            table_id: Some(table),
++            page_batches,
++            projection: names.into_iter().map(str::to_owned).collect(),
++            ..Default::default()
++        })?;
++        streams.push(Box::pin(async_stream::try_stream! {
++            while let Some(sample) = source.try_next().await? {
++                let (batch, dictionary): (_, ArrayRef) = match sample {
++                    SamplesBatch::Page(batch) => {
++                        let dictionary = batch.column_by_name("__primary_key").unwrap().clone();
++                        (batch, dictionary)
++                    }
++                    SamplesBatch::Series { batch, key } => {
++                        let keys = UInt32Array::from_value(0, batch.num_rows());
++                        let values = BinaryArray::new(
++                            OffsetBuffer::new(vec![0, key.bytes().len() as i32].into()),
++                            Buffer::from(key.shared_bytes()), None,
++                        );
++                        (batch, Arc::new(DictionaryArray::<UInt32Type>::new(keys, Arc::new(values))))
++                    }
++                };
++                yield RecordBatch::try_new(output_schema.clone(), vec![
++                    batch.column_by_name(names[0]).unwrap().clone(),
++                    batch.column_by_name(names[1]).unwrap().clone(),
++                    dictionary,
++                    batch.column_by_name(names[2]).unwrap().clone(),
++                    batch.column_by_name(names[3]).unwrap().clone(),
++                ]).context(NewRecordBatchSnafu)?;
++            }
++        }));
++    }
++    Ok((output.expect("at least one SST"), streams))
++}
++
+@@ -1900,0 +2095,3 @@ pub async fn bench_rewrite_ipc_samples(
++    use datatypes::arrow::array::{ArrayRef, BinaryArray, DictionaryArray, UInt32Array};
++    use datatypes::arrow::datatypes::UInt32Type;
++    use datatypes::arrow::record_batch::RecordBatch;
+@@ -1904 +2101 @@ pub async fn bench_rewrite_ipc_samples(
+-    use crate::error::OpenDalSnafu;
++    use crate::error::{NewRecordBatchSnafu, OpenDalSnafu};
+@@ -1952,4 +2149,25 @@ pub async fn bench_rewrite_ipc_samples(
+-        let SamplesBatch::Page(batch) = batch else {
+-            return Err(crate::series_index::columnar::invalid(
+-                "expected IPC page during rewrite",
+-            ));
++        let batch = match batch {
++            SamplesBatch::Page(batch) => batch,
++            SamplesBatch::Series { batch, key } => {
++                let columns = schema
++                    .fields()
++                    .iter()
++                    .map(|field| {
++                        if field.name() == "__primary_key" {
++                            let keys = UInt32Array::from_value(0, batch.num_rows());
++                            let values = BinaryArray::from_vec(vec![key.bytes()]);
++                            return Ok(Arc::new(DictionaryArray::<UInt32Type>::new(
++                                keys,
++                                Arc::new(values),
++                            )) as ArrayRef);
++                        }
++                        batch.column_by_name(field.name()).cloned().ok_or_else(|| {
++                            crate::series_index::columnar::invalid(format!(
++                                "missing rewrite field {}",
++                                field.name()
++                            ))
++                        })
++                    })
++                    .collect::<crate::error::Result<Vec<_>>>()?;
++                RecordBatch::try_new(schema.clone(), columns).context(NewRecordBatchSnafu)?
++            }
+@@ -2493,0 +2712,11 @@ pub async fn verify_narthex_series_fixture(
++
++pub fn bench_prepared_prefix_merge(
++    schema: datatypes::arrow::datatypes::SchemaRef,
++    sources: Vec<crate::read::BoxedRecordBatchStream>,
++    max_memory: usize,
++) -> crate::read::BoxedRecordBatchStream {
++    crate::read::series_scan::prepared::prefix_merge::merge(
++        schema, sources, 1024, true,
++        Arc::new(datafusion::execution::memory_pool::GreedyMemoryPool::new(max_memory)),
++    )
++}
