@@ -1,0 +1,12 @@
+32 entries cursor=false 10.88 ns/lookup
+32 entries cursor=true 3.21 ns/lookup
+32 entries cursor=true 3.20 ns/lookup
+32 entries cursor=false 10.50 ns/lookup
+128 entries cursor=false 10.83 ns/lookup
+128 entries cursor=true 4.01 ns/lookup
+128 entries cursor=true 3.98 ns/lookup
+128 entries cursor=false 10.74 ns/lookup
+384 entries cursor=false 10.92 ns/lookup
+384 entries cursor=true 4.91 ns/lookup
+384 entries cursor=true 4.83 ns/lookup
+384 entries cursor=false 10.79 ns/lookup
