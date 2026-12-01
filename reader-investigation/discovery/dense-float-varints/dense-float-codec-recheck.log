@@ -1,0 +1,66 @@
+q05-all-dense-value-frames.bin
+30720 frames 3184640 rows
+mode=0 14.985 ms/pass
+mode=1 12.989 ms/pass
+mode=1 13.010 ms/pass
+mode=0 15.213 ms/pass
+mode=1 13.008 ms/pass
+mode=0 15.165 ms/pass
+30720 frames 3184640 rows
+mode=0 14.860 ms/pass
+mode=1 12.576 ms/pass
+mode=1 12.751 ms/pass
+mode=0 14.385 ms/pass
+mode=1 12.242 ms/pass
+mode=0 14.120 ms/pass
+30720 frames 3184640 rows
+mode=0 14.304 ms/pass
+mode=1 12.458 ms/pass
+mode=1 12.581 ms/pass
+mode=0 14.209 ms/pass
+mode=1 12.492 ms/pass
+mode=0 14.151 ms/pass
+table-1037-value-frames.bin
+2245 frames 379405 rows
+mode=0 2.037 ms/pass
+mode=1 1.980 ms/pass
+mode=1 1.969 ms/pass
+mode=0 2.047 ms/pass
+mode=1 1.965 ms/pass
+mode=0 2.024 ms/pass
+2245 frames 379405 rows
+mode=0 2.064 ms/pass
+mode=1 1.944 ms/pass
+mode=1 1.932 ms/pass
+mode=0 2.041 ms/pass
+mode=1 1.933 ms/pass
+mode=0 2.040 ms/pass
+2245 frames 379405 rows
+mode=0 2.042 ms/pass
+mode=1 1.939 ms/pass
+mode=1 1.947 ms/pass
+mode=0 2.071 ms/pass
+mode=1 2.006 ms/pass
+mode=0 2.016 ms/pass
+table-1040-value-frames.bin
+5120 frames 865280 rows
+mode=0 4.165 ms/pass
+mode=1 3.508 ms/pass
+mode=1 3.328 ms/pass
+mode=0 4.139 ms/pass
+mode=1 3.469 ms/pass
+mode=0 4.171 ms/pass
+5120 frames 865280 rows
+mode=0 4.200 ms/pass
+mode=1 3.601 ms/pass
+mode=1 3.406 ms/pass
+mode=0 4.145 ms/pass
+mode=1 3.503 ms/pass
+mode=0 4.047 ms/pass
+5120 frames 865280 rows
+mode=0 4.143 ms/pass
+mode=1 3.528 ms/pass
+mode=1 3.401 ms/pass
+mode=0 4.831 ms/pass
+mode=1 3.435 ms/pass
+mode=0 4.067 ms/pass
