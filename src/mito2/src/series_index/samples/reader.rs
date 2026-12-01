@@ -38,7 +38,9 @@ use crate::cache::columnar::{
 use crate::error::{NewRecordBatchSnafu, OpenDalSnafu, Result};
 use crate::metrics::ColumnarReadMetrics;
 use crate::series_index::artifact::ArtifactFormat;
-use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
+use crate::series_index::format::{
+    ExactSeriesSelection, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
+};
 use crate::series_index::identity::{ExactSeriesKey, IdentityEncoding};
 use crate::series_index::samples::metadata::{
     self, Areas, Block, BlockOrder, Bounds, Column, Page, PageReference,
@@ -692,6 +694,7 @@ impl SamplesFormatReader for SamplesReader {
             let mut selected_blocks = Vec::new();
             let canonical_keys = cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_CANONICAL_SAMPLE_KEYS").is_some();
+            let canonical_selection = request.keys.as_deref().filter(|_| canonical_keys);
             let borrow_pages = cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_DENSE_BORROW_PAGES").is_some();
             // Only the consumer identity is hoisted: a reservation still belongs to one block's
@@ -793,6 +796,7 @@ impl SamplesFormatReader for SamplesReader {
                                 &mut group_keys,
                                 keys_reservation.as_ref(),
                                 &mut key_offsets,
+                                canonical_selection,
                                 &mut metrics,
                             )
                             .await?;
@@ -831,7 +835,7 @@ impl SamplesFormatReader for SamplesReader {
                                     let key = if let Some(paged) = &mut paged_keys {
                                         paged.load_key(
                                             &keys, areas, block, keys_reservation.as_ref(),
-                                            &mut key_offsets, &mut metrics,
+                                            &mut key_offsets, canonical_selection, &mut metrics,
                                         ).await?
                                     } else {
                                         load_block_key(
@@ -840,6 +844,7 @@ impl SamplesFormatReader for SamplesReader {
                                             block,
                                             keys_reservation.as_ref(),
                                             &mut key_offsets,
+                                            canonical_selection,
                                             &mut metrics,
                                         )
                                         .await?
@@ -1152,6 +1157,7 @@ async fn load_block_key(
     block: &Block,
     reservation: Option<&MemoryReservation>,
     offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
+    canonical_selection: Option<&ExactSeriesSelection>,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<ExactSeriesKey> {
     block.key.validate(areas.keys)?;
@@ -1168,7 +1174,13 @@ async fn load_block_key(
     let entry = fetched
         .pop()
         .ok_or_else(|| invalid("missing sample key response"))?;
-    decode_block_key(block, &entry, offsets, areas.keys.checksummed)
+    decode_block_key(
+        block,
+        &entry,
+        offsets,
+        areas.keys.checksummed,
+        canonical_selection,
+    )
 }
 
 /// Holds the directory and at most one decoded page for a selected group.
@@ -1267,6 +1279,7 @@ impl PagedKeys {
         block: &Block,
         reservation: Option<&MemoryReservation>,
         offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
+        canonical_selection: Option<&ExactSeriesSelection>,
         metrics: &mut ColumnarReadMetrics,
     ) -> Result<ExactSeriesKey> {
         block.key.validate(areas.keys)?;
@@ -1287,6 +1300,7 @@ impl PagedKeys {
                 &page[start..start + length],
                 offsets,
                 areas.keys.checksummed,
+                canonical_selection,
             );
         }
         reserve_keys(reservation, retained + length)?;
@@ -1302,7 +1316,13 @@ impl PagedKeys {
             entry.extend_from_slice(&page[start..start + take]);
             offset += take as u64;
         }
-        decode_block_key(block, &entry, offsets, areas.keys.checksummed)
+        decode_block_key(
+            block,
+            &entry,
+            offsets,
+            areas.keys.checksummed,
+            canonical_selection,
+        )
     }
 }
 
@@ -1311,6 +1331,7 @@ fn decode_block_key(
     entry: &[u8],
     offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
     checksummed: bool,
+    canonical_selection: Option<&ExactSeriesSelection>,
 ) -> Result<ExactSeriesKey> {
     let key_bytes = if checksummed {
         verified_key(entry, block.key.length)?
@@ -1321,7 +1342,11 @@ fn decode_block_key(
         )?;
         entry
     };
-    let key = ExactSeriesKey::from_sparse_key(key_bytes, offsets)?;
+    // An exact byte match reuses the identity already established by discovery.
+    let key = match canonical_selection.and_then(|selection| selection.keys.get(key_bytes)) {
+        Some(key) => key.clone(),
+        None => ExactSeriesKey::from_sparse_key(key_bytes, offsets)?,
+    };
     require(
         key.id() == block.id,
         "sample block series key disagrees with its identifier",
@@ -1363,6 +1388,7 @@ async fn load_page_keys(
     keys: &mut HashMap<(u64, u32), ExactSeriesKey>,
     reservation: Option<&MemoryReservation>,
     offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
+    canonical_selection: Option<&ExactSeriesSelection>,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<()> {
     // Selected blocks whose key is not cached yet, one per reference: blocks of one series
@@ -1411,7 +1437,13 @@ async fn load_page_keys(
     };
     let fetched = fetch_ranges(reader, &ranges, reservation, None, metrics).await?;
     for (block, entry) in wanted.iter().take(window).zip(fetched) {
-        let key = decode_block_key(block, &entry, offsets, areas.keys.checksummed)?;
+        let key = decode_block_key(
+            block,
+            &entry,
+            offsets,
+            areas.keys.checksummed,
+            canonical_selection,
+        )?;
         keys.insert((block.key.offset, block.key.length), key);
     }
     Ok(())
@@ -2566,6 +2598,48 @@ mod tests {
         ));
         assert!(selected_key(&collision, &request, true).is_none());
         assert!(selected_key(&collision, &request, false).is_none());
+    }
+
+    #[test]
+    fn block_key_decode_reuses_only_exact_matches() {
+        use store_api::codec::PrimaryKeyEncoding;
+
+        use crate::test_util::sst_util::{
+            new_sparse_primary_key, sst_region_metadata_with_encoding,
+        };
+
+        let metadata = sst_region_metadata_with_encoding(PrimaryKeyEncoding::Sparse);
+        let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
+        let selected = new_sparse_primary_key(&["host-020078", "z"], &metadata, 1, 7);
+        let collision = new_sparse_primary_key(&["host-029838", "z"], &metadata, 1, 7);
+        let selected = ExactSeriesKey::from_sparse_key(&selected, &mut offsets).unwrap();
+        let selection = ExactSeriesSelection::from(BTreeSet::from([selected.clone()]));
+        let mut block = Block {
+            id: selected.id(),
+            key: metadata::KeyRef {
+                offset: 0,
+                length: selected.bytes().len() as u32,
+            },
+            min: 0,
+            max: 0,
+            ordinal: 0,
+            rows: 1,
+            columns: Vec::new(),
+        };
+        let stored = selected.bytes().to_vec();
+        let reused =
+            decode_block_key(&block, &stored, &mut offsets, false, Some(&selection)).unwrap();
+        assert!(std::ptr::eq(reused.bytes(), selected.bytes()));
+
+        block.key.length = collision.len() as u32;
+        let partner =
+            decode_block_key(&block, &collision, &mut offsets, false, Some(&selection)).unwrap();
+        assert_eq!(partner.bytes(), collision);
+        assert_eq!(partner.id(), selected.id());
+
+        block.key.length = stored.len() as u32;
+        block.id.tsid += 1;
+        assert!(decode_block_key(&block, &stored, &mut offsets, false, Some(&selection)).is_err());
     }
 
     #[test]
