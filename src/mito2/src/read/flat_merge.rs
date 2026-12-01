@@ -50,6 +50,8 @@ use crate::sst::parquet::flat_format::{
 };
 use crate::sst::parquet::format::{FIXED_POS_COLUMN_NUM, PrimaryKeyArray};
 
+pub(crate) mod raw_output;
+
 /// Checks whether interleaving the selected rows from byte columns would overflow
 /// i32 offsets. Similar to arrow-rs `interleave_bytes()`, accumulates offsets and
 /// returns an error if the capacity exceeds `i32::MAX`.

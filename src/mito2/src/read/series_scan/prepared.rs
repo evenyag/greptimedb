@@ -38,8 +38,10 @@ use datatypes::arrow::buffer::{Buffer, OffsetBuffer};
 use datatypes::arrow::compute::{cast, filter_record_batch, max, min, take_record_batch};
 use datatypes::arrow::datatypes::{Schema, SchemaRef, UInt32Type};
 use datatypes::arrow::record_batch::RecordBatch;
+use datatypes::series::raw::RawSeriesChunk;
 use datatypes::series::{SeriesLabelBatch, SeriesLabels, SeriesOrdering};
 use datatypes::value::{Value, ValueRef};
+use futures::stream::BoxStream;
 use futures::{StreamExt, TryStreamExt};
 use mito_codec::row_converter::SparsePrimaryKeyCodec;
 use snafu::{IntoError, ResultExt};
@@ -729,16 +731,48 @@ async fn prefetch_sample_heads(
     Ok(ready)
 }
 
+enum PreparedOutput {
+    Flat(RecordBatch),
+    Raw(RawSeriesChunk),
+}
+
 impl ColumnarPreparedSource {
     pub(crate) fn read_batches(&self, range: Range<usize>) -> Result<BoxedRecordBatchStream> {
-        self.read_batches_with_merge(range, false)
+        let output = self.read_output(range, false, false)?;
+        Ok(Box::pin(output.and_then(|output| async move {
+            match output {
+                PreparedOutput::Flat(batch) => Ok(batch),
+                PreparedOutput::Raw(_) => Err(invalid("expected prepared flat batch")),
+            }
+        })))
     }
 
-    fn read_batches_with_merge(
+    fn direct_raw_output(&self) -> bool {
+        let input = &self.context.input;
+        cfg!(feature = "test")
+            && std::env::var_os("MITO_BENCH_FLAT_RAW_OUTPUT").is_some()
+            && !matches!(self.labels, RawLabelSource::Explicit)
+            && self.raw.predicates.is_empty()
+            && self.sample_partition.is_none()
+            && input.filter_deleted
+            && input.series_row_selector.is_none()
+            && ((!input.append_mode && input.merge_mode == MergeMode::LastRow)
+                || self.dedup_append_raw)
+            && self.sample_schema.as_ref().is_some_and(|schema| {
+                use datatypes::arrow::datatypes::{DataType, TimeUnit};
+                schema.fields().len() == 5
+                    && schema.field(0).data_type() == &DataType::Float64
+                    && schema.field(1).data_type()
+                        == &DataType::Timestamp(TimeUnit::Millisecond, None)
+            })
+    }
+
+    fn read_output(
         &self,
         range: Range<usize>,
         raw: bool,
-    ) -> Result<BoxedRecordBatchStream> {
+        direct_raw: bool,
+    ) -> Result<BoxStream<'static, Result<PreparedOutput>>> {
         if range.start > range.end || range.end > self.candidates.len() {
             return Err(invalid("series range out of bounds"));
         }
@@ -754,6 +788,7 @@ impl ColumnarPreparedSource {
         let prefix_merge = cfg!(feature = "test")
             && std::env::var_os("MITO_BENCH_PREPARED_PREFIX_MERGE").is_some()
             && raw
+            && !direct_raw
             && context.input.series_row_selector.is_none()
             && ((!context.input.append_mode && context.input.merge_mode == MergeMode::LastRow)
                 || dedup_append_raw)
@@ -920,6 +955,15 @@ impl ColumnarPreparedSource {
                 // Each generator stays suspended at its head, retaining its reservation.
                 sources = prefetch_sample_heads(sources).await?;
             }
+            if direct_raw {
+                let mut merged = crate::read::flat_merge::raw_output::merge_raw_float(
+                    sources, context.input.batch_size(), scan_pool.clone(),
+                );
+                while let Some(chunk) = merged.try_next().await? {
+                    yield PreparedOutput::Raw(chunk);
+                }
+                return;
+            }
             let mut merged = if let Some(schema) = sample_schema {
                 if prefix_merge {
                     prefix_merge::merge(schema, sources, context.input.batch_size(), context.input.filter_deleted, scan_pool.clone())
@@ -945,7 +989,7 @@ impl ColumnarPreparedSource {
                         .map_err(|error| invalid(error.to_string()))?;
                 }
                 if batch.num_rows() > 0 {
-                    yield batch;
+                    yield PreparedOutput::Flat(batch);
                 }
             }
         };
@@ -974,23 +1018,45 @@ impl PreparedSeriesSource for ColumnarPreparedSource {
         &self,
         range: Range<usize>,
     ) -> std::result::Result<SendableRawSeriesStream, BoxedError> {
-        let mut batches = self
-            .read_batches_with_merge(range, true)
+        let direct = self.direct_raw_output();
+        let mut output = self
+            .read_output(range, true, direct)
             .map_err(BoxedError::new)?;
-        let stream = async_stream::try_stream! {
-            while let Some(batch) = batches.try_next().await? {
-                yield ScanBatch::RecordBatch(batch);
-            }
+        let stream = if direct {
+            let chunks = output
+                .try_filter_map(|item| async move {
+                    match item {
+                        PreparedOutput::Raw(chunk) => Ok(Some(chunk)),
+                        PreparedOutput::Flat(_) => Err(invalid("expected prepared raw chunk")),
+                    }
+                })
+                .map_err(BoxedError::new);
+            raw::from_stream(
+                self.raw.schema.clone(),
+                self.labels.clone(),
+                SeriesOrdering::KeyThenTime,
+                false,
+                Box::pin(chunks),
+            )
+        } else {
+            let stream = async_stream::try_stream! {
+                while let Some(item) = output.try_next().await? {
+                    match item {
+                        PreparedOutput::Flat(batch) => yield ScanBatch::RecordBatch(batch),
+                        PreparedOutput::Raw(_) => Err(invalid("expected prepared flat batch"))?,
+                    }
+                }
+            };
+            raw::make_stream(
+                Box::pin(stream),
+                self.raw.schema.clone(),
+                self.labels.clone(),
+                self.raw.fields.clone(),
+                self.metrics.clone(),
+                self.raw.predicates.clone(),
+                SeriesOrdering::KeyThenTime,
+            )
         };
-        let stream = raw::make_stream(
-            Box::pin(stream),
-            self.raw.schema.clone(),
-            self.labels.clone(),
-            self.raw.fields.clone(),
-            self.metrics.clone(),
-            self.raw.predicates.clone(),
-            SeriesOrdering::KeyThenTime,
-        );
         if self.sample_schema.is_none() {
             return Ok(stream);
         }
