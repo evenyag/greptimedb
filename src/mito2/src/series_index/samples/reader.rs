@@ -1790,7 +1790,12 @@ async fn read_block(
                             .then(|| metrics.timer("dense_sequence_numbers"));
                         codec::decode_numbers(payload, column.payload.encoding, block.rows as usize)
                     }?;
-                    if let Some(times) = &times {
+                    // A fixed positive timestamp step cannot contain tied timestamps.
+                    // Constant sequences are ordered even when timestamps tie.
+                    if column.payload.encoding != 3
+                        && (block.columns[0].payload.encoding != 1 || block.min == block.max)
+                        && let Some(times) = &times
+                    {
                         require(
                             (1..values.len())
                                 .all(|i| times[i - 1] != times[i] || values[i - 1] >= values[i]),
