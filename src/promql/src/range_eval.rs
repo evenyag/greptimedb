@@ -568,6 +568,43 @@ impl FieldSamples {
         self.values.extend_from_slice(values);
     }
 
+    /// Appends present float segments without allocating a contiguous value buffer.
+    ///
+    /// Check every segment before appending any of them. A nullable, histogram, or stale
+    /// segment leaves the field untouched for row-wise ingestion. `push_bulk` records
+    /// resets using the predecessor retained from the preceding segment.
+    fn push_float_segments(
+        &mut self,
+        timestamps: &[i64],
+        segments: &[Samples],
+        drop_stale: bool,
+    ) -> bool {
+        if !segments.iter().all(|segment| {
+            let Some(DenseSamplesRef::Float(values)) = segment.dense() else {
+                return false;
+            };
+            values.null_count() == 0
+                && (!drop_stale
+                    || !values
+                        .values()
+                        .iter()
+                        .any(|&value| is_prometheus_stale_nan(value)))
+        }) {
+            return false;
+        }
+        let mut start = 0;
+        for segment in segments {
+            let Some(DenseSamplesRef::Float(values)) = segment.dense() else {
+                unreachable!("validated float segment");
+            };
+            let end = start + values.len();
+            self.push_bulk(&timestamps[start..end], values.values());
+            start = end;
+        }
+        debug_assert_eq!(start, timestamps.len());
+        true
+    }
+
     /// Drops the samples before `head` and the resets whose predecessor is one of them.
     fn advance(&mut self) {
         let head = std::mem::take(&mut self.head);
@@ -1116,6 +1153,7 @@ impl RangeEvaluator {
     }
 
     /// Appends the chunk in bulk when every field is an entirely present float column.
+    /// An unshifted one-field chunk can also append its float segments in bulk.
     ///
     /// Returns `false` when a condition of the per-sample path applies, so the caller can run it.
     /// Only the shapes that path alone can read do: a field holding native histogram samples or
@@ -1134,6 +1172,16 @@ impl RangeEvaluator {
     ) -> Result<bool> {
         // Lengths are checked by `check_chunk` for raw input and by `push_series` for evaluated
         // input, so only the shape of the columns is decided here.
+        if let [column] = fields.as_slice()
+            && self.window.offset_ms == 0
+            && column.segments().len() > 1
+        {
+            return Ok(self.fields[0].push_float_segments(
+                timestamps,
+                column.segments(),
+                drop_stale,
+            ));
+        }
         let mut columns = Vec::with_capacity(fields.len());
         for field in fields.iter() {
             let Some(DenseSamplesRef::Float(values)) = field.dense() else {
@@ -1163,10 +1211,6 @@ impl RangeEvaluator {
             None
         };
         self.append_float_chunk(timestamps, &columns, stale_rows.as_deref())?;
-        #[cfg(test)]
-        {
-            self.bulk_ingests += 1;
-        }
         Ok(true)
     }
 
@@ -1248,6 +1292,10 @@ impl RangeEvaluator {
     /// marker in any field is dropped; evaluated input keeps it as a value.
     fn ingest(&mut self, timestamps: &[i64], fields: &SeriesFields, raw: bool) -> Result<()> {
         if self.ingest_in_bulk(timestamps, fields, raw)? {
+            #[cfg(test)]
+            {
+                self.bulk_ingests += 1;
+            }
             return Ok(());
         }
         let mut samples: Vec<_> = fields.iter().map(|field| field.iter()).collect();

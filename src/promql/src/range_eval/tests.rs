@@ -949,6 +949,62 @@ fn an_ordinary_float_chunk_is_appended_in_bulk() {
     assert_eq!(evaluator.bulk_ingest_count(), 1);
 }
 
+#[test]
+fn segmented_float_rate_matches_dense_input_across_resets_and_fallbacks() {
+    let schema = raw_schema(1);
+    let window = RangeWindow {
+        range_ms: 30_000,
+        offset_ms: 0,
+        anchor_ms: None,
+        modifier: None,
+    };
+    let evaluator = || {
+        RangeEvaluator::try_new(&schema, grid(0, 10_000, 6), window, RangeFunction::Rate).unwrap()
+    };
+    for (case, exceptional) in [
+        ("present", Some(5.0)),
+        ("null", None),
+        ("stale", Some(f64::from_bits(PROMETHEUS_STALE_NAN_BITS))),
+    ] {
+        // The reset from 40 to 2 crosses the segment boundary.
+        let rows: Vec<Row> = [
+            Some(30.0),
+            Some(40.0),
+            Some(2.0),
+            Some(4.0),
+            exceptional,
+            Some(9.0),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, value)| (index as i64 * 10_000, vec![value]))
+        .collect();
+        let dense = chunk(&rows, 1, 0, true);
+        let column = dense.fields.get(0).unwrap();
+        let mut segmented = dense.clone();
+        segmented.fields = SeriesFields::one(
+            Samples::try_from_chunks(vec![
+                column.slice(0, 2).unwrap(),
+                column.slice(2, 2).unwrap(),
+                column.slice(4, 2).unwrap(),
+            ])
+            .unwrap(),
+        );
+        let expected = evaluator().push(&dense).unwrap();
+        let mut candidate = evaluator();
+        let actual = candidate.push(&segmented).unwrap();
+        assert_same_series(
+            actual.as_ref().map(|chunk| &chunk.series),
+            expected.as_ref().map(|chunk| &chunk.series),
+            case,
+        );
+        assert_eq!(
+            candidate.bulk_ingest_count(),
+            usize::from(case == "present")
+        );
+    }
+}
+
 /// A field holding native histogram samples keeps its windows on the histogram path, where the
 /// mixed-window rules decide the result. Letting such a chunk take the bulk path would drop the
 /// histograms and read the floats alone, so the chunk has to fall back to the per-sample loop.
