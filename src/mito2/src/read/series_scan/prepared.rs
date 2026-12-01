@@ -15,6 +15,7 @@
 //! Scanner-wide columnar candidates and independent, lazy sample reads.
 
 mod narthex;
+pub(crate) mod prefix_merge;
 #[cfg(test)]
 mod tests;
 
@@ -62,6 +63,7 @@ use crate::read::scan_util::PartitionMetrics;
 use crate::read::seq_scan::SeqScan;
 use crate::read::series_scan::{RawScanPreparation, raw};
 use crate::read::stream::ScanBatch;
+use crate::region::options::MergeMode;
 use crate::series_index::format::{
     self, ExactSeriesSelection, FormatReader, SamplesBatch, SamplesFormatReader,
     SamplesReadRequest, SeriesReadRequest,
@@ -723,6 +725,14 @@ async fn prefetch_sample_heads(
 
 impl ColumnarPreparedSource {
     pub(crate) fn read_batches(&self, range: Range<usize>) -> Result<BoxedRecordBatchStream> {
+        self.read_batches_with_merge(range, false)
+    }
+
+    fn read_batches_with_merge(
+        &self,
+        range: Range<usize>,
+        raw: bool,
+    ) -> Result<BoxedRecordBatchStream> {
         if range.start > range.end || range.end > self.candidates.len() {
             return Err(invalid("series range out of bounds"));
         }
@@ -735,6 +745,18 @@ impl ColumnarPreparedSource {
         let scan_pool = self.scan_pool.clone();
         let field_column_start = self.merge_field_start;
         let dedup_append_raw = self.dedup_append_raw;
+        let prefix_merge = cfg!(feature = "test")
+            && std::env::var_os("MITO_BENCH_PREPARED_PREFIX_MERGE").is_some()
+            && raw
+            && context.input.series_row_selector.is_none()
+            && ((!context.input.append_mode && context.input.merge_mode == MergeMode::LastRow)
+                || dedup_append_raw)
+            && sample_schema.as_ref().is_some_and(|schema| {
+                schema.fields().len() == 5
+                    && schema.field(0).data_type()
+                        == &datatypes::arrow::datatypes::DataType::Float64
+            });
+
         let sample_partition = self.sample_partition.clone();
         // Time-only conjuncts drop every version of a (series, time) key alike, so they
         // commute with dedup and must run before the merge: a row selector inside the
@@ -805,7 +827,7 @@ impl ColumnarPreparedSource {
                     let bounds = context.input.time_range.as_ref();
                     let start = bounds.and_then(|r| *r.start()).and_then(|t| t.convert_to_ceil(unit)).map(|t| t.value());
                     let end = bounds.and_then(|r| *r.end()).and_then(|t| t.convert_to_ceil(unit)).map(|t| t.value());
-                    let page_batches = sample_partition.is_none()
+                    let page_batches = !prefix_merge && sample_partition.is_none()
                         && sample_schema.as_ref().is_some_and(|schema| schema.fields().iter().all(|field| {
                             metadata.column_by_name(field.name()).is_none_or(|column| column.semantic_type != SemanticType::Tag)
                         }))
@@ -886,14 +908,18 @@ impl ColumnarPreparedSource {
                 sources = prefetch_sample_heads(sources).await?;
             }
             let mut merged = if let Some(schema) = sample_schema {
-                SeqScan::merge_flat_sources(&context, sources, Some(&metrics), false, schema, field_column_start).await?
+                if prefix_merge {
+                    prefix_merge::merge(schema, sources, context.input.batch_size(), context.input.filter_deleted, scan_pool.clone())
+                } else {
+                    SeqScan::merge_flat_sources(&context, sources, Some(&metrics), false, schema, field_column_start).await?
+                }
             } else {
                 SeqScan::build_flat_reader_from_sources(&context, sources, None, Some(&metrics), false, 1).await?
             };
             // Append mode skips dedup in the merge reader, but raw series reads
             // require unique timestamps. Non-append reads use the configured merge
             // mode above; batch reads retain append semantics.
-            if dedup_append_raw {
+            if dedup_append_raw && !prefix_merge {
                 merged = Box::pin(crate::read::flat_dedup::FlatDedupReader::new(
                     merged,
                     crate::read::flat_dedup::FlatLastRow::new(context.input.filter_deleted),
@@ -935,7 +961,9 @@ impl PreparedSeriesSource for ColumnarPreparedSource {
         &self,
         range: Range<usize>,
     ) -> std::result::Result<SendableRawSeriesStream, BoxedError> {
-        let mut batches = self.read_batches(range).map_err(BoxedError::new)?;
+        let mut batches = self
+            .read_batches_with_merge(range, true)
+            .map_err(BoxedError::new)?;
         let stream = async_stream::try_stream! {
             while let Some(batch) = batches.try_next().await? {
                 yield ScanBatch::RecordBatch(batch);
