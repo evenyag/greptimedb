@@ -10,3 +10,5 @@ An instrumented Mito-only scan collected counts from the existing raw merge with
 A decision selects about 25 rows on average. Bulk processing already covers 96.9% of candidates. The input count includes rows later removed by deduplication.
 
 A separate optimized synthetic probe tested the existing ordering and operation checks against cache-resident blocks. Each pass cost about 0.4–0.5 ns per row. This measures the loops in isolation and does not include scheduling, merging, I/O, or Arrow assembly.
+
+Reusing the runner-up between the whole-batch test and prefix lookup preserved exact outputs but slowed the two scan-and-merge medians from 194.27 to 201.13 ms and from 385.04 to 396.79 ms. The patch remains an experiment and is outside the tested server candidate.
