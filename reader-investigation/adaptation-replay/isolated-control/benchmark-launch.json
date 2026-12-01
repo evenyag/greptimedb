@@ -1,0 +1,16 @@
+{
+  "binary": {
+    "path": "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/greptime-scan-adapt",
+    "sha256": "d873ac7d62b6031c1e2523b6ddd87e089c8a481b841da04b88d167c6cf666703"
+  },
+  "benchmark_flags": {
+    "MITO_BENCH_IPC_FILTERED_COALESCE": "1",
+    "MITO_BENCH_FLAT_MERGE_RUNS": "1",
+    "MITO_BENCH_FLAT_MERGE_TYPED_GATHER": "1",
+    "MITO_BENCH_FLAT_MERGE_KEY_RUNS": "1",
+    "MITO_BENCH_FLAT_DIRECT_DEDUP": "1",
+    "MITO_BENCH_BORROW_PREFETCHED_COLUMNS": "1",
+    "MITO_BENCH_PREFETCH_BOUNDARY_COLUMNS": "1",
+    "MITO_BENCH_IPC_SPARSE_GROUPS": "1"
+  }
+}

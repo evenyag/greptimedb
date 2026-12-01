@@ -1,0 +1,6 @@
+greptime-scan-adapt.incoming: OK
+GreptimeDB
+branch:
+commit: dcfe8d2b6076a0752cc636fecd60f3e0c50196c5
+clean: true
+version: 1.4.0-alpha.0
