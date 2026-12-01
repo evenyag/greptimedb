@@ -23,6 +23,7 @@ use datatypes::arrow::array::{
     ArrayRef, BinaryArray, Float64Array, TimestampMicrosecondArray, TimestampMillisecondArray,
     TimestampNanosecondArray, TimestampSecondArray, UInt8Array, UInt32Array, UInt64Array,
 };
+use datatypes::arrow::buffer::{Buffer, ScalarBuffer};
 use datatypes::arrow::compute::take;
 use datatypes::arrow::datatypes::SchemaRef;
 use datatypes::arrow::record_batch::{RecordBatch, RecordBatchOptions};
@@ -1527,12 +1528,12 @@ impl ReadScratch {
     }
 }
 
-fn timestamp_array(values: impl Iterator<Item = i64>, unit: TimestampUnit) -> ArrayRef {
+fn timestamp_array(values: ScalarBuffer<i64>, unit: TimestampUnit) -> ArrayRef {
     match unit {
-        TimestampUnit::Second => Arc::new(TimestampSecondArray::from_iter_values(values)),
-        TimestampUnit::Millisecond => Arc::new(TimestampMillisecondArray::from_iter_values(values)),
-        TimestampUnit::Microsecond => Arc::new(TimestampMicrosecondArray::from_iter_values(values)),
-        TimestampUnit::Nanosecond => Arc::new(TimestampNanosecondArray::from_iter_values(values)),
+        TimestampUnit::Second => Arc::new(TimestampSecondArray::new(values, None)),
+        TimestampUnit::Millisecond => Arc::new(TimestampMillisecondArray::new(values, None)),
+        TimestampUnit::Microsecond => Arc::new(TimestampMicrosecondArray::new(values, None)),
+        TimestampUnit::Nanosecond => Arc::new(TimestampNanosecondArray::new(values, None)),
     }
 }
 #[allow(clippy::too_many_arguments)]
@@ -1657,7 +1658,10 @@ async fn read_block(
             metrics.add_elapsed("columnar_decode", decode_started.elapsed());
             return Ok(None);
         }
-        times = Some(values);
+        // Timestamp decode uses the bit patterns of signed values in a u64 vector.
+        // Arrow can own that allocation directly with the same width and alignment.
+        let len = values.len();
+        times = Some(ScalarBuffer::<i64>::new(Buffer::from_vec(values), 0, len));
     }
     metrics.add_elapsed("columnar_decode", decode_started.elapsed());
     if boundary {
@@ -1697,10 +1701,16 @@ async fn read_block(
                     let values = times
                         .as_ref()
                         .ok_or_else(|| invalid("missing decoded sample time"))?;
-                    timestamp_array(
-                        selected.iter().map(|&i| values[i] as i64),
-                        manifest.timestamp.unit,
-                    )
+                    let values = if selected.len() == values.len() {
+                        values.clone()
+                    } else {
+                        selected
+                            .iter()
+                            .map(|&i| values[i])
+                            .collect::<Vec<_>>()
+                            .into()
+                    };
+                    timestamp_array(values, manifest.timestamp.unit)
                 }
                 3 => {
                     let column = &block.columns[1];
@@ -1716,9 +1726,13 @@ async fn read_block(
                             "unordered sample sequences",
                         )?;
                     }
-                    Arc::new(UInt64Array::from_iter_values(
-                        selected.iter().map(|&i| values[i]),
-                    ))
+                    if selected.len() == values.len() {
+                        Arc::new(UInt64Array::new(values.into(), None))
+                    } else {
+                        Arc::new(UInt64Array::from_iter_values(
+                            selected.iter().map(|&i| values[i]),
+                        ))
+                    }
                 }
                 4 => {
                     let column = &block.columns[2];
@@ -1727,9 +1741,13 @@ async fn read_block(
                         column.payload.encoding,
                         block.rows as usize,
                     )?;
-                    Arc::new(UInt8Array::from_iter_values(
-                        selected.iter().map(|&i| values[i]),
-                    ))
+                    if selected.len() == values.len() {
+                        Arc::new(UInt8Array::new(values.into(), None))
+                    } else {
+                        Arc::new(UInt8Array::from_iter_values(
+                            selected.iter().map(|&i| values[i]),
+                        ))
+                    }
                 }
                 field => {
                     let field = manifest
