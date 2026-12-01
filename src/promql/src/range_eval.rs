@@ -312,6 +312,20 @@ fn timestamp_le(timestamp: i64, eval_ts: i64) -> bool {
     timestamp <= eval_ts
 }
 
+/// Counts samples behind the lower bound of a rolling window.
+fn expired_float_samples(timestamps: &[i64], lower: i128) -> usize {
+    // Scrape-aligned steps usually advance by zero or one sample. Use binary
+    // search when a step crosses more samples, including gaps or large steps.
+    match timestamps {
+        [] => 0,
+        [first, ..] if i128::from(*first) > lower => 0,
+        [_, second, rest @ ..] if i128::from(*second) <= lower => {
+            2 + rest.partition_point(|&timestamp| i128::from(timestamp) <= lower)
+        }
+        _ => 1,
+    }
+}
+
 /// Records one point for the next batch call: its evaluation timestamp and, per field, the range
 /// of retained samples its window covers.
 fn accumulate(pending: &mut PendingBatch, index: usize, eval_ts: i64, fields: &[FieldSamples]) {
@@ -1377,8 +1391,7 @@ impl RangeEvaluator {
             // Later windows start no earlier, so samples behind this one go even when the point
             // itself is not ready yet.
             for field in &mut self.fields {
-                field.head += field.timestamps[field.head..]
-                    .partition_point(|&timestamp| i128::from(timestamp) <= lower);
+                field.head += expired_float_samples(&field.timestamps[field.head..], lower);
                 field.histogram_head += field.histograms[field.histogram_head..]
                     .partition_point(|(timestamp, _)| i128::from(*timestamp) <= lower);
                 let first_histogram = field.histograms.get(field.histogram_head);
