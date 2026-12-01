@@ -7,3 +7,5 @@ The optimized Mito paired replay used the same fixture and exact-key selection a
 The [separate stage capture](dense-cache-coalesce-stages-summary.md) measured identical requested and fetched bytes and page hits and misses. Payload fetch fell from 29.07 to 19.09 ms and from 58.89 to 39.33 ms. These trials recreate the reader and its caches per scan while retaining the host filesystem cache. They omit PromQL and HTTP.
 
 [Candidate source](https://github.com/evenyag/greptimedb/commit/ea6daf4).
+
+Two additional retained tables also matched the control digest. Median scan-and-merge latency fell from 170.44 to 166.13 ms on table 1037 and from 208.82 to 195.76 ms on table 1040. The same two optimized binaries ran both arm orders.
