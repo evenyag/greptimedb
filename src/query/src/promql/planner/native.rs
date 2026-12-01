@@ -1285,7 +1285,7 @@ impl PromPlanner {
             )
         {
             for ((scan, ..), matchers) in prepared.iter_mut().zip(matchers) {
-                let mut filters = Self::matchers_to_expr(matchers, scan.schema())?;
+                let mut filters = Self::matchers_to_expr(Matchers::new(matchers), scan.schema())?;
                 if let LogicalPlan::TableScan(table_scan) = scan {
                     table_scan.filters.append(&mut filters);
                 }

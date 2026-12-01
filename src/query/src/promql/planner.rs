@@ -3026,6 +3026,21 @@ impl PromPlanner {
             // is the norm for logical metrics sharing a physical table, which
             // holds the union of their label columns.
             let mut null_label = None;
+            let string_label = column_name.as_ref().is_none_or(|name| {
+                table_schema
+                    .index_of_column_by_name(None, name)
+                    .is_some_and(|index| {
+                        Self::string_value_data_type(table_schema.field(index).data_type())
+                            .is_some()
+                    })
+            });
+            // An anchored regex with no metacharacters is an equality. Expose it to
+            // storage as such so discovery can use its tag statistics and exact filters.
+            let literal_pattern = string_label
+                && matcher
+                    .value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
             let col = if let Some(column_name) = column_name {
                 let column = DfExpr::Column(Column::from_name(&column_name));
                 let field = table_schema
@@ -3047,6 +3062,8 @@ impl PromPlanner {
             let expr = match matcher.op {
                 MatchOp::Equal => col.eq(lit),
                 MatchOp::NotEqual => col.not_eq(lit),
+                MatchOp::Re(_) if literal_pattern => col.eq(lit),
+                MatchOp::NotRe(_) if literal_pattern => col.not_eq(lit),
                 MatchOp::Re(re) => {
                     // TODO(ruihang): a more programmatic way to handle this in datafusion
 
