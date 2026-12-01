@@ -504,9 +504,7 @@ impl ColumnarPreparedSource {
                 // that differ only in labels are different series and must both survive:
                 // re-encoding the artifact's own tags reproduces the SST key byte for byte.
                 let codec = SparsePrimaryKeyCodec::schemaless();
-                let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
                 let mut identity = Vec::new();
-                let mut previous: Option<Vec<u8>> = None;
                 let mut fresh = Vec::<(ExactSeriesKey, usize)>::new();
                 let mut encoded_key_bytes = 0_u64;
                 for row in 0..batch.num_rows() {
@@ -531,14 +529,17 @@ impl ColumnarPreparedSource {
                         .map_err(|e| invalid(e.to_string()))?;
                     encoded_key_bytes += identity.len() as u64;
                     // Adjacent duplicates are the common case and never allocate a key.
-                    if previous.as_deref() == Some(identity.as_slice())
+                    if fresh
+                        .last()
+                        .is_some_and(|(key, _)| key.bytes() == identity.as_slice())
                         || candidates.contains_key(identity.as_slice())
                     {
                         duplicate_rows += 1;
                         continue;
                     }
-                    let key = ExactSeriesKey::from_sparse_key(&identity, &mut offsets)?;
-                    previous = Some(identity.clone());
+                    // The sparse codec just encoded the prefix and all labels.
+                    let key = ExactSeriesKey::from_prevalidated_sparse_key(&identity)
+                        .ok_or_else(|| invalid("missing encoded series ID"))?;
                     fresh.push((key, row));
                 }
                 let label_batch = if direct_labels && !fresh.is_empty() {
@@ -671,9 +672,9 @@ impl ColumnarPreparedSource {
         preparation_metrics
             .counts
             .insert("prepare_retained_rows", retained_rows as u64);
-        let mut candidates: Vec<_> = candidates.into_values().collect();
-        candidates.sort_unstable_by(|a, b| a.key.cmp(&b.key));
-        preparation_metrics.add_elapsed("columnar_prepare_sort", started.elapsed());
+        // The B-tree already traverses the exact keys in storage order.
+        let candidates: Vec<_> = candidates.into_values().collect();
+        preparation_metrics.add_elapsed("columnar_prepare_collect_candidates", started.elapsed());
         Ok(Self {
             context,
             labels,
