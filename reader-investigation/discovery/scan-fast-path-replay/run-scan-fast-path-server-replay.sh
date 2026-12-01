@@ -7,6 +7,8 @@ read -r candidate _ <scan-fast-path-server-build.pin
 read -r baseline _ <shuffle-rate-server-build.pin
 ./greptime-scan-fast-path-server --version | grep -Fxq "commit: $candidate"
 ./greptime-shuffle-rate-server --version | grep -Fxq "commit: $baseline"
+python3 check-legacy-varint-binary.py greptime-scan-fast-path-server --expected-calls 0 \
+    --assembly scan-fast-path-legacy-varint.asm >scan-fast-path-legacy-varint.log
 runner="$HOME/bench-runs/o11ybench/narthex-e6784fbfb-setup/venv/bin/python"
 prior=merge-disjoint-indexed-discovery-dedup-shuffle-rate-combined-original
 base=merge-disjoint-indexed-discovery-dedup-fast-path
