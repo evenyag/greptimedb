@@ -560,6 +560,58 @@ fn packed_sequences_round_trip_wrapping_deltas() {
 }
 
 #[tokio::test]
+async fn sequence_override_applies_to_dense_and_ipc_samples() {
+    let metadata = metadata();
+    let batch = batch(
+        &metadata,
+        &[(1, 1, 0, 6, 0, Some(2)), (1, 1, 1, 4, 0, Some(3))],
+        true,
+    );
+    for ipc_samples in [None, Some(false)] {
+        for (override_sequence, expected) in [(None, [6, 4]), (Some(9), [9, 9])] {
+            let store = store();
+            let format = ColumnarSamplesFormat {
+                ipc_samples,
+                ..Default::default()
+            };
+            let file_id = FileId::random();
+            let prefix = location::narthex_file_dir(REGION_DIR, file_id);
+            let mut writer = super::writer::SamplesWriter::new(
+                format.clone(),
+                metadata.clone(),
+                store.clone(),
+                &prefix,
+                file_id,
+                file_id,
+            )
+            .unwrap();
+            writer.set_override_sequence(override_sequence);
+            let mut writer = Box::new(writer);
+            writer.write(&batch).await.unwrap();
+            let artifact = writer.finish().await.unwrap();
+            let (manifest, parts) = artifact.objects.split_first().unwrap();
+            let handle = samples_handle(
+                RegionFileId::new(metadata.region_id, file_id),
+                manifest.file_size,
+                parts.iter().map(|part| part.file_size),
+            );
+            let reader = format.reader(store, handle).await.unwrap();
+            let mut stream = reader.read(request(&[SEQUENCE])).unwrap();
+            let mut values = Vec::new();
+            while let Some(samples) = stream.try_next().await.unwrap() {
+                let sequence = samples
+                    .column(0)
+                    .as_any()
+                    .downcast_ref::<UInt64Array>()
+                    .unwrap();
+                values.extend(sequence.values().iter().copied());
+            }
+            assert_eq!(values, expected);
+        }
+    }
+}
+
+#[tokio::test]
 async fn lossless_round_trip_all_units_and_input_batches() {
     for timestamp_type in [
         ConcreteDataType::timestamp_second_datatype(),

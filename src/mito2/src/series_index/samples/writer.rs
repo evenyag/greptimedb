@@ -172,6 +172,7 @@ pub(crate) struct SamplesWriteTimings {
 
 pub(crate) struct SamplesWriter {
     timings: SamplesWriteTimings,
+    override_sequence: Option<u64>,
     scratch: Option<BlockScratch>,
     descriptor_scratch: Option<DescriptorScratch>,
     stage_timers: bool,
@@ -210,6 +211,11 @@ pub(crate) struct SamplesWriter {
     failed: bool,
 }
 impl SamplesWriter {
+    /// Set a uniform effective sequence for the SST write.
+    pub(crate) fn set_override_sequence(&mut self, sequence: Option<u64>) {
+        self.override_sequence = sequence;
+    }
+
     pub(crate) fn set_upload(&mut self, upload: crate::cache::write_cache::NarthexUpload) {
         self.outputs.upload = Some(upload);
     }
@@ -323,6 +329,7 @@ impl SamplesWriter {
             None
         };
         Ok(Self {
+            override_sequence: None,
             scratch: (reuse_buffers || contiguous_payload).then(BlockScratch::default),
             descriptor_scratch: reuse_descriptors.then(DescriptorScratch::default),
             stage_timers,
@@ -501,7 +508,7 @@ impl SamplesWriter {
                 values.value(index)
             };
             let time = times.value(i);
-            let seq = sequence.value(i);
+            let seq = self.override_sequence.unwrap_or_else(|| sequence.value(i));
             let op = operations.value(i);
             require(op <= 1, "unknown sample operation")?;
             // Identity is the exact sparse key, not `(table_id, tsid)`: two distinct

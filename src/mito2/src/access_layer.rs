@@ -481,6 +481,11 @@ impl AccessLayer {
             provider.can_merge_inputs &= write_opts.max_file_size.is_none();
         }
         let context = context.unwrap_or_default();
+        let override_sequence = if request.preserve_row_sequence {
+            None
+        } else {
+            request.max_sequence
+        };
         if request.sst_write_format == FormatType::Narthex {
             if context.limits.is_some() {
                 return crate::error::UnsupportedOperationSnafu {
@@ -491,6 +496,7 @@ impl AccessLayer {
             return crate::sst::narthex::write_samples(
                 self,
                 request,
+                override_sequence,
                 metrics,
                 context.guard,
                 context.cancellation,
@@ -504,11 +510,6 @@ impl AccessLayer {
         let region_id = request.metadata.region_id;
         let region_metadata = request.metadata.clone();
         let cache_manager = request.cache_manager.clone();
-        let override_sequence = if request.preserve_row_sequence {
-            None
-        } else {
-            request.max_sequence
-        };
 
         let sst_info = if let Some(write_cache) = cache_manager.write_cache()
             && limits.is_none()
