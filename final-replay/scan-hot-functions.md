@@ -18,3 +18,15 @@ changing layout. To evaluate merge changes, measure Arrow batch assembly and
 dedup separately, and verify output fragment counts and HTTP latency. The
 whole-batch experiment showed that saving merge work can shift CPU into the
 downstream scan conversion path.
+
+## Contiguous merge-run assembly probe
+
+The merge currently expands every accepted run into row index tuples, then
+feeds those tuples to Arrow interleave. An optimized local probe assembled
+one nullable Float64 column from 40 ordered runs of 104 rows each. Exact
+Arrow array data matched, including nulls. The median of three trials was
+14.36 µs for row interleave and 4.93 µs for appending one contiguous range
+per run with Arrow's checked MutableArrayData API. This probe excludes
+keys, other columns, dedup, and downstream processing. The next candidate
+would retain runs through batch assembly while preserving the existing
+output batch size and generic fallback.
