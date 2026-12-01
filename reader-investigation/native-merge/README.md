@@ -30,3 +30,7 @@ Every mixed-layout series has overlapping input timestamps. All 5,120 series con
 | Mixed with two recoded SSTs, prefix prototype | 461.74 | 348.43 |
 
 A smaller change to slice long prefixes out of the existing flat merge instead of gathering them preserved output but did not improve latency. The mixed storage stream changed **481.0 → 486.3 ms**, and the synthetic heavy overlap case changed **544.8 → 552.8 ms**. The prototype patch is retained with the results. The dedicated source-head prefix path remains the candidate.
+
+## Second real metric
+
+The same source-head prefix merge was tested on all series for table 1126, the metric used by Q11. This scan does not apply Q11's label filter. It returned the same digest across **6,359,040 rows and 10,240 series**, with overlaps for every series and no fallbacks. On the original fixture it reduced the single-worker storage-to-raw median **975.82 → 753.93 ms**. On the fixture with two recoded SSTs it reduced the median **910.51 → 686.33 ms**.
