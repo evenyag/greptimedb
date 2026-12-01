@@ -1,0 +1,494 @@
+{
+  "vm": [
+    {
+      "query": 1,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "39d2d8834de7d35dfd39e97c13b7443a308ceb995f94b604ed9adc591e363784"
+    },
+    {
+      "query": 2,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 3,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 4,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 5,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 6,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "2c2f20b2d1b68a137f98d65cb0fcce1d5f9c90e0e47158b41af1f6730233a7a0"
+    },
+    {
+      "query": 7,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "fae0377a9119f334c78bc95a55c2df5ffe036b722dba1c4080ec96f1d09bc5aa"
+    },
+    {
+      "query": 8,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042"
+    },
+    {
+      "query": 9,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042"
+    },
+    {
+      "query": 10,
+      "series": 2,
+      "points": 1222,
+      "labels_timestamps_sha256": "eda274362181a5961fafd2910bebf960c4e7cc89ff415d0f9dc0d7ce28006d4c"
+    },
+    {
+      "query": 11,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "0cbc50c312cdd42ebb24cf755a7ce0bc74214032b64d27cd0fa01eb2d4f43ec9"
+    },
+    {
+      "query": 12,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "c3425345e3efa01ba608df646f174af7e823ae0058662ae0d384b3d281fab438"
+    }
+  ],
+  "parquet-on": [
+    {
+      "query": 1,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "39d2d8834de7d35dfd39e97c13b7443a308ceb995f94b604ed9adc591e363784"
+    },
+    {
+      "query": 2,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 3,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 4,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 5,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f"
+    },
+    {
+      "query": 6,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "2c2f20b2d1b68a137f98d65cb0fcce1d5f9c90e0e47158b41af1f6730233a7a0"
+    },
+    {
+      "query": 7,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "fae0377a9119f334c78bc95a55c2df5ffe036b722dba1c4080ec96f1d09bc5aa"
+    },
+    {
+      "query": 8,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042"
+    },
+    {
+      "query": 9,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042"
+    },
+    {
+      "query": 10,
+      "series": 2,
+      "points": 1222,
+      "labels_timestamps_sha256": "eda274362181a5961fafd2910bebf960c4e7cc89ff415d0f9dc0d7ce28006d4c"
+    },
+    {
+      "query": 11,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "0cbc50c312cdd42ebb24cf755a7ce0bc74214032b64d27cd0fa01eb2d4f43ec9"
+    },
+    {
+      "query": 12,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "c3425345e3efa01ba608df646f174af7e823ae0058662ae0d384b3d281fab438"
+    }
+  ],
+  "discovery-indexed": [
+    {
+      "query": 1,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "39d2d8834de7d35dfd39e97c13b7443a308ceb995f94b604ed9adc591e363784",
+      "value_digest": "71dd580731158cadcf70728a1a9931c8afe3403de577098807e7d690d9210b7a"
+    },
+    {
+      "query": 2,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "6a4b4a73e9da45985bc4b05376044c732336e051917c9fc5e8c64c4f130d31ec"
+    },
+    {
+      "query": 3,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "624aa613f4868a2d8a2e50ad0345e6f323b829bf2a51c0733eb13c3fd52a0f36"
+    },
+    {
+      "query": 4,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "b24bddc49647d872b2c5aef003102c007f2b1ec7c759f19991e4498f22ce849b"
+    },
+    {
+      "query": 5,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "c4699de8bc3456025bdbc4ae90bc2cc7dd5b3da0f112d614838274a56e1df2ce"
+    },
+    {
+      "query": 6,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "2c2f20b2d1b68a137f98d65cb0fcce1d5f9c90e0e47158b41af1f6730233a7a0",
+      "value_digest": "84f7ad9f2a7c1475e4ca882473bc570e134a5294cb5b6a5e09fc290b2a9546c5"
+    },
+    {
+      "query": 7,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "fae0377a9119f334c78bc95a55c2df5ffe036b722dba1c4080ec96f1d09bc5aa",
+      "value_digest": "9985412bab8c220fe8afab53c211f4361b653fa36b8734e2555e7bee034a8b35"
+    },
+    {
+      "query": 8,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "9d15ce2d04b8b1616241318bf97078c0e2cd1653efc0de0dfc41625e703f1d29"
+    },
+    {
+      "query": 9,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "8ce61eec2c5b73cb74cab149fb0471f5be02c3b768f65614c94612c7ba69806c"
+    },
+    {
+      "query": 10,
+      "series": 2,
+      "points": 1222,
+      "labels_timestamps_sha256": "eda274362181a5961fafd2910bebf960c4e7cc89ff415d0f9dc0d7ce28006d4c",
+      "value_digest": "b1c2f4333021129e49dd59a9bee2909ff60d127a76641f114a21bd23b172ee14"
+    },
+    {
+      "query": 11,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "0cbc50c312cdd42ebb24cf755a7ce0bc74214032b64d27cd0fa01eb2d4f43ec9",
+      "value_digest": "929a51fd7d85d264a6da277278750657c1ab719a8d581cf5516ac43a961c23a6"
+    },
+    {
+      "query": 12,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "c3425345e3efa01ba608df646f174af7e823ae0058662ae0d384b3d281fab438",
+      "value_digest": "34fa3a54157b53fedac52b01d8a034ae60c198b111202803f3206ff53781d1fb"
+    }
+  ],
+  "ipc-byte-indexed-final": [
+    {
+      "query": 1,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "39d2d8834de7d35dfd39e97c13b7443a308ceb995f94b604ed9adc591e363784",
+      "value_digest": "71dd580731158cadcf70728a1a9931c8afe3403de577098807e7d690d9210b7a"
+    },
+    {
+      "query": 2,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "6a4b4a73e9da45985bc4b05376044c732336e051917c9fc5e8c64c4f130d31ec"
+    },
+    {
+      "query": 3,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "624aa613f4868a2d8a2e50ad0345e6f323b829bf2a51c0733eb13c3fd52a0f36"
+    },
+    {
+      "query": 4,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "b24bddc49647d872b2c5aef003102c007f2b1ec7c759f19991e4498f22ce849b"
+    },
+    {
+      "query": 5,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "c4699de8bc3456025bdbc4ae90bc2cc7dd5b3da0f112d614838274a56e1df2ce"
+    },
+    {
+      "query": 6,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "2c2f20b2d1b68a137f98d65cb0fcce1d5f9c90e0e47158b41af1f6730233a7a0",
+      "value_digest": "84f7ad9f2a7c1475e4ca882473bc570e134a5294cb5b6a5e09fc290b2a9546c5"
+    },
+    {
+      "query": 7,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "fae0377a9119f334c78bc95a55c2df5ffe036b722dba1c4080ec96f1d09bc5aa",
+      "value_digest": "9985412bab8c220fe8afab53c211f4361b653fa36b8734e2555e7bee034a8b35"
+    },
+    {
+      "query": 8,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "9d15ce2d04b8b1616241318bf97078c0e2cd1653efc0de0dfc41625e703f1d29"
+    },
+    {
+      "query": 9,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "8ce61eec2c5b73cb74cab149fb0471f5be02c3b768f65614c94612c7ba69806c"
+    },
+    {
+      "query": 10,
+      "series": 2,
+      "points": 1222,
+      "labels_timestamps_sha256": "eda274362181a5961fafd2910bebf960c4e7cc89ff415d0f9dc0d7ce28006d4c",
+      "value_digest": "b1c2f4333021129e49dd59a9bee2909ff60d127a76641f114a21bd23b172ee14"
+    },
+    {
+      "query": 11,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "0cbc50c312cdd42ebb24cf755a7ce0bc74214032b64d27cd0fa01eb2d4f43ec9",
+      "value_digest": "929a51fd7d85d264a6da277278750657c1ab719a8d581cf5516ac43a961c23a6"
+    },
+    {
+      "query": 12,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "c3425345e3efa01ba608df646f174af7e823ae0058662ae0d384b3d281fab438",
+      "value_digest": "34fa3a54157b53fedac52b01d8a034ae60c198b111202803f3206ff53781d1fb"
+    }
+  ],
+  "merge-disjoint-indexed-runs": [
+    {
+      "query": 1,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "39d2d8834de7d35dfd39e97c13b7443a308ceb995f94b604ed9adc591e363784",
+      "value_digest": "71dd580731158cadcf70728a1a9931c8afe3403de577098807e7d690d9210b7a"
+    },
+    {
+      "query": 2,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "6a4b4a73e9da45985bc4b05376044c732336e051917c9fc5e8c64c4f130d31ec"
+    },
+    {
+      "query": 3,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "624aa613f4868a2d8a2e50ad0345e6f323b829bf2a51c0733eb13c3fd52a0f36"
+    },
+    {
+      "query": 4,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "b24bddc49647d872b2c5aef003102c007f2b1ec7c759f19991e4498f22ce849b"
+    },
+    {
+      "query": 5,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "c4699de8bc3456025bdbc4ae90bc2cc7dd5b3da0f112d614838274a56e1df2ce"
+    },
+    {
+      "query": 6,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "2c2f20b2d1b68a137f98d65cb0fcce1d5f9c90e0e47158b41af1f6730233a7a0",
+      "value_digest": "84f7ad9f2a7c1475e4ca882473bc570e134a5294cb5b6a5e09fc290b2a9546c5"
+    },
+    {
+      "query": 7,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "fae0377a9119f334c78bc95a55c2df5ffe036b722dba1c4080ec96f1d09bc5aa",
+      "value_digest": "9985412bab8c220fe8afab53c211f4361b653fa36b8734e2555e7bee034a8b35"
+    },
+    {
+      "query": 8,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "9d15ce2d04b8b1616241318bf97078c0e2cd1653efc0de0dfc41625e703f1d29"
+    },
+    {
+      "query": 9,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "8ce61eec2c5b73cb74cab149fb0471f5be02c3b768f65614c94612c7ba69806c"
+    },
+    {
+      "query": 10,
+      "series": 2,
+      "points": 1222,
+      "labels_timestamps_sha256": "eda274362181a5961fafd2910bebf960c4e7cc89ff415d0f9dc0d7ce28006d4c",
+      "value_digest": "b1c2f4333021129e49dd59a9bee2909ff60d127a76641f114a21bd23b172ee14"
+    },
+    {
+      "query": 11,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "0cbc50c312cdd42ebb24cf755a7ce0bc74214032b64d27cd0fa01eb2d4f43ec9",
+      "value_digest": "929a51fd7d85d264a6da277278750657c1ab719a8d581cf5516ac43a961c23a6"
+    },
+    {
+      "query": 12,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "c3425345e3efa01ba608df646f174af7e823ae0058662ae0d384b3d281fab438",
+      "value_digest": "34fa3a54157b53fedac52b01d8a034ae60c198b111202803f3206ff53781d1fb"
+    }
+  ],
+  "merge-disjoint-indexed-final": [
+    {
+      "query": 1,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "39d2d8834de7d35dfd39e97c13b7443a308ceb995f94b604ed9adc591e363784",
+      "value_digest": "71dd580731158cadcf70728a1a9931c8afe3403de577098807e7d690d9210b7a"
+    },
+    {
+      "query": 2,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "6a4b4a73e9da45985bc4b05376044c732336e051917c9fc5e8c64c4f130d31ec"
+    },
+    {
+      "query": 3,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "624aa613f4868a2d8a2e50ad0345e6f323b829bf2a51c0733eb13c3fd52a0f36"
+    },
+    {
+      "query": 4,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "b24bddc49647d872b2c5aef003102c007f2b1ec7c759f19991e4498f22ce849b"
+    },
+    {
+      "query": 5,
+      "series": 20,
+      "points": 12220,
+      "labels_timestamps_sha256": "ee439d5dd83a7701495413f4070988a622b0c57a1ac90ff4539b5bd019346b0f",
+      "value_digest": "c4699de8bc3456025bdbc4ae90bc2cc7dd5b3da0f112d614838274a56e1df2ce"
+    },
+    {
+      "query": 6,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "2c2f20b2d1b68a137f98d65cb0fcce1d5f9c90e0e47158b41af1f6730233a7a0",
+      "value_digest": "84f7ad9f2a7c1475e4ca882473bc570e134a5294cb5b6a5e09fc290b2a9546c5"
+    },
+    {
+      "query": 7,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "fae0377a9119f334c78bc95a55c2df5ffe036b722dba1c4080ec96f1d09bc5aa",
+      "value_digest": "9985412bab8c220fe8afab53c211f4361b653fa36b8734e2555e7bee034a8b35"
+    },
+    {
+      "query": 8,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "9d15ce2d04b8b1616241318bf97078c0e2cd1653efc0de0dfc41625e703f1d29"
+    },
+    {
+      "query": 9,
+      "series": 8,
+      "points": 4888,
+      "labels_timestamps_sha256": "b76df5a6282f6b86610d511ed38d4044c353a3d258a367e563ec9bec74684042",
+      "value_digest": "8ce61eec2c5b73cb74cab149fb0471f5be02c3b768f65614c94612c7ba69806c"
+    },
+    {
+      "query": 10,
+      "series": 2,
+      "points": 1222,
+      "labels_timestamps_sha256": "eda274362181a5961fafd2910bebf960c4e7cc89ff415d0f9dc0d7ce28006d4c",
+      "value_digest": "b1c2f4333021129e49dd59a9bee2909ff60d127a76641f114a21bd23b172ee14"
+    },
+    {
+      "query": 11,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "0cbc50c312cdd42ebb24cf755a7ce0bc74214032b64d27cd0fa01eb2d4f43ec9",
+      "value_digest": "929a51fd7d85d264a6da277278750657c1ab719a8d581cf5516ac43a961c23a6"
+    },
+    {
+      "query": 12,
+      "series": 1,
+      "points": 611,
+      "labels_timestamps_sha256": "c3425345e3efa01ba608df646f174af7e823ae0058662ae0d384b3d281fab438",
+      "value_digest": "34fa3a54157b53fedac52b01d8a034ae60c198b111202803f3206ff53781d1fb"
+    }
+  ]
+}

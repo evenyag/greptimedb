@@ -1,0 +1,11 @@
+{
+  "binary": {
+    "path": "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/greptime-scan-final",
+    "sha256": "b94641477a439d50274d44d88dc2d83e6bc49fe6c7e5a5c038593e672c275a60"
+  },
+  "benchmark_flags": {
+    "MITO_BENCH_IPC_FILTERED_COALESCE": "1",
+    "MITO_BENCH_FLAT_MERGE_RUNS": "1",
+    "MITO_BENCH_FLAT_MERGE_DISJOINT_BATCHES": "1"
+  }
+}

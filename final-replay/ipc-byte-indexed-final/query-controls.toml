@@ -1,0 +1,11 @@
+[query]
+experimental_native_promql = true
+
+[[region_engine]]
+[region_engine.mito]
+experimental_enable_series_index = true
+selector_result_cache_size = "0B"
+range_result_cache_size = "0B"
+
+[[region_engine]]
+[region_engine.file]

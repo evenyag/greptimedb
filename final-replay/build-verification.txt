@@ -1,0 +1,6 @@
+greptime-scan-final.incoming: OK
+GreptimeDB
+branch: poc/narthex-scan-performance
+commit: dbb487daf96f7ae999e770459528bfdf0056f0fa
+clean: true
+version: 1.4.0-alpha.0
