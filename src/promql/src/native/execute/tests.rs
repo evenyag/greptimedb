@@ -6600,6 +6600,53 @@ fn dropping_a_node_drops_its_queue() {
 /// the same samples delivered as one chunk and as three answer the same, because the selection reads
 /// a whole axis rather than a chunk.
 #[test]
+fn aligned_float_selector_matches_a_fragmented_source() {
+    let schema = raw_schema();
+    let out_grid = grid(0, 10_000, 4);
+    let tree =
+        NativeTree::try_new(instant(input(), 30_000, 10_000, Arc::clone(&out_grid))).unwrap();
+    let times = [-30_000, -20_000, -10_000, 0, 10_000, 20_000, 30_000];
+    let values = [9.0, 8.0, -0.0, 1.0, 2.0, 3.0, 7.0];
+    let mut complete = raw_chunk(&schema, &times, &values, true);
+    let field = complete.fields.get(0).unwrap();
+    complete.fields = SeriesFields::one(
+        Samples::try_from_chunks(vec![field.slice(0, 3).unwrap(), field.slice(3, 4).unwrap()])
+            .unwrap(),
+    );
+
+    let mut aligned = executor(&tree, pool());
+    aligned.push_raw(InputId::new(0), complete).unwrap();
+    let actual = run(&mut aligned);
+    let mut generic = executor(&tree, pool());
+    generic
+        .push_raw(
+            InputId::new(0),
+            raw_chunk(&schema, &times[..3], &values[..3], false),
+        )
+        .unwrap();
+    generic
+        .push_raw(
+            InputId::new(0),
+            raw_chunk(&schema, &times[3..], &values[3..], true),
+        )
+        .unwrap();
+    let expected = run(&mut generic);
+
+    let selected = decided(&actual);
+    assert_eq!(selected, decided(&expected));
+    assert_eq!(
+        selected,
+        vec![
+            (0, Some(-0.0)),
+            (1, Some(1.0)),
+            (2, Some(2.0)),
+            (3, Some(3.0))
+        ]
+    );
+    assert_eq!(selected[0].1.unwrap().to_bits(), (-0.0f64).to_bits());
+}
+
+#[test]
 fn a_bare_selector_selects_instants_onto_its_own_grid() {
     let out_grid = grid(0, 60_000, 4);
     let tree = NativeTree::try_new(instant(input(), 120_000, 0, Arc::clone(&out_grid))).unwrap();

@@ -21,6 +21,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
+use common_query::prometheus::is_prometheus_stale_nan;
 use common_query::promql_annotations::PromqlAnnotationCollector;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryPool, MemoryReservation};
@@ -885,11 +886,24 @@ impl InstantRuntime {
             ));
         };
         let metric = first.metric.clone().ok_or_else(no_labels)?;
+        let grid = Arc::clone(&self.selection.output_grid);
+        let spec = grid.spec();
+        if self.selection.at_ms.is_none()
+            && self.selection.value == InstantValue::Sample
+            && self.selection.lookback_ms >= 0
+            && self.schema.fields.len() == 1
+            && let [chunk] = self.chunks.as_slice()
+            && let Some(values) = aligned_float_values(chunk, spec, self.selection.offset_ms)
+        {
+            let time = GridRange::try_new(grid, 0, values.len()).map_err(series_error)?;
+            let fields = SeriesFields::one(Samples::from_float(values));
+            let series = Series::try_new(&self.schema, metric, TimeAxis::Grid(time), fields)
+                .map_err(series_error)?;
+            return EvaluatedChunk::try_new(series, true);
+        }
         // The buffered chunks are one series, so they are read as the one axis the selection takes.
         let time = buffered_time(&self.chunks)?;
         let fields = buffered_fields(&self.chunks, self.schema.fields.len())?;
-        let grid = Arc::clone(&self.selection.output_grid);
-        let spec = grid.spec();
         // The grid's own points are what the selection decides, so the range and the step it is
         // asked for are the grid's: `start..=start + (len - 1) * step`, step by step.
         if let Some(at_ms) = self.selection.at_ms {
@@ -2179,6 +2193,57 @@ impl BroadcastRuntime {
             None => Ok(None),
         }
     }
+}
+
+/// Selects a present float at every grid point when the source contains those exact timestamps.
+fn aligned_float_values(
+    chunk: &RawSeriesChunk,
+    grid: GridSpec,
+    offset_ms: i64,
+) -> Option<Float64Array> {
+    let [field] = chunk.fields.as_slice() else {
+        return None;
+    };
+    let timestamps = chunk.time.as_buffer();
+    let len = usize::try_from(grid.len).ok()?;
+    if len == 0 || grid.step_ms <= 0 || field.len() != timestamps.len() {
+        return None;
+    }
+    let start = timestamps
+        .binary_search(&grid.start_ms.checked_sub(offset_ms)?)
+        .ok()?;
+    let selected = timestamps.get(start..start.checked_add(len)?)?;
+    if !selected
+        .windows(2)
+        .all(|pair| pair[0].checked_add(grid.step_ms) == Some(pair[1]))
+    {
+        return None;
+    }
+
+    // The result owns just the selected values, including when a source segment is a small
+    // slice of a larger Arrow allocation.
+    let mut values = Vec::with_capacity(len);
+    let mut skip = start;
+    for segment in field.segments() {
+        if skip >= segment.len() {
+            skip -= segment.len();
+            continue;
+        }
+        let Some(DenseSamplesRef::Float(array)) = segment.dense() else {
+            return None;
+        };
+        let count = (segment.len() - skip).min(len - values.len());
+        let selected = &array.values()[skip..skip + count];
+        if array.null_count() != 0 || selected.iter().any(|&value| is_prometheus_stale_nan(value)) {
+            return None;
+        }
+        values.extend_from_slice(selected);
+        if values.len() == len {
+            return Some(Float64Array::from(values));
+        }
+        skip = 0;
+    }
+    None
 }
 
 /// The buffered chunks as the one source axis they make up.
