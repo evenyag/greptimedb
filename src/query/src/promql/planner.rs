@@ -3026,26 +3026,32 @@ impl PromPlanner {
             // is the norm for logical metrics sharing a physical table, which
             // holds the union of their label columns.
             let mut null_label = None;
-            let string_label = column_name.as_ref().is_none_or(|name| {
+            let field = column_name.as_ref().and_then(|name| {
                 table_schema
                     .index_of_column_by_name(None, name)
-                    .is_some_and(|index| {
-                        Self::string_value_data_type(table_schema.field(index).data_type())
-                            .is_some()
-                    })
+                    .map(|index| table_schema.field(index))
             });
             // An anchored regex with no metacharacters is an equality. Expose it to
             // storage as such so discovery can use its tag statistics and exact filters.
-            let literal_pattern = string_label
-                && matcher
-                    .value
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+            let literal_pattern = match &matcher.op {
+                MatchOp::Re(regex) | MatchOp::NotRe(regex) => {
+                    let pattern = regex
+                        .as_str()
+                        .strip_prefix("^(?:")
+                        .and_then(|pattern| pattern.strip_suffix(")$"));
+                    pattern == Some(matcher.value.as_str())
+                        && field.is_none_or(|field| {
+                            Self::string_value_data_type(field.data_type()).is_some()
+                        })
+                        && matcher
+                            .value
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                }
+                _ => false,
+            };
             let col = if let Some(column_name) = column_name {
                 let column = DfExpr::Column(Column::from_name(&column_name));
-                let field = table_schema
-                    .index_of_column_by_name(None, &column_name)
-                    .map(|index| table_schema.field(index));
                 if accepts_empty
                     && field.is_some_and(|field| {
                         field.is_nullable()
