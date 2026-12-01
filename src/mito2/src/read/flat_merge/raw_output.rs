@@ -178,6 +178,34 @@ pub(crate) fn merge_raw_float(
                     output.key = Some(key);
                     output.last_timestamp = None;
                 }
+                let run_times = &time.values()[row..end];
+                if run_times.len() >= 8
+                    && output.last_timestamp != Some(run_times[0])
+                    && value.null_count() == 0
+                    && operation.values()[row..end]
+                        .iter()
+                        .all(|&op| op == api::v1::OpType::Put as u8)
+                    && run_times.windows(2).all(|pair| pair[0] < pair[1])
+                {
+                    // The winner tree already proved that this run precedes
+                    // the next source. Its rows need no scalar dedup or filtering.
+                    let mut next = row;
+                    while next < end {
+                        if output.timestamps.len() == batch_size {
+                            if let Some(chunk) = output.emit(false) {
+                                yield chunk;
+                            }
+                        }
+                        let len = (end - next).min(batch_size - output.timestamps.len());
+                        let last = next + len;
+                        output.timestamps.extend_from_slice(&time.values()[next..last]);
+                        output.values.append_slice(&value.values()[next..last]);
+                        output.last_timestamp = Some(time.value(last - 1));
+                        next = last;
+                    }
+                    row = end;
+                    continue;
+                }
                 for current in row..end {
                     let timestamp = time.value(current);
                     if output.last_timestamp == Some(timestamp) {
@@ -274,6 +302,50 @@ mod tests {
     use datatypes::arrow::record_batch::RecordBatch;
 
     use super::*;
+
+    #[tokio::test]
+    async fn bulk_put_run_keeps_chunk_boundaries_and_values() {
+        let times: Vec<_> = (0..20_i64).collect();
+        let values: Vec<_> = times.iter().map(|&time| time as f64 * 0.5).collect();
+        let batch = RecordBatch::try_from_iter([
+            (
+                "value",
+                Arc::new(Float64Array::from(values.clone())) as ArrayRef,
+            ),
+            (
+                "time",
+                Arc::new(TimestampMillisecondArray::from(times.clone())),
+            ),
+            ("sequence", Arc::new(UInt64Array::from(vec![1; 20]))),
+            (
+                "operation",
+                Arc::new(UInt8Array::from(vec![api::v1::OpType::Put as u8; 20])),
+            ),
+        ])
+        .unwrap();
+        let input: RawInputStream = Box::pin(futures::stream::iter([Ok(RawInput::Dense {
+            batch,
+            key: Buffer::from(vec![b'a']),
+            columns: [0, 1, 2, 3],
+        })]));
+        let chunks: Vec<_> = merge_raw_float(vec![input], 8, Arc::new(GreedyMemoryPool::new(4096)))
+            .try_collect()
+            .await
+            .unwrap();
+        assert_eq!(chunks.len(), 3);
+        for (index, chunk) in chunks.iter().enumerate() {
+            use datatypes::series::samples::DenseSamplesRef;
+            let range = index * 8..((index + 1) * 8).min(times.len());
+            assert_eq!(chunk.primary_key.as_slice(), b"a");
+            assert_eq!(chunk.time.as_buffer().as_ref(), &times[range.clone()]);
+            assert_eq!(chunk.is_last, index == 2);
+            let Some(DenseSamplesRef::Float(column)) = chunk.fields.as_slice()[0].dense() else {
+                panic!("expected float samples");
+            };
+            assert_eq!(column.values().as_ref(), &values[range]);
+            assert_eq!(column.null_count(), 0);
+        }
+    }
 
     #[tokio::test]
     async fn merge_dense_and_dictionary_keys_with_deletes() {
