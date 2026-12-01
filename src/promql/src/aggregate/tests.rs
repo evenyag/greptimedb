@@ -156,6 +156,63 @@ fn sparse_input(
     .unwrap()
 }
 
+#[test]
+fn dense_float_spans_match_chunked_inputs_across_state_blocks() {
+    let grid_len = BLOCK_POINTS * 3;
+    let schema = schema_with_grid_len(&["first", "second"], grid_len as u64);
+    let start = BLOCK_POINTS - 2;
+    let positions: Vec<_> = (start..start + BLOCK_POINTS + 5).collect();
+    let fields: Vec<Vec<Option<f64>>> = (0..2)
+        .map(|field| {
+            positions
+                .iter()
+                .map(|position| {
+                    Some(match position % 7 {
+                        0 => f64::NAN,
+                        1 => f64::INFINITY,
+                        2 => -0.0,
+                        _ => (*position + field) as f64,
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    let labels = metric("samples", &[("job", "benchmark")]);
+    let dense = sparse_input(&schema, labels.clone(), &positions, &fields);
+    assert!(matches!(&dense.time, TimeAxis::Grid(_)));
+    let chunked = input(&schema, labels, start, &fields);
+    let dense = [dense.clone(), dense];
+    let chunked = [chunked.clone(), chunked];
+
+    for op in OPS
+        .into_iter()
+        .chain([AggregateOp::Stddev, AggregateOp::Stdvar])
+    {
+        let evaluate = |input: &[Series]| {
+            let result = aggregate_float(&schema, input, op, Grouping::By(&[])).unwrap();
+            (0..fields.len())
+                .map(|field| {
+                    let (start, values) = values_of(&result, field, grid_len);
+                    let bits: Vec<_> = values
+                        .into_iter()
+                        .map(|value| {
+                            value.map(|v| {
+                                if v.is_nan() {
+                                    f64::NAN.to_bits()
+                                } else {
+                                    v.to_bits()
+                                }
+                            })
+                        })
+                        .collect();
+                    (start, bits)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(evaluate(&dense), evaluate(&chunked), "{op:?}");
+    }
+}
+
 /// Every valued position of `pieces`, stitched into one dense vector over the grid.
 ///
 /// `aggregate_float` returns one piece per run of consecutive positions that hold a result, so a
