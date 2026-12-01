@@ -16,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 use datatypes::arrow::array::{ArrayRef, StringBuilder, UInt32Array, UInt64Array};
 use datatypes::arrow::compute::filter_record_batch;
@@ -33,6 +34,7 @@ use store_api::region_engine::PartitionRange;
 use store_api::storage::consts::{ReservedColumnId, SEQUENCE_COLUMN_NAME};
 
 use crate::error::{ComputeArrowSnafu, DecodeSnafu, NewRecordBatchSnafu, RecordBatchSnafu, Result};
+use crate::metrics::ColumnarReadMetrics;
 use crate::read::scan_region::StreamContext;
 use crate::read::series_scan::prepared::{SeriesDiscovery, invalid};
 use crate::series_index::ROW_COUNT_COLUMN;
@@ -338,10 +340,15 @@ impl FormatReader for NarthexSeriesReader {
             let mut keys = Vec::with_capacity(1024);
             let mut offsets = SparseOffsetsCache::new();
             let mut value = Vec::new();
+            let mut metrics = ColumnarReadMetrics::default();
+            let mut examined = 0;
+            let mut rejected = 0;
+            let mut key_scan = Instant::now();
             while let Some(samples) = stream.try_next().await? {
                 let key = samples.into_key().ok_or_else(|| invalid("expected a series discovery key"))?;
                 if previous.as_ref() == Some(&key) { continue; }
                 previous = Some(key.clone());
+                examined += 1;
                 if !equalities.is_empty() {
                     let mut view = SparsePrimaryKeyView::new(key.bytes(), &mut offsets).context(DecodeSnafu)?;
                     let mut matched = true;
@@ -352,16 +359,32 @@ impl FormatReader for NarthexSeriesReader {
                         }
                     }
                     if !matched {
+                        rejected += 1;
                         continue;
                     }
                 }
                 keys.push(key);
                 if keys.len() == 1024 {
-                    yield series_batch(&schema, &tags, &keys, &request)?;
+                    metrics.add_elapsed("fallback_key_scan_wall", key_scan.elapsed());
+                    let batch = {
+                        let _timer = metrics.timer("fallback_series_arrow");
+                        series_batch(&schema, &tags, &keys, &request)?
+                    };
                     keys.clear();
+                    yield batch;
+                    key_scan = Instant::now();
                 }
             }
-            if !keys.is_empty() { yield series_batch(&schema, &tags, &keys, &request)?; }
+            metrics.add_elapsed("fallback_key_scan_wall", key_scan.elapsed());
+            metrics.counts.insert("fallback_keys_examined", examined);
+            metrics.counts.insert("fallback_keys_prefiltered", rejected);
+            if !keys.is_empty() {
+                let batch = {
+                    let _timer = metrics.timer("fallback_series_arrow");
+                    series_batch(&schema, &tags, &keys, &request)?
+                };
+                yield batch;
+            }
         }))
     }
 }
