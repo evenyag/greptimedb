@@ -689,6 +689,8 @@ impl SamplesFormatReader for SamplesReader {
             let mut decoder = codec::PayloadDecoder::default();
             let mut scratch = ReadScratch::for_stream();
             let mut selected_blocks = Vec::new();
+            let canonical_keys = cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_CANONICAL_SAMPLE_KEYS").is_some();
             let borrow_pages = cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_DENSE_BORROW_PAGES").is_some();
             // Only the consumer identity is hoisted: a reservation still belongs to one block's
@@ -817,7 +819,7 @@ impl SamplesFormatReader for SamplesReader {
                             // coarse identifier. Pruned blocks never load one, and every key this
                             // page selects was already fetched in one merged read.
                             let key_id = (block.key.offset, block.key.length);
-                            let mut owner = false;
+                            let mut owner = None;
                             if selected_blocks[block_index] {
                                 if let std::collections::hash_map::Entry::Vacant(slot) =
                                     group_keys.entry(key_id)
@@ -885,9 +887,9 @@ impl SamplesFormatReader for SamplesReader {
                                     }
                                 }
                                 loaded_key = Some(order);
-                                owner = owns(key.bytes(), &request);
+                                owner = selected_key(key, &request, canonical_keys);
                             }
-                            let batch = if owner {
+                            let batch = if let Some(key) = owner {
                                 if !keys_only && block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
@@ -905,18 +907,13 @@ impl SamplesFormatReader for SamplesReader {
                                 }
                                 *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
                                 read_block(&payload, block, &manifest, &request, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
+                                    .map(|(batch, reservation)| (batch, reservation, key))
                             } else { None };
-                            // The block's payload slices are shared with the read-ahead window and
-                            // the group cache, so they are dropped before the yield: the block's
-                            // reservation is then the only charge alive with the batch.
+                            // Release scratch buffers before yielding the block. The selected
+                            // canonical key remains pinned by the request's exact key set.
                             scratch.release();
-                            if let Some((batch, _reservation)) = batch {
-                                // Charge the key bytes before handing a shared reference to the
-                                // batch. The batch may outlive the cached key reference.
-                                let key = group_keys
-                                    .get(&key_id)
-                                    .ok_or_else(|| invalid("missing sample key"))?
-                                    .clone();
+                            if let Some((batch, _reservation, key)) = batch {
+                                let key = key.clone();
                                 *metrics.counts.entry("batches").or_default() += 1;
                                 *metrics.counts.entry("output_rows").or_default() += batch.num_rows() as u64;
                                 // The block's key is emitted once, not once per row.
@@ -1027,11 +1024,18 @@ async fn load_groups(
 
 /// Every block records the exact series key that owns its rows. A coarse identifier
 /// match is not ownership: a colliding partner shares the identifier.
-fn owns(key: &[u8], request: &SamplesReadRequest) -> bool {
-    request
-        .keys
-        .as_ref()
-        .is_none_or(|selection| selection.keys.contains(key))
+fn selected_key<'a>(
+    key: &'a ExactSeriesKey,
+    request: &'a SamplesReadRequest,
+    canonical: bool,
+) -> Option<&'a ExactSeriesKey> {
+    match &request.keys {
+        None => Some(key),
+        Some(selection) => selection
+            .keys
+            .get(key.bytes())
+            .map(|selected| if canonical { selected } else { key }),
+    }
 }
 
 /// Retained bytes per cached key beyond the key bytes themselves: the key wrapper and the

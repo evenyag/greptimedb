@@ -166,7 +166,9 @@ pub(crate) fn merge_raw_float(
             let mut row = start;
             while row < start + count {
                 let (key, end) = keys.run(row, start + count);
-                if output.key.as_ref() != Some(&key) {
+                if output.key.as_ref().is_none_or(|current| {
+                    super::compare_primary_keys(current.as_slice(), key.as_slice()).is_ne()
+                }) {
                     if let Some(chunk) = output.emit(true) {
                         yield chunk;
                     }
