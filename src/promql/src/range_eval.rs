@@ -381,6 +381,67 @@ fn accumulate_complete_float_points(
     pending.positioned[0] = positioned;
 }
 
+/// Boundaries for a complete series whose retained scrape cadence equals the grid step.
+struct RegularFloatWindows {
+    head: usize,
+    end: usize,
+    next_expiration: usize,
+    sample_count: usize,
+}
+
+impl RegularFloatWindows {
+    fn try_new(
+        field: &FieldSamples,
+        cursor: &mut usize,
+        grid: &[i64],
+        spec: datatypes::series::time::GridSpec,
+        range: i128,
+    ) -> Option<Self> {
+        if grid.len().saturating_sub(*cursor) < EVALUATION_BATCH {
+            return None;
+        }
+        let times = &field.timestamps[field.head..];
+        let &first = times.first()?;
+        if !times
+            .windows(2)
+            .all(|pair| pair[0].checked_add(spec.step_ms) == Some(pair[1]))
+        {
+            return None;
+        }
+        let index = *cursor + grid[*cursor..].partition_point(|&point| point < first);
+        let &point = grid.get(index)?;
+        let lower = i128::from(point) - range;
+        let head = field.head + times.partition_point(|&t| i128::from(t) <= lower);
+        let end = field.head + times.partition_point(|&t| t <= point);
+        let first_expiration = i128::from(first) + range;
+        let next_expiration = grid.partition_point(|&point| i128::from(point) < first_expiration);
+        *cursor = index;
+        Some(Self {
+            head,
+            end,
+            next_expiration,
+            sample_count: field.timestamps.len(),
+        })
+    }
+
+    fn fill(&mut self, pending: &mut PendingBatch, cursor: &mut usize, grid: &[i64]) {
+        while *cursor < grid.len() && pending.indices.len() < EVALUATION_BATCH {
+            if self.head == self.sample_count {
+                *cursor = grid.len();
+                break;
+            }
+            if self.head < self.end {
+                pending.indices.push(*cursor);
+                pending.eval_ts.push(grid[*cursor]);
+                pending.spans[0].push(self.head..self.end);
+            }
+            *cursor += 1;
+            self.end = (self.end + 1).min(self.sample_count);
+            self.head += usize::from(*cursor >= self.next_expiration);
+        }
+    }
+}
+
 /// Runs the batch kernel over the accumulated points and appends its columns.
 fn flush_batch(
     kernel: &mut BatchKernel,
@@ -1472,15 +1533,22 @@ impl RangeEvaluator {
             && let [field] = self.fields.as_mut_slice()
             && field.histograms.is_empty()
         {
+            let mut regular =
+                RegularFloatWindows::try_new(field, &mut state.cursor, grid, spec, range);
             while state.cursor < points_read {
-                accumulate_complete_float_points(
-                    &mut self.pending,
-                    &mut state.cursor,
-                    field,
-                    grid,
-                    spec,
-                    range,
-                );
+                if let Some(regular) = &mut regular {
+                    regular.fill(&mut self.pending, &mut state.cursor, grid);
+                    field.head = regular.head;
+                } else {
+                    accumulate_complete_float_points(
+                        &mut self.pending,
+                        &mut state.cursor,
+                        field,
+                        grid,
+                        spec,
+                        range,
+                    );
+                }
                 flush_batch(
                     kernel,
                     &mut self.pending,
