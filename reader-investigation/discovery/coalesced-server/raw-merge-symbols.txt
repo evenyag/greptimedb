@@ -1,0 +1,40 @@
+
+q03 (all samples 2814)
+  3.9% <async_stream::async_stream::AsyncStream<core::result::Result<datatypes::series::raw::RawSeriesChunk, mito2::error::Error>, mito2::read::flat_merge::raw_output::merge_raw_float::{closure#0}> as futures_core::stream::Stream>::poll_next
+  2.7% <alloc::raw_vec::RawVecInner>::finish_grow
+  0.5% <mito2::read::flat_merge::raw_output::RawFloatOutput>::emit
+  0.5% mito2::read::flat_merge::raw_output::advance::{closure#0}
+  0.5% <alloc::sync::Arc<arrow_buffer::bytes::Bytes>>::drop_slow
+  0.5% core::ptr::drop_glue::<arrow_array::record_batch::RecordBatch>
+  0.5% <mito2::read::flat_merge::RowCursor as core::cmp::Ord>::cmp
+  0.4% <mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<arrow_array::record_batch::RecordBatch, mito2::error::Error>> + core::marker::Send>>> as mito2::read::flat_merge::NodeCmp>::is_behind
+  0.4% <winner_tree::WinnerTree<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<arrow_array::record_batch::RecordBatch, mito2::error::Error>> + core::marker::Send>>>>>::winner_and_second_best
+  0.3% <alloc::collections::binary_heap::BinaryHeap<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<mito2::read::flat_merge::raw_output::RawInput, mito2::error::Error>> + core::marker::Send>>>>>::pop
+  0.3% <mito2::read::flat_merge::raw_output::RawInput>::sort_columns
+  0.2% core::ptr::drop_glue::<arrow_array::array::primitive_array::PrimitiveArray<arrow_array::types::UInt32Type>>
+  0.2% <winner_tree::WinnerTree<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<arrow_array::record_batch::RecordBatch, mito2::error::Error>> + core::marker::Send>>>>>::replay
+  0.2% <arrow_array::builder::primitive_builder::PrimitiveBuilder<arrow_array::types::Float64Type>>::finish
+  0.2% core::ptr::drop_glue::<arrow_schema::datatype::DataType>
+  0.1% <alloc::raw_vec::RawVec<f64>>::grow_one
+  0.1% <mito2::read::flat_merge::MergeAlgo<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<mito2::read::flat_merge::raw_output::RawInput, mito2::error::Error>> + core::marker::Send>>>>>::refill_hot
+  0.1% <alloc::sync::Arc<dyn arrow_array::array::Array>>::drop_slow
+
+q11 (all samples 3882)
+  4.2% <async_stream::async_stream::AsyncStream<core::result::Result<datatypes::series::raw::RawSeriesChunk, mito2::error::Error>, mito2::read::flat_merge::raw_output::merge_raw_float::{closure#0}> as futures_core::stream::Stream>::poll_next
+  2.3% <alloc::raw_vec::RawVecInner>::finish_grow
+  0.6% mito2::read::flat_merge::raw_output::advance::{closure#0}
+  0.5% <mito2::read::flat_merge::RowCursor as core::cmp::Ord>::cmp
+  0.5% core::ptr::drop_glue::<arrow_array::array::primitive_array::PrimitiveArray<arrow_array::types::UInt32Type>>
+  0.4% <alloc::collections::binary_heap::BinaryHeap<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<mito2::read::flat_merge::raw_output::RawInput, mito2::error::Error>> + core::marker::Send>>>>>::pop
+  0.4% <alloc::sync::Arc<arrow_buffer::bytes::Bytes>>::drop_slow
+  0.3% <mito2::read::flat_merge::raw_output::RawFloatOutput>::emit
+  0.3% core::ptr::drop_glue::<arrow_array::record_batch::RecordBatch>
+  0.2% <winner_tree::WinnerTree<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<arrow_array::record_batch::RecordBatch, mito2::error::Error>> + core::marker::Send>>>>>::replay
+  0.2% <mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<arrow_array::record_batch::RecordBatch, mito2::error::Error>> + core::marker::Send>>> as mito2::read::flat_merge::NodeCmp>::is_behind
+  0.2% <mito2::read::flat_merge::SortKeys>::run
+  0.2% <winner_tree::WinnerTree<mito2::read::flat_merge::GenericNode<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<arrow_array::record_batch::RecordBatch, mito2::error::Error>> + core::marker::Send>>>>>::winner_and_second_best
+  0.2% core::ptr::drop_glue::<core::option::Option<mito2::read::flat_merge::RowCursor>>
+  0.2% core::ptr::drop_glue::<arrow_schema::datatype::DataType>
+  0.2% <mito2::read::flat_merge::raw_output::RawInput>::sort_columns
+  0.2% <arrow_array::builder::primitive_builder::PrimitiveBuilder<arrow_array::types::Float64Type>>::finish
+  0.2% <alloc::sync::Arc<dyn arrow_array::array::Array>>::drop_slow
