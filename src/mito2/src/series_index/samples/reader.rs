@@ -2240,6 +2240,16 @@ async fn fetch_ranges(
         .await
         .context(OpenDalSnafu)?;
     metrics.add_elapsed("columnar_payload_fetch_wall", started.elapsed());
+    *metrics.bytes.entry("fetched").or_default() +=
+        fetched.iter().map(|bytes| bytes.len() as u64).sum::<u64>();
+    split_fetched_ranges(ranges, &merged, fetched)
+}
+
+fn split_fetched_ranges(
+    ranges: &[std::ops::Range<u64>],
+    merged: &[std::ops::Range<u64>],
+    fetched: Vec<bytes::Bytes>,
+) -> Result<Vec<bytes::Bytes>> {
     require(
         fetched.len() == merged.len(),
         "sample fetch response count mismatch",
@@ -2251,7 +2261,6 @@ async fn fetch_ranges(
             bytes.len() as u64 == range.end - range.start,
             "sample range length mismatch",
         )?;
-        *metrics.bytes.entry("fetched").or_default() += bytes.len() as u64;
         while let Some(requested) = ranges.get(index) {
             if requested.start >= range.end {
                 break;
@@ -2436,17 +2445,37 @@ async fn prefetch_blocks(
         .iter()
         .map(|column| Ok(column.payload.offset..column.payload.end()?))
         .collect::<Result<Vec<_>>>()?;
-    let fetched = if ranges.is_empty() {
+    // A read-ahead window already bounds the byte budget. Send contiguous spans to
+    // the cache and split them afterward so the cache does not visit every column.
+    let mut adjacent = Vec::<std::ops::Range<u64>>::new();
+    for range in &ranges {
+        if let Some(previous) = adjacent.last_mut()
+            && previous.end == range.start
+            && range.end - previous.start <= MAX_READ_BYTES
+        {
+            previous.end = range.end;
+        } else {
+            adjacent.push(range.clone());
+        }
+    }
+    let fetched = if adjacent.is_empty() {
         Vec::new()
     } else {
-        fetch_ranges(
+        let fetched = fetch_ranges(
             reader,
-            &ranges,
+            &adjacent,
             reservation.as_ref(),
             borrow_pages.then_some(&mut page_charge),
             metrics,
         )
-        .await?
+        .await?;
+        if adjacent.len() == ranges.len() {
+            fetched
+        } else {
+            *metrics.counts.entry("column_ranges").or_default() +=
+                (ranges.len() - adjacent.len()) as u64;
+            split_fetched_ranges(&ranges, &adjacent, fetched)?
+        }
     };
     // A decoded leaf validates payloads in offset order across its blocks.
     // Filtering the leaf preserves that order for this read-ahead window.
@@ -2468,6 +2497,26 @@ async fn prefetch_blocks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_coalesced_sample_ranges() {
+        let fetched = vec![
+            bytes::Bytes::from_static(b"abcdefgh"),
+            bytes::Bytes::from_static(b"xyz"),
+        ];
+        let ranges = [10..11, 11..14, 14..18, 40..43];
+        let merged = [10..18, 40..43];
+        let columns = split_fetched_ranges(&ranges, &merged, fetched.clone()).unwrap();
+        assert_eq!(
+            columns
+                .iter()
+                .map(|bytes| bytes.as_ref())
+                .collect::<Vec<_>>(),
+            vec![&b"a"[..], &b"bcd"[..], &b"efgh"[..], &b"xyz"[..]],
+        );
+        assert!(split_fetched_ranges(&ranges, &merged, fetched[..1].to_vec()).is_err());
+        assert!(split_fetched_ranges(&[10..19], &merged, fetched).is_err());
+    }
 
     #[test]
     fn prefetched_offsets_allow_skips_and_revisits() {
