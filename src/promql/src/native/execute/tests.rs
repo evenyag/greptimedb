@@ -1032,6 +1032,43 @@ fn histogram_table(histograms: usize, buckets: i32) -> Arc<HistogramBatch> {
     builder.finish().unwrap()
 }
 
+#[test]
+fn native_valid_value_count_handles_dense_and_chunked_samples() {
+    let schema = evaluated_schema(grid(0, 1000, 3));
+    let dense = evaluated_chunk_of(
+        &schema,
+        metric(),
+        0,
+        vec![Some(f64::NAN), None, Some(-0.0)],
+        true,
+    );
+    assert_eq!(super::valid_values(&dense), 2);
+
+    let table = histogram_table(1, 1);
+    let histograms = evaluated_histogram_chunk_of(
+        &schema,
+        metric(),
+        0,
+        vec![None, Some(0), None],
+        &table,
+        true,
+    );
+    assert_eq!(super::valid_values(&histograms), 1);
+
+    let references =
+        HistogramSamples::try_new(UInt32Array::from(vec![None, Some(0)]), table).unwrap();
+    let mixed = Samples::try_from_mixed(Float64Array::from(vec![Some(f64::NAN), None]), references)
+        .unwrap();
+    let missing = Samples::from_float(Float64Array::from(vec![None::<f64>]));
+    let mut chunk = dense;
+    chunk.series.fields =
+        SeriesFields::one(Samples::try_from_chunks(vec![mixed.clone(), missing.clone()]).unwrap());
+    assert_eq!(super::valid_values(&chunk), 2);
+    chunk.series.fields =
+        SeriesFields::one(Samples::try_from_chunks(vec![missing, mixed]).unwrap());
+    assert_eq!(super::valid_values(&chunk), 2);
+}
+
 /// What `table` holds: the batch struct and the arrays its columns view.
 ///
 /// Written out here rather than read from the runtime, so a test can size its expectations from the
