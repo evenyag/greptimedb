@@ -1591,7 +1591,10 @@ fn load_column_chunk<'a>(
 ) -> Result<&'a [u8]> {
     let allowed = match column.role {
         1 => matches!(column.payload.encoding, 1 | 2),
-        2 => matches!(column.payload.encoding, 3 | 4),
+        2 => matches!(
+            column.payload.encoding,
+            3 | 4 | super::PACKED_SEQUENCE_ENCODING
+        ),
         3 => matches!(column.payload.encoding, 6 | 7),
         4 => matches!(
             column.payload.encoding,
