@@ -452,21 +452,36 @@ pub(crate) fn extrapolated_rate_batch<const IS_COUNTER: bool, const IS_RATE: boo
     const MAX_SHAPE_MISSES: usize = 3;
     let mut prepared = None;
     let mut shape_misses = 0;
+    let mut reset_start = 0;
+    let mut reset_end = 0;
     for (index, span) in batch.windows.iter().enumerate() {
         let Some(samples_minus_one) = span.len().checked_sub(1).filter(|n| *n > 0) else {
             out.push(None);
             continue;
         };
         let (start, last) = (span.start, span.end - 1);
+        // Consecutive windows advance both endpoints. Keep the same reset order
+        // while moving each cursor forward at most once per reset in this batch.
+        let resets = if IS_COUNTER && !batch.resets.is_empty() {
+            let start = batch.base + start as u64;
+            let end = batch.base + span.end as u64;
+            while reset_start < batch.resets.len() && batch.resets[reset_start].position <= start {
+                reset_start += 1;
+            }
+            reset_end = reset_end.max(reset_start);
+            while reset_end < batch.resets.len() && batch.resets[reset_end].position < end {
+                reset_end += 1;
+            }
+            &batch.resets[reset_start..reset_end]
+        } else {
+            &[]
+        };
         if !IS_COUNTER || !IS_RATE || shape_misses == MAX_SHAPE_MISSES {
             out.push(extrapolated_rate_of(
                 (batch.timestamps[start], batch.timestamps[last]),
                 (batch.values[start], batch.values[last]),
                 samples_minus_one,
-                batch
-                    .resets_of(index)
-                    .iter()
-                    .map(|reset| reset.previous_value),
+                resets.iter().map(|reset| reset.previous_value),
                 batch.eval_ts[index],
                 batch.range_ms,
                 (IS_COUNTER, IS_RATE),
@@ -475,7 +490,7 @@ pub(crate) fn extrapolated_rate_batch<const IS_COUNTER: bool, const IS_RATE: boo
         }
         let first = batch.values[start];
         let mut increase = batch.values[last] - first;
-        for reset in batch.resets_of(index) {
+        for reset in resets {
             increase += reset.previous_value;
         }
         let first_t = batch.timestamps[start];
@@ -778,7 +793,71 @@ impl std::hash::Hash for RangeFunction {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExtrapolationSpan, extrapolation_factor};
+    use super::{
+        ExtrapolationSpan, extrapolated_rate_batch, extrapolated_rate_of, extrapolation_factor,
+    };
+    use crate::range_eval::{CounterReset, FloatWindows};
+
+    #[test]
+    fn ordered_counter_reset_windows_match_scalar_rate() {
+        let timestamps = [0, 1_000, 2_300, 4_000, 4_100, 5_100, 9_000, 10_000];
+        let values = [20.0, 21.0, 2.0, 7.0, 1.0, 11.0, 4.0, 5.0];
+        let resets = [
+            CounterReset {
+                position: 102,
+                previous_value: 21.0,
+            },
+            CounterReset {
+                position: 104,
+                previous_value: 7.0,
+            },
+            CounterReset {
+                position: 106,
+                previous_value: 11.0,
+            },
+        ];
+        let windows = [0..0, 0..2, 0..4, 2..5, 3..5, 4..5, 4..7, 6..8];
+        let eval_ts = [0, 1_000, 4_000, 4_100, 4_200, 4_300, 9_000, 10_000];
+        let batch = FloatWindows {
+            timestamps: &timestamps,
+            values: &values,
+            resets: &resets,
+            base: 100,
+            windows: &windows,
+            eval_ts: &eval_ts,
+            range_ms: 5_500,
+        };
+        let mut actual = Vec::new();
+        extrapolated_rate_batch::<true, true>(&batch, &mut actual);
+        let expected = windows.iter().zip(eval_ts).map(|(span, ts)| {
+            if span.len() < 2 {
+                return None;
+            }
+            let (start, end) = (span.start, span.end);
+            extrapolated_rate_of(
+                (timestamps[start], timestamps[end - 1]),
+                (values[start], values[end - 1]),
+                span.len() - 1,
+                resets
+                    .iter()
+                    .filter(|reset| {
+                        batch.base + (start as u64) < reset.position
+                            && reset.position < batch.base + end as u64
+                    })
+                    .map(|reset| reset.previous_value),
+                ts,
+                batch.range_ms,
+                (true, true),
+            )
+            .map(f64::to_bits)
+        });
+        assert!(
+            actual
+                .into_iter()
+                .map(|value| value.map(f64::to_bits))
+                .eq(expected)
+        );
+    }
 
     /// One window as both range-function routes read it: `sampled_from` starts the interval the
     /// increase was sampled over, `average_from` the interval the average sample distance is
