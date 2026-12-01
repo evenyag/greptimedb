@@ -505,6 +505,23 @@ fn sample_codecs_preserve_bits_and_reject_corruption() {
         codec::decode_nonnull_float(&nonnull_bytes, nonnull.len()).unwrap(),
         nonnull
     );
+    // These XORs mix the seven-byte path with short and wide scalar fallbacks.
+    // The final seven-byte value ends exactly at the buffer boundary.
+    let mut value = 0;
+    let mixed = [1_u64 << 44, 0, 1 << 49, u64::MAX, 1 << 45]
+        .into_iter()
+        .map(|xor| {
+            value ^= xor;
+            value
+        })
+        .collect::<Vec<_>>();
+    let encoded = codec::encode_float(&mixed.iter().copied().map(Some).collect::<Vec<_>>());
+    assert_eq!(
+        codec::decode_nonnull_float(&encoded, mixed.len()).unwrap(),
+        mixed
+    );
+    assert!(codec::decode_nonnull_float(&encoded[..encoded.len() - 1], mixed.len()).is_err());
+
     assert!(codec::decode_nonnull_float(&bytes, bits.len()).is_err());
     assert_eq!(codec::decode_float(&bytes, bits.len(), 2).unwrap(), bits);
     let mut bad = bytes.clone();
