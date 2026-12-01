@@ -1,0 +1,6 @@
+greptime-flat-raw-output.incoming: OK
+GreptimeDB 
+branch: 
+commit: 6a92a9c01cf8f1380cf831bac3e4ba204737de36
+clean: true
+version: 1.4.0-alpha.0
