@@ -1825,6 +1825,71 @@ pub(crate) fn mock_schema_metadata_manager() -> (Arc<SchemaMetadataManager>, KvB
     )
 }
 
+/// Scan the projected tags of a real series-index artifact with label predicates.
+pub async fn bench_read_series_index(
+    root: &std::path::Path,
+    file: crate::sst::file::FileMeta,
+    table_id: Option<u32>,
+    filters: &[(String, String)],
+    iterations: usize,
+) -> crate::error::Result<Vec<(u128, usize)>> {
+    use datafusion_expr::Operator;
+    use futures::TryStreamExt;
+    use snafu::ResultExt;
+
+    use crate::cache::{CacheManager, CacheStrategy};
+    use crate::error::OpenDalSnafu;
+    use crate::series_index::columnar::reader::ColumnarReader;
+    use crate::series_index::format::{FormatReader, SeriesReadRequest};
+    use crate::sst::file::FileHandle;
+    use crate::sst::file_purger::NoopFilePurger;
+
+    let store =
+        ObjectStore::new(Fs::default().root(root.to_str().unwrap())).context(OpenDalSnafu)?;
+    let cache = CacheStrategy::EnableAll(Arc::new(
+        CacheManager::builder()
+            .sst_meta_cache_size(64 * 1024 * 1024)
+            .page_cache_size(256 * 1024 * 1024)
+            .build(),
+    ));
+    let handle = FileHandle::new(file, Arc::new(NoopFilePurger));
+    let reader = ColumnarReader::open_cached(store, handle, "", cache.columnar_metadata()).await?;
+    let projection = reader
+        .schema()
+        .fields()
+        .iter()
+        .map(|field| field.name().clone())
+        .collect();
+    let filters = filters
+        .iter()
+        .map(|(name, value)| {
+            common_recordbatch::filter::SimpleFilterEvaluator::new(
+                name.clone(),
+                value.clone(),
+                Operator::Eq,
+            )
+            .unwrap()
+        })
+        .collect();
+    let request = SeriesReadRequest {
+        projection,
+        filters,
+        table_id,
+        ..Default::default()
+    };
+    let mut trials = Vec::with_capacity(iterations);
+    for _ in 0..iterations {
+        let start = std::time::Instant::now();
+        let mut stream = reader.read(request.clone())?;
+        let mut rows = 0;
+        while let Some(batch) = stream.try_next().await? {
+            rows += std::hint::black_box(batch.num_rows());
+        }
+        trials.push((start.elapsed().as_micros(), rows));
+    }
+    Ok(trials)
+}
+
 /// Rewrites one IPC samples SST into an empty staging directory with its existing identity.
 pub async fn bench_rewrite_ipc_samples(
     source: &std::path::Path,
