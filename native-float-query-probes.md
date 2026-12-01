@@ -44,3 +44,30 @@ On the indexed benchmark DB, `timestamp(kube_pod_info{host_network="false"})` re
 The optimized unit-test binary passed 1,414 tests with one ignored. The run skipped the histogram NaN sign assertion that reproduced on the same earlier control.
 
 [Aligned selection commit](https://github.com/evenyag/greptimedb/commit/e83db0a)
+
+## Aligned instant selection across raw chunks
+
+The final server's Q09 TQL profile delivered 1,094 raw batches for 512 right-hand series. The single-chunk optimization alone cannot cover this shape. The follow-up reads an aligned grid across ordered fragments while still checking timestamp ordering outside the selected span.
+
+| Input | Raw chunks | Single-chunk optimization (µs/series) | Ordered-fragment optimization (µs/series) |
+|---|---:|---:|---:|
+| aligned | 1 | 6.60 | 7.33 |
+| aligned | 2 | 49.84 | 7.66 |
+| aligned | 3 | 50.75 | 8.18 |
+| aligned | 6 | 52.79 | 9.78 |
+| jitter | 1 | 49.41 | 51.57 |
+| jitter | 2 | 49.88 | 52.51 |
+| jitter | 3 | 50.62 | 52.79 |
+| jitter | 6 | 52.93 | 55.13 |
+| nullable | 1 | 51.09 | 53.41 |
+| nullable | 2 | 49.94 | 52.80 |
+| nullable | 3 | 50.97 | 53.30 |
+| nullable | 6 | 52.96 | 55.50 |
+| stale | 1 | 49.67 | 51.92 |
+| stale | 2 | 50.03 | 53.02 |
+| stale | 3 | 50.38 | 53.08 |
+| stale | 6 | 53.29 | 55.90 |
+
+The synthetic driver again checks exact output positions and value bits. Some nonmatching inputs cost more when the runtime checks the aligned path and then falls back. The full optimized unit-test run passed 1,414 tests with the same known histogram assertion skipped and one ignored.
+
+[Ordered-fragment commit](https://github.com/evenyag/greptimedb/commit/c1464d4)
