@@ -736,6 +736,9 @@ async fn get_query_column(
     get_column(area, block, name, metrics).await.map(Arc::new)
 }
 
+const SERIES_PROJECTION_CHUNKS: usize = 64;
+const SERIES_PROJECTION_BYTES: u64 = 512 * 1024;
+
 /// Fetches the projected chunks of one selected block together. Filter columns are
 /// still evaluated before this I/O, so a nonmatching block reads no projected tags.
 async fn prefetch_projection(
@@ -745,8 +748,6 @@ async fn prefetch_projection(
     decoded: &mut HashMap<String, Arc<Decoded>>,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<()> {
-    const CHUNK_LIMIT: usize = 64;
-    const BYTE_LIMIT: u64 = 512 * 1024;
     let mut columns = Vec::new();
     let mut ranges = Vec::new();
     let mut bytes = 0_u64;
@@ -759,7 +760,7 @@ async fn prefetch_projection(
         }
         let range = column.payload.offset..column.payload.end()?;
         bytes += range.end - range.start;
-        if bytes > BYTE_LIMIT || columns.len() == CHUNK_LIMIT {
+        if bytes > SERIES_PROJECTION_BYTES || columns.len() == SERIES_PROJECTION_CHUNKS {
             break;
         }
         columns.push(column);
@@ -805,6 +806,77 @@ async fn prefetch_projection(
     }
     drop(timer);
     Ok(())
+}
+
+/// A complete projection is reusable across predicates because it contains the
+/// original immutable dictionaries and codes, before row selection.
+async fn cached_block_projection(
+    area: &PartArea,
+    block: &Block,
+    projection: &[String],
+    decoded: &mut HashMap<String, Arc<Decoded>>,
+) -> Result<bool> {
+    let Some(first) = block.columns.first() else {
+        return Ok(false);
+    };
+    if block.columns.len() < 2
+        || block.columns.len() > SERIES_PROJECTION_CHUNKS
+        || block
+            .columns
+            .iter()
+            .map(|column| u64::from(column.payload.stored))
+            .sum::<u64>()
+            > SERIES_PROJECTION_BYTES
+        || block
+            .columns
+            .iter()
+            .map(|column| u64::from(column.payload.decoded))
+            .sum::<u64>()
+            > 4 * 1024 * 1024
+        || !block
+            .columns
+            .iter()
+            .all(|column| projection.contains(&column.name))
+    {
+        return Ok(false);
+    }
+    let Some((cache, identity)) = area.series_column(first.payload.offset) else {
+        return Ok(false);
+    };
+    let area = area.clone();
+    let block = block.clone();
+    let loaded = metadata_cache::load(
+        Some(cache),
+        identity,
+        |columns: &HashMap<String, Arc<Decoded>>| {
+            let entries = columns.capacity() * size_of::<(String, Arc<Decoded>)>();
+            entries
+                + columns
+                    .iter()
+                    .map(|(name, column)| {
+                        name.capacity() + column.retained_size() + 2 * size_of::<usize>()
+                    })
+                    .sum::<usize>()
+        },
+        move || async move {
+            let projection = block
+                .columns
+                .iter()
+                .map(|column| column.name.clone())
+                .collect::<Vec<_>>();
+            let mut decoded = HashMap::new();
+            let mut metrics = ColumnarReadMetrics::default();
+            prefetch_projection(&area, &block, &projection, &mut decoded, &mut metrics).await?;
+            Ok(decoded)
+        },
+    )
+    .await?;
+    decoded.extend(
+        loaded
+            .iter()
+            .map(|(name, values)| (name.clone(), values.clone())),
+    );
+    Ok(true)
 }
 
 async fn read_block(
@@ -877,7 +949,10 @@ async fn read_block(
     if selected.is_empty() {
         return Ok(None);
     }
-    if cfg!(feature = "test")
+    if cfg!(feature = "test") && std::env::var_os("MITO_BENCH_DECODED_SERIES_BLOCKS").is_some() {
+        let used = cached_block_projection(area, block, &request.projection, &mut decoded).await?;
+        *metrics.counts.entry("series_block_projection").or_default() += u64::from(used);
+    } else if cfg!(feature = "test")
         && std::env::var_os("MITO_BENCH_BATCH_SERIES_PROJECTION").is_some()
         && std::env::var_os("MITO_BENCH_DECODED_SERIES_COLUMNS").is_none()
     {
