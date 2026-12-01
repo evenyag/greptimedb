@@ -578,6 +578,8 @@ impl SamplesFormatReader for SamplesReader {
                     let filtered_read_ahead = cfg!(feature = "test")
                         && manifest.version == super::IPC_TAIL_VERSION
                         && std::env::var_os("MITO_BENCH_IPC_FILTERED_COALESCE").is_some();
+                    let bridge_gaps = filtered_read_ahead
+                        && std::env::var_os("MITO_BENCH_IPC_BRIDGE_GAPS").is_some();
                     let read_ahead = (complete || filtered_read_ahead) && !ipc_pages::separate_ranges()
                         && projection.iter().any(|&column| column >= 2);
                     let selected_for_read_ahead = |group: &metadata::Group| {
@@ -608,14 +610,25 @@ impl SamplesFormatReader for SamplesReader {
                             window = None;
                             if read_ahead && selected_for_read_ahead(group) {
                                 let start = group.start;
-                                let cap = start.saturating_add(ipc_pages::MAX_COALESCED_GROUP);
+                                let max_window = if bridge_gaps { 1024 * 1024 } else { ipc_pages::MAX_COALESCED_GROUP };
+                                let cap = start.saturating_add(max_window);
                                 let mut limit = index;
                                 let mut end = start;
-                                for next in &groups[index..] {
+                                let mut gap_bytes = 0;
+                                for (offset, next) in groups[index..].iter().enumerate() {
                                     let next_end = next.root.payload.end()?;
-                                    if next_end > cap || !selected_for_read_ahead(next) { break; }
-                                    limit += 1;
-                                    end = next_end;
+                                    if next_end > cap { break; }
+                                    if selected_for_read_ahead(next) {
+                                        limit = index + offset + 1;
+                                        end = next_end;
+                                    } else if bridge_gaps && !matches(next.root.bounds, &request, ids.as_ref()) {
+                                        // Leave unmatched groups undecoded. Charge their physical
+                                        // bytes against a per-window budget, even across several gaps.
+                                        gap_bytes += next_end - next.start;
+                                        if gap_bytes > 16 * 1024 { break; }
+                                    } else {
+                                        break;
+                                    }
                                 }
                                 if limit > index + 1 {
                                     let started = Instant::now();
