@@ -14,7 +14,7 @@
 
 //! Lazy, selective sample reads with independent traversal and pinned lifetimes.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
@@ -540,6 +540,9 @@ impl SamplesFormatReader for SamplesReader {
                 let cache_ipc = cfg!(feature = "test")
                     && manifest.version == super::IPC_TAIL_VERSION
                     && std::env::var_os("MITO_BENCH_IPC_PAGE_CACHE").is_some();
+                let prefetch_sparse = cfg!(feature = "test")
+                    && manifest.version == super::IPC_TAIL_VERSION
+                    && std::env::var_os("MITO_BENCH_IPC_SPARSE_GROUPS").is_some();
                 let mut metrics = ColumnarReadMetrics::default();
                 for part in &manifest.files {
                     let bounds = Bounds { first: part.first, last: part.last, min: part.min_timestamp, max: part.max_timestamp };
@@ -607,10 +610,20 @@ impl SamplesFormatReader for SamplesReader {
                         }
                         _ => 0..groups.len(),
                     };
+                    let (mut sparse_groups, _sparse_reservation) = if prefetch_sparse
+                        && !cache_ipc && !ipc_pages::separate_ranges()
+                        && projection.iter().any(|column| *column >= 2)
+                        && ids.as_deref().is_some_and(|set| set.len() <= 32)
+                    {
+                        prefetch_sparse_ipc_groups(reader, &groups, candidates.clone(), &request,
+                            ids.as_deref(), &mut metrics).await?
+                    } else {
+                        (VecDeque::new(), None)
+                    };
                     for index in candidates {
                         let group = &groups[index];
                         if !matches(group.root.bounds, &request, ids.as_deref()) { continue; }
-                        if index >= window_limit {
+                        if sparse_groups.is_empty() && index >= window_limit {
                             window = None;
                             if read_ahead && selected_for_read_ahead(group) {
                                 let start = group.start;
@@ -646,12 +659,13 @@ impl SamplesFormatReader for SamplesReader {
                                 }
                             }
                         }
-                        let prefetched = match &window {
-                            Some(bytes) => Some(bytes.slice(
-                                (group.start - window_offset) as usize
-                                    ..(group.root.payload.end()? - window_offset) as usize,
-                            )),
-                            None => None,
+                        let prefetched = if sparse_groups.front().is_some_and(|(next, _)| *next == index) {
+                            sparse_groups.pop_front().map(|(_, bytes)| bytes)
+                        } else if let Some(bytes) = &window {
+                            Some(bytes.slice((group.start - window_offset) as usize
+                                ..(group.root.payload.end()? - window_offset) as usize))
+                        } else {
+                            None
                         };
                         for batch in decoder.read_group(reader, ipc_cache.as_ref(), group, prefetched, &request, ids.as_deref(), &projection, projected.clone(), disk_schema.clone(), page_schema.as_ref(), &mut metrics).await? {
                             yield batch;
@@ -1497,6 +1511,73 @@ async fn load_metadata_page(
     )
     .await
 }
+/// Reads a bounded number of small IPC group ranges together for sparse selections.
+async fn prefetch_sparse_ipc_groups(
+    reader: &ObjectReader,
+    groups: &[metadata::Group],
+    candidates: std::ops::Range<usize>,
+    request: &SamplesReadRequest,
+    ids: Option<&BTreeSet<MetricSeriesId>>,
+    metrics: &mut ColumnarReadMetrics,
+) -> Result<(VecDeque<(usize, bytes::Bytes)>, Option<MemoryReservation>)> {
+    const MAX_GROUPS: usize = 16;
+    const MAX_GROUP_BYTES: u64 = 32 * 1024;
+    const MAX_TOTAL_BYTES: u64 = 256 * 1024;
+    let mut selected = Vec::new();
+    let mut ranges = Vec::new();
+    let mut total = 0;
+    for index in candidates {
+        let group = &groups[index];
+        if !matches(group.root.bounds, request, ids) {
+            continue;
+        }
+        let end = group.root.payload.end()?;
+        let len = end - group.start;
+        if len > MAX_GROUP_BYTES || total + len > MAX_TOTAL_BYTES || ranges.len() == MAX_GROUPS {
+            return Ok((VecDeque::new(), None));
+        }
+        selected.push(index);
+        ranges.push(group.start..end);
+        total += len;
+    }
+    if ranges.is_empty() {
+        return Ok((VecDeque::new(), None));
+    }
+    let reservation = request
+        .memory_pool
+        .as_ref()
+        .map(|pool| MemoryConsumer::new("ColumnarSparseIpcRanges").register(pool));
+    if let Some(reservation) = &reservation
+        && reservation.try_grow(2 * total as usize).is_err()
+    {
+        return Ok((VecDeque::new(), None));
+    }
+    let started = Instant::now();
+    let lengths = ranges
+        .iter()
+        .map(|range| range.end - range.start)
+        .collect::<Vec<_>>();
+    let buffers = reader.fetch(ranges).await.context(OpenDalSnafu)?;
+    require(
+        buffers.len() == lengths.len()
+            && buffers
+                .iter()
+                .zip(lengths)
+                .all(|(bytes, len)| bytes.len() as u64 == len),
+        "truncated sparse IPC group ranges",
+    )?;
+    metrics.add_elapsed("ipc_group_range_wall", started.elapsed());
+    *metrics.counts.entry("ipc_group_read").or_default() += buffers.len() as u64;
+    *metrics.counts.entry("payload_reads").or_default() += 1;
+    *metrics
+        .counts
+        .entry("ipc_sparse_prefetch_windows")
+        .or_default() += 1;
+    *metrics.bytes.entry("ipc_group_read").or_default() += total;
+    *metrics.bytes.entry("ipc_storage_fetched").or_default() += total;
+    Ok((selected.into_iter().zip(buffers).collect(), reservation))
+}
+
 /// Keep column loads separate from metadata for future Mito cache integration.
 fn load_column_chunk<'a>(
     buffers: &'a HashMap<u64, bytes::Bytes>,
