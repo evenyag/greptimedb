@@ -28,3 +28,5 @@ Every mixed-layout series has overlapping input timestamps. All 5,120 series con
 | Mixed IPC and dense SSTs, disjoint prototype | 488.94 | 542.39 |
 | Mixed IPC and dense SSTs, prefix prototype | 485.31 | 376.14 |
 | Mixed with two recoded SSTs, prefix prototype | 461.74 | 348.43 |
+
+A smaller change to slice long prefixes out of the existing flat merge instead of gathering them preserved output but did not improve latency. The mixed storage stream changed **481.0 → 486.3 ms**, and the synthetic heavy overlap case changed **544.8 → 552.8 ms**. The prototype patch is retained with the results. The dedicated source-head prefix path remains the candidate.

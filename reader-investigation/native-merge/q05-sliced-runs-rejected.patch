@@ -1,0 +1,36 @@
+diff --git a/src/mito2/src/read/flat_merge.rs b/src/mito2/src/read/flat_merge.rs
+index 8ad5a7d..ddd0246 100644
+--- a/src/mito2/src/read/flat_merge.rs
++++ b/src/mito2/src/read/flat_merge.rs
+@@ -430,0 +431,9 @@ impl BatchBuilder {
++    /// Shares a contiguous prefix from one input without recording gather indices.
++    fn take_prefix(&mut self, stream_idx: usize, count: usize) -> RecordBatch {
++        let cursor = &mut self.cursors[stream_idx];
++        let batch = &self.batches[cursor.batch_idx].1;
++        let output = batch.slice(cursor.row_idx, count);
++        cursor.row_idx += count;
++        output
++    }
++
+@@ -1088,0 +1098 @@ pub struct FlatMergeReader {
++    slice_merge_runs: bool,
+@@ -1131,0 +1142,2 @@ impl FlatMergeReader {
++            slice_merge_runs: cfg!(feature = "test")
++                && std::env::var_os("MITO_BENCH_SLICE_MERGE_RUNS").is_some(),
+@@ -1231 +1243,15 @@ impl FlatMergeReader {
+-        self.in_progress.push_rows(winner.node_index, rows);
++        // Keep small selections in the batch builder to avoid amplifying downstream
++        // work. If a larger range is ready, flush preceding rows before taking the slice.
++        const MIN_DIRECT_RUN: usize = 64;
++        let slice = self.slice_merge_runs
++            && rows >= MIN_DIRECT_RUN
++            && winner.current_cursor().columns.primary_key_values.len() == 1;
++        if slice && !self.in_progress.is_empty() {
++            self.output_batch = self.in_progress.build_record_batch()?;
++            return Ok(true);
++        }
++        if slice {
++            self.output_batch = Some(self.in_progress.take_prefix(winner.node_index, rows));
++        } else {
++            self.in_progress.push_rows(winner.node_index, rows);
++        }
