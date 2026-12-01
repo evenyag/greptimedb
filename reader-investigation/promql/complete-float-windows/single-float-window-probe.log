@@ -1,0 +1,53 @@
+warning: trait `MaxSize` is never used
+  --> /home/ecs-user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/postcard-1.1.3/src/max_size.rs:23:11
+   |
+23 | pub trait MaxSize {
+   |           ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `max` is never used
+   --> /home/ecs-user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/postcard-1.1.3/src/max_size.rs:314:10
+    |
+314 | const fn max(lhs: usize, rhs: usize) -> usize {
+    |          ^^^
+
+warning: 2 warnings emitted
+
+Compiling promql_single_float_window
+complete 57 segments control 25.88 us candidate 18.73 us
+complete 57 segments control 24.51 us candidate 18.70 us
+complete 57 segments control 24.32 us candidate 19.55 us
+jitter   57 segments control 27.31 us candidate 21.80 us
+jitter   57 segments control 26.73 us candidate 21.38 us
+jitter   57 segments control 26.81 us candidate 21.85 us
+nullable 57 segments control 36.00 us candidate 30.45 us
+nullable 57 segments control 36.30 us candidate 31.08 us
+nullable 57 segments control 36.54 us candidate 31.76 us
+stale    57 segments control 36.67 us candidate 36.89 us
+stale    57 segments control 36.43 us candidate 33.65 us
+stale    57 segments control 36.82 us candidate 31.48 us
+complete  6 segments control 23.45 us candidate 18.05 us
+complete  6 segments control 22.77 us candidate 17.86 us
+complete  6 segments control 23.03 us candidate 18.20 us
+jitter    6 segments control 26.20 us candidate 20.70 us
+jitter    6 segments control 26.31 us candidate 20.81 us
+jitter    6 segments control 26.11 us candidate 21.35 us
+nullable  6 segments control 36.65 us candidate 30.72 us
+nullable  6 segments control 34.65 us candidate 30.20 us
+nullable  6 segments control 34.63 us candidate 29.71 us
+stale     6 segments control 34.56 us candidate 30.55 us
+stale     6 segments control 35.03 us candidate 30.69 us
+stale     6 segments control 35.35 us candidate 30.13 us
+complete  1 segments control 22.39 us candidate 17.36 us
+complete  1 segments control 22.50 us candidate 17.43 us
+complete  1 segments control 23.14 us candidate 18.12 us
+jitter    1 segments control 26.74 us candidate 21.48 us
+jitter    1 segments control 25.89 us candidate 21.06 us
+jitter    1 segments control 26.69 us candidate 21.70 us
+nullable  1 segments control 36.74 us candidate 31.01 us
+nullable  1 segments control 35.41 us candidate 30.48 us
+nullable  1 segments control 34.35 us candidate 29.60 us
+stale     1 segments control 25.48 us candidate 22.24 us
+stale     1 segments control 26.18 us candidate 20.91 us
+stale     1 segments control 26.10 us candidate 21.51 us

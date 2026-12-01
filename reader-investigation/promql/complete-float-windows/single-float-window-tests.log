@@ -1,0 +1,109 @@
+warning: trait `MaxSize` is never used
+  --> /home/ecs-user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/postcard-1.1.3/src/max_size.rs:23:11
+   |
+23 | pub trait MaxSize {
+   |           ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `max` is never used
+   --> /home/ecs-user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/postcard-1.1.3/src/max_size.rs:314:10
+    |
+314 | const fn max(lhs: usize, rhs: usize) -> usize {
+    |          ^^^
+
+warning: 2 warnings emitted
+
+Compiling PromQL unit tests from /home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source
+
+running 87 tests
+test range_eval::tests::a_batch_spanning_fields_and_the_flush_threshold_matches_the_per_window_path ... ok
+test range_eval::tests::a_chunk_with_histograms_is_not_appended_in_bulk ... ok
+test range_eval::tests::a_computed_histogram_drops_its_start_timestamp ... ok
+test range_eval::tests::a_contiguous_result_still_takes_the_single_range_fast_path ... ok
+test range_eval::tests::a_fixed_window_over_histograms_keeps_the_estimate_bounded ... ok
+test range_eval::tests::a_fragmented_prefix_closed_by_an_empty_chunk_equals_one_piece ... ok
+test range_eval::tests::a_function_without_a_batch_form_stays_on_the_per_window_path ... ok
+test range_eval::tests::a_histogram_outside_every_smoothed_window_is_accepted ... ok
+test range_eval::tests::a_histogram_window_keeps_rate_on_the_per_window_path ... ok
+test range_eval::tests::a_huge_gap_costs_one_row_per_value ... ok
+test range_eval::tests::a_blank_stretch_hands_out_nothing_and_loses_the_next_value ... ok
+test range_eval::tests::a_negative_first_histogram_count_is_not_extrapolated_towards_zero ... ok
+test range_eval::tests::a_prefix_hands_out_its_rows_before_the_series_ends ... ok
+test range_eval::tests::a_push_that_completes_nothing_hands_out_no_chunk ... ok
+test range_eval::tests::a_retained_histogram_is_charged_for_its_buckets ... ok
+test range_eval::tests::a_run_keeps_its_fields_aligned_and_nulls_only_the_missing_one ... ok
+test range_eval::tests::a_selected_histogram_keeps_its_start_timestamp ... ok
+test range_eval::tests::a_series_outside_every_window_closes_on_an_empty_chunk ... ok
+test range_eval::tests::a_series_that_ends_early_still_closes ... ok
+test range_eval::tests::a_series_with_holes_and_the_same_positions_in_several_pushes_expand_alike ... ok
+test range_eval::tests::a_series_without_any_result_closes_once ... ok
+test range_eval::tests::a_single_histogram_with_a_start_timestamp_answers_a_rate ... ok
+test range_eval::tests::a_smoothed_window_refuses_a_histogram_whatever_the_chunking ... ok
+test range_eval::tests::a_sparse_series_folds_like_the_same_data_with_explicit_nulls ... ok
+test range_eval::tests::a_valued_prefix_and_an_empty_remainder_still_close ... ok
+test range_eval::tests::a_valued_prefix_composes_with_an_empty_closing_chunk ... ok
+test range_eval::tests::a_very_early_last_value_closes_without_rows_for_the_rest ... ok
+test range_eval::tests::a_very_late_first_value_allocates_nothing_before_it ... ok
+test range_eval::tests::a_window_at_a_later_run_reads_the_earlier_run ... ok
+test range_eval::tests::a_window_reads_across_the_gap_between_runs_of_one_series ... ok
+test range_eval::tests::absent_over_time_is_absent_over_present_over_time ... ok
+test range_eval::tests::accumulate_positioning_comparison_counts ... ok
+test range_eval::tests::alternating_values_and_holes_arrive_in_one_delivery_over_many_runs ... ok
+test range_eval::tests::alternating_values_and_nulls_hand_out_one_row_per_value ... ok
+test range_eval::tests::an_anchored_replay_stays_one_contiguous_piece ... ok
+test range_eval::tests::an_empty_chunk_from_one_evaluator_closes_the_next ... ok
+test range_eval::tests::an_empty_delivery_closes_only_when_it_is_last ... ok
+test range_eval::tests::an_evicted_histogram_releases_its_payload ... ok
+test range_eval::tests::an_offset_that_cancels_a_start_timestamp_still_reads_it_as_a_reset ... ok
+test range_eval::tests::an_ordinary_float_chunk_is_appended_in_bulk ... ok
+test range_eval::tests::anchored_predict_linear_regresses_around_each_point ... ok
+test range_eval::tests::anchored_window_before_the_series_retains_nothing ... ok
+test range_eval::tests::batch_counter_functions_match_the_per_window_path_on_random_input ... ok
+test range_eval::tests::a_million_position_grid_with_two_values_is_one_series_of_two_rows ... ok
+test range_eval::tests::counter_resets_follow_the_window_and_survive_chunking ... ok
+test range_eval::tests::comparing_a_mixed_series_with_a_scalar_drops_only_the_histogram_positions ... ok
+test range_eval::tests::decided_missing_positions_cost_no_rows_and_do_not_delay_the_close ... ok
+test range_eval::tests::empty_input_and_series_without_results ... ok
+test range_eval::tests::evaluated_histograms_drop_counter_reset_hints ... ok
+test range_eval::tests::equal_histogram_start_timestamps_are_not_a_reset ... ok
+test range_eval::tests::evaluator_matches_brute_force_reference ... ok
+test range_eval::tests::histogram_range_functions_match_prometheus ... ok
+test range_eval::tests::histogram_samples_need_a_function_and_drop_stale_markers ... ok
+test range_eval::tests::input_chunk_boundaries_do_not_change_the_evaluated_rows ... ok
+test range_eval::tests::interleaved_values_over_a_long_grid_cost_one_row_per_value ... ok
+test range_eval::tests::irate_reads_a_reset_the_start_timestamp_witnesses ... ok
+test range_eval::tests::multi_sample_histogram_increase_includes_synthetic_zero ... ok
+test range_eval::tests::nulls_change_the_reset_positions_of_each_field_independently ... ok
+test range_eval::tests::offset_does_not_change_the_counter_reset_a_window_reports ... ok
+test range_eval::tests::offset_overflow_fails_unless_the_sample_is_stale ... ok
+test range_eval::tests::quantile_picks_the_signed_zero_go_picks ... ok
+test range_eval::tests::range_functions_drop_metadata_labels ... ok
+test range_eval::tests::range_functions_match_prometheus ... ok
+test range_eval::tests::range_modifiers_match_prometheus ... ok
+test range_eval::tests::rate_over_gauge_histograms_records_the_flavor_warning ... ok
+test range_eval::tests::raw_chunk_boundaries_do_not_change_the_rows ... ok
+test range_eval::tests::rejects_a_subquery_grid_longer_than_u64 ... ok
+test range_eval::tests::rejects_double_exponential_smoothing_factors_outside_the_unit_interval ... ok
+test range_eval::tests::rejects_input_of_the_other_kind ... ok
+test range_eval::tests::rejects_invalid_chunk_sequences ... ok
+test range_eval::tests::rejects_invalid_parameters ... ok
+test range_eval::tests::reset_index_is_released_with_the_samples_it_reaches_back_to ... ok
+test range_eval::tests::resets_counts_a_start_timestamp_restart_the_counts_do_not_show ... ok
+test range_eval::tests::retains_only_samples_later_windows_need ... ok
+test range_eval::tests::samples_after_the_last_window_are_validated_but_not_retained ... ok
+test range_eval::tests::segmented_float_rate_matches_dense_input_across_resets_and_fallbacks ... ok
+test range_eval::tests::single_histogram_start_timestamp_is_compared_on_shifted_axis ... ok
+test range_eval::tests::smoothed_waits_for_the_sample_after_a_point_its_chunk_ended_on ... ok
+test range_eval::tests::subquery_grid_covers_every_step_multiple_in_the_windows ... ok
+test range_eval::tests::subquery_series_match_references ... ok
+test range_eval::tests::synthetic_zero_still_extrapolates_to_the_window_end ... ok
+test range_eval::tests::the_closing_chunk_is_labelled_like_the_chunks_before_it ... ok
+test range_eval::tests::ts_of_extremum_moves_past_a_leading_nan ... ok
+test range_eval::tests::ts_of_last_over_time_reports_zero_for_negative_timestamps ... ok
+test range_eval::tests::two_composed_evaluators_agree_with_the_dense_reference ... ok
+test range_eval::tests::waiting_for_a_point_drops_samples_behind_its_window ... ok
+test range_eval::tests::functions_match_range_udfs ... ok
+
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 1330 filtered out; finished in 0.46s
+
