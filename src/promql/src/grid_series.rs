@@ -256,6 +256,15 @@ impl GridSeriesBuilder {
             self.fields.push(FieldBuilder::new(0));
         }
         let field = &mut self.fields[0];
+        // Count present rows only when this batch could outgrow a buffer.
+        // Reserve both columns once without allocating for skipped grid points.
+        if self.indices.capacity() - self.indices.len() < indices.len()
+            || field.values.capacity() - field.values.len() < indices.len()
+        {
+            let present = values.iter().filter(|value| value.is_some()).count();
+            self.indices.reserve(present);
+            field.values.reserve(present);
+        }
         let before = self.indices.len();
         self.indices.push(index);
         field.values.push(value);
