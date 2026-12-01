@@ -1,0 +1,40 @@
+
+q03 (all samples 2814)
+ 15.8% mito2::series_index::samples::codec::decode_nonnull_float
+  6.3% mito2::series_index::samples::reader::read_block::{closure#0}
+  6.3% <mito2::series_index::samples::reader::SamplesReader as mito2::series_index::format::SamplesFormatReader>::read::{closure#9}
+  4.4% mito2::series_index::samples::reader::decode_block_key
+  1.8% <mito2::series_index::samples::metadata::PayloadReference>::unpack_with_decoder
+  1.1% <&mut mito2::series_index::samples::reader::read_block::{closure#0}::{closure#3} as core::ops::function::FnMut<(&&mito2::series_index::samples::metadata::Column,)>>::call_mut
+  1.0% <mito2::series_index::samples::reader::read_block::{closure#0}::{closure#24} as core::ops::function::FnOnce<(&mut mito2::metrics::ColumnarReadMetrics,)>>::call_once
+  0.9% mito2::series_index::samples::codec::decode_numbers
+  0.7% <alloc::vec::Vec<bytes::bytes::Bytes> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<bytes::bytes::Bytes, core::iter::adapters::map::Map<core::slice::iter::Iter<bytes::bytes::Bytes>, mito2::series_index::samples::reader::fetch_ranges::{closure#0}::{closure#2}::{closure#0}>>>::from_iter
+  0.7% <alloc::vec::Vec<u64>>::extend_trusted::<core::iter::adapters::map::Map<core::ops::range::Range<usize>, mito2::series_index::samples::codec::decode_numbers::{closure#0}>>
+  0.6% mito2::series_index::samples::reader::fetch_ranges::{closure#0}
+  0.5% <hashbrown::map::HashMap<u64, bytes::bytes::Bytes, std::hash::random::RandomState>>::insert
+  0.5% <&mut mito2::series_index::samples::reader::prefetch_blocks::{closure#0}::{closure#2} as core::ops::function::FnMut<(&&mito2::series_index::samples::metadata::Column,)>>::call_mut
+  0.4% <mito2::series_index::samples::ipc_pages::Decoder>::read_group::{closure#0}
+  0.4% mito2::series_index::samples::reader::load_column_chunk
+  0.3% mito2::series_index::samples::reader::split_fetched_ranges
+  0.3% mito2::series_index::samples::codec::decode_operation_array
+  0.2% mito2::series_index::samples::reader::timestamp_array
+
+q11 (all samples 3882)
+  5.9% <mito2::series_index::samples::reader::SamplesReader as mito2::series_index::format::SamplesFormatReader>::read::{closure#9}
+  5.7% mito2::series_index::samples::reader::read_block::{closure#0}
+  5.1% mito2::series_index::samples::reader::decode_block_key
+  1.4% <alloc::vec::Vec<u64> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<u64, core::iter::adapters::map::Map<core::ops::range::Range<usize>, mito2::series_index::samples::codec::decode_linear_float::{closure#2}>>>::from_iter
+  1.0% mito2::series_index::samples::codec::decode_numbers
+  0.9% <alloc::vec::Vec<bytes::bytes::Bytes> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<bytes::bytes::Bytes, core::iter::adapters::map::Map<core::slice::iter::Iter<bytes::bytes::Bytes>, mito2::series_index::samples::reader::fetch_ranges::{closure#0}::{closure#2}::{closure#0}>>>::from_iter
+  0.7% <&mut mito2::series_index::samples::reader::read_block::{closure#0}::{closure#3} as core::ops::function::FnMut<(&&mito2::series_index::samples::metadata::Column,)>>::call_mut
+  0.7% <alloc::vec::Vec<u64>>::extend_trusted::<core::iter::adapters::map::Map<core::ops::range::Range<usize>, mito2::series_index::samples::codec::decode_numbers::{closure#0}>>
+  0.7% mito2::series_index::samples::reader::fetch_ranges::{closure#0}
+  0.4% <mito2::series_index::samples::metadata::PayloadReference>::unpack_with_decoder
+  0.3% <&mut mito2::series_index::samples::reader::prefetch_blocks::{closure#0}::{closure#2} as core::ops::function::FnMut<(&&mito2::series_index::samples::metadata::Column,)>>::call_mut
+  0.3% mito2::series_index::samples::codec::decode_operation_array
+  0.3% <mito2::series_index::samples::reader::read_block::{closure#0}::{closure#24} as core::ops::function::FnOnce<(&mut mito2::metrics::ColumnarReadMetrics,)>>::call_once
+  0.3% <mito2::series_index::samples::ipc_pages::Decoder>::read_group::{closure#0}
+  0.2% mito2::series_index::samples::reader::split_fetched_ranges
+  0.2% <arrow_buffer::buffer::immutable::Buffer>::from_vec::<u64>
+  0.2% mito2::series_index::samples::reader::timestamp_array
+  0.2% mito2::series_index::samples::codec::decode_linear_float
