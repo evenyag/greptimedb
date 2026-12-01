@@ -24,7 +24,6 @@ use datatypes::arrow::array::{
     TimestampNanosecondArray, TimestampSecondArray, UInt8Array, UInt32Array, UInt64Array,
 };
 use datatypes::arrow::buffer::{Buffer, ScalarBuffer};
-use datatypes::arrow::compute::take;
 use datatypes::arrow::datatypes::SchemaRef;
 use datatypes::arrow::record_batch::{RecordBatch, RecordBatchOptions};
 use futures::stream::BoxStream;
@@ -1507,8 +1506,6 @@ struct ReadScratch {
     merged: Vec<std::ops::Range<u64>>,
     /// This block's payload slices, keyed by their stored offset.
     buffers: HashMap<u64, bytes::Bytes>,
-    /// Row indices this block keeps.
-    selected: Vec<usize>,
     /// Projection indices in physical order.
     sorted: Vec<usize>,
     /// Projected arrays waiting for the batch's column order.
@@ -1532,7 +1529,6 @@ impl ReadScratch {
         self.ranges.clear();
         self.merged.clear();
         self.buffers.clear();
-        self.selected.clear();
         self.sorted.clear();
         self.arrays.clear();
     }
@@ -1653,9 +1649,7 @@ async fn read_block(
         .await?;
     }
     let decode_started = Instant::now();
-    scratch.selected.clear();
-    scratch.selected.reserve(block.rows as usize);
-    scratch.selected.extend(0..block.rows as usize);
+    let mut selected = 0..block.rows as usize;
     let mut times = None;
     if needs_time {
         let column = &block.columns[0];
@@ -1669,13 +1663,17 @@ async fn read_block(
                 && values.last().map(|v| *v as i64) == Some(block.max),
             "sample timestamp bounds mismatch",
         )?;
-        scratch.selected.retain(|&i| {
-            request
-                .start
-                .is_none_or(|start| (values[i] as i64) >= start)
-                && request.end.is_none_or(|end| (values[i] as i64) < end)
-        });
-        if scratch.selected.is_empty() {
+        // The number decoder has already checked timestamp order. Clip a contiguous
+        // slice so all projected arrays can share their decoded buffers.
+        if boundary {
+            selected.start = request.start.map_or(0, |start| {
+                values.partition_point(|&value| (value as i64) < start)
+            });
+            selected.end = request.end.map_or(values.len(), |end| {
+                values.partition_point(|&value| (value as i64) < end)
+            });
+        }
+        if selected.is_empty() {
             metrics.add_elapsed("columnar_decode", decode_started.elapsed());
             return Ok(None);
         }
@@ -1711,7 +1709,6 @@ async fn read_block(
     // The exact key column is never projected: it is returned with the batch instead,
     // so a block of any row count carries one key in total.
     for &index in scratch.sorted.iter() {
-        let selected = &scratch.selected;
         let array: ArrayRef = if index == 0 {
             Arc::new(UInt32Array::from(vec![block.id.table_id; selected.len()]))
         } else if index == 1 {
@@ -1722,16 +1719,10 @@ async fn read_block(
                     let values = times
                         .as_ref()
                         .ok_or_else(|| invalid("missing decoded sample time"))?;
-                    let values = if selected.len() == values.len() {
-                        values.clone()
-                    } else {
-                        selected
-                            .iter()
-                            .map(|&i| values[i])
-                            .collect::<Vec<_>>()
-                            .into()
-                    };
-                    timestamp_array(values, manifest.timestamp.unit)
+                    timestamp_array(
+                        values.slice(selected.start, selected.len()),
+                        manifest.timestamp.unit,
+                    )
                 }
                 3 => {
                     let column = &block.columns[1];
@@ -1747,13 +1738,10 @@ async fn read_block(
                             "unordered sample sequences",
                         )?;
                     }
-                    if selected.len() == values.len() {
-                        Arc::new(UInt64Array::new(values.into(), None))
-                    } else {
-                        Arc::new(UInt64Array::from_iter_values(
-                            selected.iter().map(|&i| values[i]),
-                        ))
-                    }
+                    Arc::new(UInt64Array::new(
+                        ScalarBuffer::from(values).slice(selected.start, selected.len()),
+                        None,
+                    ))
                 }
                 4 => {
                     let column = &block.columns[2];
@@ -1762,13 +1750,10 @@ async fn read_block(
                         column.payload.encoding,
                         block.rows as usize,
                     )?;
-                    if selected.len() == values.len() {
-                        Arc::new(UInt8Array::new(values.into(), None))
-                    } else {
-                        Arc::new(UInt8Array::from_iter_values(
-                            selected.iter().map(|&i| values[i]),
-                        ))
-                    }
+                    Arc::new(UInt8Array::new(
+                        ScalarBuffer::from(values).slice(selected.start, selected.len()),
+                        None,
+                    ))
                 }
                 field => {
                     let field = manifest
@@ -1815,14 +1800,7 @@ async fn read_block(
                                 if selected.len() == array.len() {
                                     array
                                 } else {
-                                    take(
-                                        &array,
-                                        &UInt32Array::from_iter_values(
-                                            selected.iter().map(|&i| i as u32),
-                                        ),
-                                        None,
-                                    )
-                                    .context(ComputeArrowSnafu)?
+                                    array.slice(selected.start, selected.len())
                                 }
                             }
                             None => {
@@ -1836,7 +1814,9 @@ async fn read_block(
                             column.nulls,
                         )?;
                         Arc::new(Float64Array::from_iter(
-                            selected.iter().map(|&i| values[i].map(f64::from_bits)),
+                            values[selected.clone()]
+                                .iter()
+                                .map(|value| value.map(f64::from_bits)),
                         ))
                     } else {
                         Arc::new(Float64Array::from(vec![None::<f64>; selected.len()]))
@@ -1858,7 +1838,7 @@ async fn read_block(
     let batch = RecordBatch::try_new_with_options(
         schema,
         output,
-        &RecordBatchOptions::new().with_row_count(Some(scratch.selected.len())),
+        &RecordBatchOptions::new().with_row_count(Some(selected.len())),
     )
     .context(NewRecordBatchSnafu)?;
     metrics.add_elapsed("columnar_decode", decode_started.elapsed());
@@ -2180,7 +2160,6 @@ mod tests {
         scratch
             .buffers
             .insert(0, bytes::Bytes::from_static(b"payload"));
-        scratch.selected.extend([0, 1, 2]);
         scratch.sorted.extend([1, 2, 5]);
         scratch
             .arrays
@@ -2188,7 +2167,6 @@ mod tests {
         let ranges = scratch.ranges.capacity();
         let merged = scratch.merged.capacity();
         let buffers = scratch.buffers.capacity();
-        let selected = scratch.selected.capacity();
         let sorted = scratch.sorted.capacity();
 
         scratch.release();
@@ -2196,7 +2174,6 @@ mod tests {
         assert!(scratch.ranges.is_empty() && scratch.ranges.capacity() == ranges);
         assert!(scratch.merged.is_empty() && scratch.merged.capacity() == merged);
         assert!(scratch.buffers.is_empty() && scratch.buffers.capacity() == buffers);
-        assert!(scratch.selected.is_empty() && scratch.selected.capacity() == selected);
         assert!(scratch.sorted.is_empty() && scratch.sorted.capacity() == sorted);
         assert!(scratch.arrays.is_empty());
     }
