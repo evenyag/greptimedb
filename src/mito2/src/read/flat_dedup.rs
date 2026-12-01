@@ -25,7 +25,7 @@ use datatypes::arrow::array::{
     Array, ArrayRef, BinaryArray, BooleanArray, BooleanBufferBuilder, UInt8Array, UInt64Array,
     make_comparator,
 };
-use datatypes::arrow::buffer::BooleanBuffer;
+use datatypes::arrow::buffer::{BooleanBuffer, Buffer};
 use datatypes::arrow::compute::kernels::cmp::distinct;
 use datatypes::arrow::compute::kernels::partition::{Partitions, partition};
 use datatypes::arrow::compute::kernels::take::take;
@@ -196,7 +196,7 @@ pub struct FlatLastRow {
     direct_dedup: bool,
     /// Meta of the last row in the previous batch that has the same key
     /// as the batch to push.
-    prev_batch: Option<BatchLastRow>,
+    prev_row: Option<LastRowBoundary>,
     /// Filter deleted rows.
     filter_deleted: bool,
 }
@@ -207,7 +207,7 @@ impl FlatLastRow {
         Self {
             direct_dedup: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_FLAT_DIRECT_DEDUP").is_some(),
-            prev_batch: None,
+            prev_row: None,
             filter_deleted,
         }
     }
@@ -283,29 +283,26 @@ impl RecordBatchDedupStrategy for FlatLastRow {
         let row_before_dedup = batch.num_rows();
         let mut batch = self.dedup_one_batch(batch)?;
 
-        if let Some(prev_batch) = &self.prev_batch {
+        if let Some(prev_row) = &self.prev_row {
             // If we have previous batch.
-            if prev_batch.is_last_row_duplicated(&batch) {
+            if prev_row.is_last_row_duplicated(&batch) {
                 // Duplicated with the last batch, skip the first row.
                 batch = batch.slice(1, batch.num_rows() - 1);
             }
         }
         metrics.num_unselected_rows += row_before_dedup - batch.num_rows();
 
-        let Some(batch_last_row) = BatchLastRow::try_new(batch.clone()) else {
+        let Some(last_row) = LastRowBoundary::from_last_row(&batch) else {
             // The batch after dedup is empty.
-            // We don't need to update `prev_batch` because they have the same
+            // We don't need to update `prev_row` because they have the same
             // key and timestamp.
             metrics.dedup_cost += start.elapsed();
             return Ok(None);
         };
 
-        // Store current batch to `prev_batch` so we could compare the next batch
-        // with this batch. We store batch before filtering it as rows with `OpType::Delete`
-        // would be removed from the batch after filter, then we may store an incorrect `last row`
-        // of previous batch.
-        // Safety: We checked the batch is not empty before.
-        self.prev_batch = Some(batch_last_row);
+        // Retain the last row's identity before delete filtering. A tombstone
+        // must still suppress an older version in the next batch.
+        self.prev_row = Some(last_row);
 
         // Filters deleted rows at last.
         let result = maybe_filter_deleted(batch, self.filter_deleted, metrics);
@@ -617,66 +614,70 @@ impl FlatLastNonNull {
     }
 }
 
-/// State of the batch with the last row for dedup.
-struct BatchLastRow {
-    /// The record batch that contains the last row.
-    /// It must has at least one row.
-    last_batch: RecordBatch,
-    /// Primary keys of the last batch.
-    primary_key: PrimaryKeyArray,
-    /// Last timestamp value.
+/// Identity retained across a LastRow batch boundary.
+struct LastRowBoundary {
+    key: Buffer,
     timestamp: i64,
 }
 
-impl BatchLastRow {
-    /// Returns a new [BatchLastRow] if the record batch is not empty.
-    fn try_new(record_batch: RecordBatch) -> Option<Self> {
-        if record_batch.num_rows() > 0 {
-            let num_columns = record_batch.num_columns();
-            let primary_key = record_batch
-                .column(primary_key_column_index(num_columns))
-                .as_any()
-                .downcast_ref::<PrimaryKeyArray>()
-                .unwrap()
-                .clone();
-            let timestamp_array = record_batch.column(time_index_column_index(num_columns));
-            let timestamp = timestamp_value(timestamp_array, timestamp_array.len() - 1);
-
-            Some(Self {
-                last_batch: record_batch,
-                primary_key,
-                timestamp,
-            })
-        } else {
-            None
-        }
+impl LastRowBoundary {
+    fn from_last_row(batch: &RecordBatch) -> Option<Self> {
+        let row = batch.num_rows().checked_sub(1)?;
+        let columns = batch.num_columns();
+        let keys = batch
+            .column(primary_key_column_index(columns))
+            .as_any()
+            .downcast_ref::<PrimaryKeyArray>()
+            .unwrap();
+        let values = keys
+            .values()
+            .as_any()
+            .downcast_ref::<BinaryArray>()
+            .unwrap();
+        let index = keys.keys().value(row) as usize;
+        let offsets = values.value_offsets();
+        let start = offsets[index] as usize;
+        let end = offsets[index + 1] as usize;
+        let key = values.values().slice_with_length(start, end - start);
+        let timestamp = timestamp_value(batch.column(time_index_column_index(columns)), row);
+        Some(Self { key, timestamp })
     }
 
-    /// Returns true if the first row of the input `batch` is duplicated with the last row.
+    /// Returns true if the first input row duplicates this boundary.
     fn is_last_row_duplicated(&self, batch: &RecordBatch) -> bool {
         if batch.num_rows() == 0 {
             return false;
         }
-
-        // The first timestamp in the batch.
-        let batch_timestamp = timestamp_value(
-            batch.column(time_index_column_index(batch.num_columns())),
-            0,
-        );
-        if batch_timestamp != self.timestamp {
+        let columns = batch.num_columns();
+        if timestamp_value(batch.column(time_index_column_index(columns)), 0) != self.timestamp {
             return false;
         }
-
-        let last_key = primary_key_at(&self.primary_key, self.last_batch.num_rows() - 1);
-        let primary_key = batch
-            .column(primary_key_column_index(batch.num_columns()))
+        let keys = batch
+            .column(primary_key_column_index(columns))
             .as_any()
             .downcast_ref::<PrimaryKeyArray>()
             .unwrap();
-        // Primary key of the first row in the batch.
-        let batch_key = primary_key_at(primary_key, 0);
+        self.key.as_slice() == primary_key_at(keys, 0)
+    }
+}
 
-        last_key == batch_key
+/// LastNonNull holds field values from the previous batch for cross-batch merging.
+struct BatchLastRow {
+    last_batch: RecordBatch,
+    boundary: LastRowBoundary,
+}
+
+impl BatchLastRow {
+    fn try_new(last_batch: RecordBatch) -> Option<Self> {
+        let boundary = LastRowBoundary::from_last_row(&last_batch)?;
+        Some(Self {
+            last_batch,
+            boundary,
+        })
+    }
+
+    fn is_last_row_duplicated(&self, batch: &RecordBatch) -> bool {
+        self.boundary.is_last_row_duplicated(batch)
     }
 }
 
