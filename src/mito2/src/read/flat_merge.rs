@@ -739,9 +739,7 @@ impl RowCursor {
         let start = self.offset;
         let end = (self.columns.num_rows() - 1).min(start.saturating_add(capacity));
         let precedes = |row| {
-            self.columns
-                .primary_key_at(row)
-                .cmp(other.first_primary_key())
+            compare_primary_keys(self.columns.primary_key_at(row), other.first_primary_key())
                 .then_with(|| self.columns.timestamp_at(row).cmp(&other.first_timestamp()))
                 .then_with(|| other.first_sequence().cmp(&self.columns.sequence_at(row)))
                 .is_lt()
@@ -783,6 +781,15 @@ impl RowCursor {
     }
 }
 
+/// Prepared scans share immutable key bytes between files that contribute to one series.
+fn compare_primary_keys(left: &[u8], right: &[u8]) -> Ordering {
+    if std::ptr::eq(left, right) {
+        Ordering::Equal
+    } else {
+        left.cmp(right)
+    }
+}
+
 impl PartialEq for RowCursor {
     fn eq(&self, other: &Self) -> bool {
         self.first_primary_key() == other.first_primary_key()
@@ -802,8 +809,7 @@ impl PartialOrd for RowCursor {
 impl Ord for RowCursor {
     /// Compares by primary key, time index, sequence desc.
     fn cmp(&self, other: &RowCursor) -> Ordering {
-        self.first_primary_key()
-            .cmp(other.first_primary_key())
+        compare_primary_keys(self.first_primary_key(), other.first_primary_key())
             .then_with(|| self.first_timestamp().cmp(&other.first_timestamp()))
             .then_with(|| other.first_sequence().cmp(&self.first_sequence()))
     }
@@ -1238,15 +1244,15 @@ impl<T> NodeCmp for GenericNode<T> {
         // We only compare pk and timestamp so nodes in the cold
         // heap don't have overlapping timestamps with the hottest node
         // in the hot heap.
-        self.current_cursor()
-            .first_primary_key()
-            .cmp(other.current_cursor().last_primary_key())
-            .then_with(|| {
-                self.current_cursor()
-                    .first_timestamp()
-                    .cmp(&other.current_cursor().last_timestamp())
-            })
-            == Ordering::Greater
+        compare_primary_keys(
+            self.current_cursor().first_primary_key(),
+            other.current_cursor().last_primary_key(),
+        )
+        .then_with(|| {
+            self.current_cursor()
+                .first_timestamp()
+                .cmp(&other.current_cursor().last_timestamp())
+        }) == Ordering::Greater
     }
 }
 
