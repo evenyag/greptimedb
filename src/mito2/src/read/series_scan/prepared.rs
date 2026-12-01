@@ -814,6 +814,17 @@ impl ColumnarPreparedSource {
                     if page_batches && let Some(merge_schema) = &sample_schema {
                         projection.retain(|name| merge_schema.index_of(name).is_ok());
                     }
+                    let indexed_projection = if sample_partition.is_none()
+                        && cfg!(feature = "test")
+                        && std::env::var_os("MITO_BENCH_INDEXED_SAMPLE_ADAPTATION").is_some()
+                    {
+                        sample_schema.as_ref().and_then(|target| {
+                            let columns = plan_sample_projection(target, &schema, &projection)?;
+                            Some((target, columns))
+                        })
+                    } else {
+                        None
+                    };
                     let mut batches = reader.read(SamplesReadRequest {
                         projection,
                         page_batches,
@@ -832,6 +843,11 @@ impl ColumnarPreparedSource {
                                 batch,
                                 sample_schema.as_ref().ok_or_else(|| invalid("missing page merge schema"))?,
                             )?,
+                            SamplesBatch::Series { batch, key }
+                                if let Some((target, columns)) = &indexed_projection =>
+                            {
+                                sample_series_by_projection(batch, key, target, columns)?
+                            }
                             SamplesBatch::Series { batch, key } => {
                                 let ordinal = candidates[range.clone()]
                                     .binary_search_by(|candidate| candidate.key.bytes().cmp(key.bytes()))
@@ -1109,6 +1125,43 @@ fn sample_page_to_flat(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordB
         })
         .collect::<Result<Vec<_>>>()?;
     RecordBatch::try_new(schema.clone(), columns).context(NewRecordBatchSnafu)
+}
+
+/// Resolves the columns in the samples reader's projection once per source.
+/// An absent slot builds the one-key dictionary from the stream's exact key.
+fn plan_sample_projection(
+    target: &SchemaRef,
+    source: &SchemaRef,
+    projection: &[String],
+) -> Option<Vec<Option<usize>>> {
+    target
+        .fields()
+        .iter()
+        .map(|field| {
+            if field.name() == store_api::storage::consts::PRIMARY_KEY_COLUMN_NAME {
+                return Some(None);
+            }
+            let index = projection.iter().position(|name| name == field.name())?;
+            let source = source.field_with_name(field.name()).ok()?;
+            (field.data_type() == source.data_type()).then_some(Some(index))
+        })
+        .collect()
+}
+
+fn sample_series_by_projection(
+    batch: RecordBatch,
+    key: ExactSeriesKey,
+    target: &SchemaRef,
+    columns: &[Option<usize>],
+) -> Result<RecordBatch> {
+    let arrays = columns
+        .iter()
+        .map(|index| match index {
+            Some(index) => Ok(batch.column(*index).clone()),
+            None => sample_key_array(Buffer::from(key.shared_bytes()), batch.num_rows()),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    RecordBatch::try_new(target.clone(), arrays).context(NewRecordBatchSnafu)
 }
 
 fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
