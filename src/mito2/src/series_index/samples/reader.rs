@@ -1902,26 +1902,32 @@ async fn fetch_ranges(
     let cached = if let Some(reservation) = reservation {
         // Charge aligned I/O to the existing key, block, or read-ahead consumer.
         // The worker keeps this part of the charge if the requesting stream is dropped.
-        if let Some(bytes) = reader.page_fetch_bytes(ranges)
-            && reservation.try_grow(bytes).is_ok()
-        {
-            let charge = Arc::new(reservation.split(bytes));
-            reader
-                .cached_ranges(ranges, Some(charge.clone()))
-                .await?
-                .map(|(buffers, stats)| {
-                    // Retain only the requested bytes under the caller's original reservation.
-                    let buffers = buffers
-                        .iter()
-                        .map(|b| bytes::Bytes::copy_from_slice(b))
-                        .collect();
-                    (buffers, stats)
-                })
+        let charge = reader.page_fetch_bytes(ranges).and_then(|bytes| {
+            reservation.try_grow(bytes).ok()?;
+            Some(Arc::new(reservation.split(bytes)))
+        });
+        metrics.add_elapsed("columnar_payload_cache_reserve", started.elapsed());
+        if let Some(charge) = charge {
+            let lookup_started = Instant::now();
+            let cached = reader.cached_ranges(ranges, Some(charge.clone())).await?;
+            metrics.add_elapsed("columnar_payload_cache_read", lookup_started.elapsed());
+            cached.map(|(buffers, stats)| {
+                // Retain only the requested bytes under the caller's original reservation.
+                let copy_started = Instant::now();
+                let buffers = buffers
+                    .iter()
+                    .map(|b| bytes::Bytes::copy_from_slice(b))
+                    .collect();
+                metrics.add_elapsed("columnar_payload_cache_copy", copy_started.elapsed());
+                (buffers, stats)
+            })
         } else {
             None
         }
     } else {
-        reader.cached_ranges(ranges, None).await?
+        let cached = reader.cached_ranges(ranges, None).await?;
+        metrics.add_elapsed("columnar_payload_cache_read", started.elapsed());
+        cached
     };
     if let Some((buffers, stats)) = cached {
         metrics.add_elapsed("columnar_payload_fetch_wall", started.elapsed());
