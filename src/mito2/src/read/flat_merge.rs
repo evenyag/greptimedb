@@ -110,6 +110,7 @@ fn check_interleave_overflow(
 fn interleave_primary_key(
     arrays: &[&dyn Array],
     indices: &[(usize, usize)],
+    runs: &[(usize, usize)],
 ) -> std::result::Result<ArrayRef, ArrowError> {
     if arrays.is_empty() {
         return Err(ArrowError::InvalidArgumentError(
@@ -150,7 +151,10 @@ fn interleave_primary_key(
     let mut num_dictionary_values = 0_usize;
     let mut value_bytes = 0_usize;
 
-    for &(array_idx, row_idx) in indices {
+    let mut runs = runs.iter().copied().peekable();
+    let mut row = 0;
+    while row < indices.len() {
+        let (array_idx, row_idx) = indices[row];
         let (dictionary, dictionary_values) = dictionaries.get(array_idx).ok_or_else(|| {
             ArrowError::InvalidArgumentError(format!(
                 "primary-key source index {array_idx} is out of bounds for {} arrays",
@@ -162,6 +166,18 @@ fn interleave_primary_key(
                 "primary-key row index {row_idx} is out of bounds for array of length {}",
                 dictionary.len()
             )));
+        }
+        let mut count = 1;
+        if let Some((start, length)) = runs.next_if(|&(start, _)| start == row) {
+            debug_assert_eq!(start, row);
+            // Every valid row of a null-free singleton dictionary refers to
+            // the same key, so the contiguous selection needs one lookup.
+            if dictionary_values.len() == 1
+                && dictionary.null_count() == 0
+                && length <= dictionary.len() - row_idx
+            {
+                count = length;
+            }
         }
         let source_key = dictionary.key(row_idx).ok_or_else(|| {
             ArrowError::InvalidArgumentError(
@@ -190,7 +206,12 @@ fn interleave_primary_key(
             num_dictionary_values += 1;
             previous_primary_key = Some(primary_key);
         }
-        keys.push(current_key);
+        if count == 1 {
+            keys.push(current_key);
+        } else {
+            keys.resize(keys.len() + count, current_key);
+        }
+        row += count;
     }
 
     let dictionary = PrimaryKeyArray::try_new(UInt32Array::from(keys), Arc::new(values.finish()))?;
@@ -349,6 +370,7 @@ pub struct BatchBuilder {
     /// Consists of a tuple of `(batch_idx, row_idx)`
     indices: Vec<(usize, usize)>,
     gather_runs: bool,
+    gather_key_runs: bool,
     /// Start and length of larger contiguous runs in `indices`.
     runs: Vec<(usize, usize)>,
 }
@@ -371,6 +393,8 @@ impl BatchBuilder {
             indices: Vec::with_capacity(batch_size),
             gather_runs: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_FLAT_MERGE_TYPED_GATHER").is_some(),
+            gather_key_runs: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_FLAT_MERGE_KEY_RUNS").is_some(),
             runs: Vec::new(),
         }
     }
@@ -397,7 +421,7 @@ impl BatchBuilder {
         let cursor = &mut self.cursors[stream_idx];
         let start = cursor.row_idx;
         cursor.row_idx += count;
-        if self.gather_runs && count >= 8 {
+        if (self.gather_runs || self.gather_key_runs) && count >= 8 {
             self.runs.push((self.indices.len(), count));
         }
         self.indices
@@ -441,9 +465,15 @@ impl BatchBuilder {
                     .map(|(_, batch)| batch.column(column_idx).as_ref())
                     .collect();
                 if Some(column_idx) == self.primary_key_column_idx {
-                    interleave_primary_key(&arrays, &self.indices).context(ComputeArrowSnafu)
+                    let runs = if use_runs && self.gather_key_runs {
+                        &self.runs[..]
+                    } else {
+                        &[]
+                    };
+                    interleave_primary_key(&arrays, &self.indices, runs).context(ComputeArrowSnafu)
                 } else {
                     if use_runs
+                        && self.gather_runs
                         && let Some(array) = gather_null_free_runs(
                             self.schema.field(column_idx).data_type(),
                             &arrays,
@@ -2593,13 +2623,36 @@ mod tests {
             .map(|batch| batch.column(pk_idx).as_ref())
             .collect();
 
-        let output = interleave_primary_key(&arrays, &[(0, 0), (1, 0), (0, 1), (1, 1)]).unwrap();
+        let output =
+            interleave_primary_key(&arrays, &[(0, 0), (1, 0), (0, 1), (1, 1)], &[]).unwrap();
 
         assert_primary_key_dictionary(
             output.as_ref(),
             &[b"k1", b"k1", b"k2", b"k2"],
             &[b"k1", b"k2"],
         );
+    }
+
+    #[test]
+    fn test_interleave_primary_key_runs_matches_row_selection() {
+        let constant = PrimaryKeyArray::try_new(
+            UInt32Array::from(vec![0; 8]),
+            Arc::new(BinaryArray::from(vec![&b"k1"[..]])),
+        )
+        .unwrap();
+        let varied = PrimaryKeyArray::try_new(
+            UInt32Array::from(vec![0, 0, 1, 1]),
+            Arc::new(BinaryArray::from(vec![&b"k1"[..], &b"k2"[..]])),
+        )
+        .unwrap();
+        let arrays: [&dyn Array; 2] = [&constant, &varied];
+        let rows: Vec<_> = (0..8)
+            .map(|row| (0, row))
+            .chain((0..4).map(|row| (1, row)))
+            .collect();
+        let reference = interleave_primary_key(&arrays, &rows, &[]).unwrap();
+        let actual = interleave_primary_key(&arrays, &rows, &[(0, 8), (8, 4)]).unwrap();
+        assert_eq!(actual.to_data(), reference.to_data());
     }
 
     #[test]
@@ -2610,7 +2663,7 @@ mod tests {
         )
         .unwrap();
 
-        let error = interleave_primary_key(&[&primary_key], &[(0, 0)]).unwrap_err();
+        let error = interleave_primary_key(&[&primary_key], &[(0, 0)], &[]).unwrap_err();
 
         assert!(error.to_string().contains("null dictionary value"));
     }
