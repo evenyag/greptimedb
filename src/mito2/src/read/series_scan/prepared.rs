@@ -61,6 +61,7 @@ use crate::error::{
 };
 use crate::read::BoxedRecordBatchStream;
 use crate::read::flat_merge::raw_output::{RawInput, RawInputStream};
+use crate::read::range_cache::implied_time_range_from_exprs;
 use crate::read::scan_region::StreamContext;
 use crate::read::scan_util::PartitionMetrics;
 use crate::read::seq_scan::SeqScan;
@@ -749,23 +750,61 @@ impl ColumnarPreparedSource {
     }
 
     fn direct_raw_output(&self) -> bool {
+        if !cfg!(feature = "test") || std::env::var_os("MITO_BENCH_FLAT_RAW_OUTPUT").is_none() {
+            return false;
+        }
         let input = &self.context.input;
-        cfg!(feature = "test")
-            && std::env::var_os("MITO_BENCH_FLAT_RAW_OUTPUT").is_some()
-            && !matches!(self.labels, RawLabelSource::Explicit)
-            && self.raw.predicates.is_empty()
-            && self.sample_partition.is_none()
-            && input.filter_deleted
-            && input.series_row_selector.is_none()
-            && ((!input.append_mode && input.merge_mode == MergeMode::LastRow)
-                || self.dedup_append_raw)
-            && self.sample_schema.as_ref().is_some_and(|schema| {
-                use datatypes::arrow::datatypes::{DataType, TimeUnit};
-                schema.fields().len() == 5
-                    && schema.field(0).data_type() == &DataType::Float64
-                    && schema.field(1).data_type()
-                        == &DataType::Timestamp(TimeUnit::Millisecond, None)
+        use datatypes::arrow::datatypes::{DataType, TimeUnit};
+        let fallback = if matches!(self.labels, RawLabelSource::Explicit) {
+            "raw_merge_fallback_labels"
+        } else if self.sample_partition.is_some() {
+            "raw_merge_fallback_partition"
+        } else if !input.filter_deleted || input.series_row_selector.is_some() {
+            "raw_merge_fallback_visibility"
+        } else if !((!input.append_mode && input.merge_mode == MergeMode::LastRow)
+            || self.dedup_append_raw)
+        {
+            "raw_merge_fallback_dedup"
+        } else if !self.sample_schema.as_ref().is_some_and(|schema| {
+            schema.fields().len() == 5
+                && schema.field(0).data_type() == &DataType::Float64
+                && schema.field(1).data_type() == &DataType::Timestamp(TimeUnit::Millisecond, None)
+        }) {
+            "raw_merge_fallback_schema"
+        } else if !self.raw.predicates.is_empty() && !self.scan_range_covers_residuals() {
+            "raw_merge_fallback_predicates"
+        } else {
+            return true;
+        };
+        crate::metrics::COLUMNAR_READ_COUNT
+            .with_label_values(&[fallback])
+            .inc();
+        false
+    }
+
+    fn scan_range_covers_residuals(&self) -> bool {
+        let input = &self.context.input;
+        let metadata = input.region_metadata();
+        let time_index = &metadata.time_index_column().column_schema;
+        let Some(timestamp) = time_index.data_type.as_timestamp() else {
+            return false;
+        };
+        let Some(scan_range) = input.time_range.as_ref() else {
+            return false;
+        };
+        // sample_merge_schema omits tag predicates because discovery already
+        // applies them. The sample visibility check enforces the scan range
+        // for every source. It can also satisfy the residual time bounds.
+        let mut residuals = predicate_conjuncts(input.predicate_group().predicate());
+        residuals.retain(|expr| {
+            !expr.column_refs().iter().all(|column| {
+                metadata
+                    .column_by_name(&column.name)
+                    .is_some_and(|column| column.semantic_type == SemanticType::Tag)
             })
+        });
+        implied_time_range_from_exprs(&time_index.name, timestamp.unit(), &residuals)
+            .is_some_and(|satisfying_range| scan_range.and(&satisfying_range) == *scan_range)
     }
 
     fn read_output(
