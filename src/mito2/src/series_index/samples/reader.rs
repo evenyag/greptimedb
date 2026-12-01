@@ -873,7 +873,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if !keys_only && block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
-                                    prefetched = prefetch_blocks(&payload, blocks, &selected_blocks, block_index, &field_ids, &request, &projection, areas, borrow_pages, &mut metrics).await?;
+                                    prefetched = prefetch_blocks(&payload, blocks, &selected_blocks, block_index, &field_ids, &request, &projection, areas, borrow_pages, scratch.prefetch_boundary_columns, &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
                                 let key_only_block = projection.is_empty()
@@ -1622,6 +1622,7 @@ struct ReadScratch {
     /// This block's payload slices, keyed by their stored offset.
     buffers: HashMap<u64, bytes::Bytes>,
     borrow_prefetched_columns: bool,
+    prefetch_boundary_columns: bool,
 }
 
 impl ReadScratch {
@@ -1633,6 +1634,8 @@ impl ReadScratch {
         Self {
             borrow_prefetched_columns: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_BORROW_PREFETCHED_COLUMNS").is_some(),
+            prefetch_boundary_columns: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_PREFETCH_BOUNDARY_COLUMNS").is_some(),
             ..Self::default()
         }
     }
@@ -1816,22 +1819,28 @@ async fn read_block(
     }
     metrics.add_elapsed("columnar_decode", decode_started.elapsed());
     if boundary {
-        // Release the decoder's context and oversized scratch before waiting for the remaining
-        // payloads, and keep the decoder itself: the stream owns one, it is not rebuilt.
-        decoder.release();
-        let remaining = columns
+        let remaining: smallvec::SmallVec<[&Column; 8]> = columns
             .into_iter()
             .filter(|column| column.role != 1)
-            .collect::<Vec<_>>();
-        fetch_columns(
-            reader,
-            &remaining,
-            &mut scratch.buffers,
-            reservation.as_ref(),
-            None,
-            metrics,
-        )
-        .await?;
+            .collect();
+        if !scratch.prefetch_boundary_columns
+            || remaining
+                .iter()
+                .any(|column| !scratch.buffers.contains_key(&column.payload.offset))
+        {
+            // A boundary can wait for additional payloads after decoding timestamps.
+            // Release the context and oversized scratch before that wait.
+            decoder.release();
+            fetch_columns(
+                reader,
+                &remaining,
+                &mut scratch.buffers,
+                reservation.as_ref(),
+                None,
+                metrics,
+            )
+            .await?;
+        }
     }
     let decode_started = Instant::now();
     let mut output = Vec::with_capacity(projection.len());
@@ -2204,6 +2213,7 @@ async fn prefetch_blocks(
     projection: &[usize],
     areas: Areas,
     borrow_pages: bool,
+    prefetch_boundary_columns: bool,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<PrefetchedBlocks> {
     const MAX_BLOCKS: usize = 128;
@@ -2219,15 +2229,15 @@ async fn prefetch_blocks(
         }
         let boundary = request.start.is_some_and(|t| t > block.min)
             || request.end.is_some_and(|t| t <= block.max);
-        // Boundary blocks request timestamps first. Coalescing may include value
-        // bytes in gaps, but values are only decoded after timestamp pruning.
+        // Boundary values are only decoded after timestamp pruning. Prefetching
+        // them speculatively can avoid a second read when a block overlaps.
         let first_column = columns.len();
         columns.extend(block.columns.iter().filter(|column| {
-            if boundary {
+            if boundary && !prefetch_boundary_columns {
                 return column.role == 1;
             }
             match column.role {
-                1 => projection.contains(&2),
+                1 => boundary || projection.contains(&2),
                 2 => projection.contains(&3),
                 3 => projection.contains(&4),
                 4 => field_ids.contains(&column.id),
