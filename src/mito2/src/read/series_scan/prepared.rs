@@ -959,9 +959,25 @@ impl ColumnarPreparedSource {
                 let mut merged = crate::read::flat_merge::raw_output::merge_raw_float(
                     sources, context.input.batch_size(), scan_pool.clone(),
                 );
-                while let Some(chunk) = merged.try_next().await? {
+                let mut read_metrics = crate::metrics::ColumnarReadMetrics::default();
+                let (mut rows, mut chunks, mut series) = (0, 0, 0);
+                let mut elapsed = std::time::Duration::ZERO;
+                loop {
+                    let started = Instant::now();
+                    let next = merged.try_next().await?;
+                    elapsed += started.elapsed();
+                    let Some(chunk) = next else { break };
+                    rows += chunk.time.len() as u64;
+                    chunks += 1;
+                    series += u64::from(chunk.is_last);
                     yield PreparedOutput::Raw(chunk);
                 }
+                read_metrics.add_elapsed("raw_merge_pull", elapsed);
+                read_metrics.counts.extend([
+                    ("raw_merge_rows", rows),
+                    ("raw_merge_chunks", chunks),
+                    ("raw_merge_series", series),
+                ]);
                 return;
             }
             let mut merged = if let Some(schema) = sample_schema {
