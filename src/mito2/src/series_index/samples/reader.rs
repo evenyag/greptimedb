@@ -14,7 +14,7 @@
 
 //! Lazy, selective sample reads with independent traversal and pinned lifetimes.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
@@ -1502,6 +1502,7 @@ fn load_column_chunk<'a>(
     buffers: &'a HashMap<u64, bytes::Bytes>,
     column: &Column,
     decoder: &'a mut codec::PayloadDecoder,
+    metrics: &mut ColumnarReadMetrics,
 ) -> Result<&'a [u8]> {
     let allowed = match column.role {
         1 => matches!(column.payload.encoding, 1 | 2),
@@ -1516,7 +1517,20 @@ fn load_column_chunk<'a>(
     let bytes = buffers
         .get(&column.payload.offset)
         .ok_or_else(|| invalid("missing prefetched sample column"))?;
-    column.payload.unpack_with_decoder(bytes, decoder)
+    if crate::metrics::sample_substage_metrics() && column.payload.compression != 0 {
+        *metrics
+            .counts
+            .entry("dense_compressed_payloads")
+            .or_default() += 1;
+        *metrics
+            .bytes
+            .entry("dense_decompressed_payload")
+            .or_default() += column.payload.decoded as u64;
+        let _timer = metrics.timer("dense_payload_decompress");
+        column.payload.unpack_with_decoder(bytes, decoder)
+    } else {
+        column.payload.unpack_with_decoder(bytes, decoder)
+    }
 }
 /// Fixed per-column charge `arrow` reports beyond the column's own data.
 ///
@@ -1556,10 +1570,6 @@ struct ReadScratch {
     merged: Vec<std::ops::Range<u64>>,
     /// This block's payload slices, keyed by their stored offset.
     buffers: HashMap<u64, bytes::Bytes>,
-    /// Projection indices in physical order.
-    sorted: Vec<usize>,
-    /// Projected arrays waiting for the batch's column order.
-    arrays: BTreeMap<usize, ArrayRef>,
 }
 
 impl ReadScratch {
@@ -1579,8 +1589,6 @@ impl ReadScratch {
         self.ranges.clear();
         self.merged.clear();
         self.buffers.clear();
-        self.sorted.clear();
-        self.arrays.clear();
     }
 }
 
@@ -1705,11 +1713,12 @@ async fn read_block(
     let mut times = None;
     if needs_time {
         let column = &block.columns[0];
-        let values = codec::decode_numbers(
-            load_column_chunk(&scratch.buffers, column, decoder)?,
-            column.payload.encoding,
-            block.rows as usize,
-        )?;
+        let payload = load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+        let values = {
+            let _timer = crate::metrics::sample_substage_metrics()
+                .then(|| metrics.timer("dense_timestamp_numbers"));
+            codec::decode_numbers(payload, column.payload.encoding, block.rows as usize)
+        }?;
         require(
             values.first().map(|v| *v as i64) == Some(block.min)
                 && values.last().map(|v| *v as i64) == Some(block.max),
@@ -1754,14 +1763,10 @@ async fn read_block(
         .await?;
     }
     let decode_started = Instant::now();
-    scratch.arrays.clear();
-    // Visit columns in physical order, regardless of requested output order.
-    scratch.sorted.clear();
-    scratch.sorted.extend_from_slice(projection);
-    scratch.sorted.sort_unstable();
-    // The exact key column is never projected: it is returned with the batch instead,
-    // so a block of any row count carries one key in total.
-    for &index in scratch.sorted.iter() {
+    let mut output = Vec::with_capacity(projection.len());
+    // Timestamp decode and I/O are already complete. Build arrays in output
+    // order so no per-block sorting or column map is needed.
+    for (output_index, &index) in projection.iter().enumerate() {
         let array: ArrayRef = if index == 0 {
             Arc::new(UInt32Array::from(vec![block.id.table_id; selected.len()]))
         } else if index == 1 {
@@ -1779,11 +1784,12 @@ async fn read_block(
                 }
                 3 => {
                     let column = &block.columns[1];
-                    let values = codec::decode_numbers(
-                        load_column_chunk(&scratch.buffers, column, decoder)?,
-                        column.payload.encoding,
-                        block.rows as usize,
-                    )?;
+                    let payload = load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+                    let values = {
+                        let _timer = crate::metrics::sample_substage_metrics()
+                            .then(|| metrics.timer("dense_sequence_numbers"));
+                        codec::decode_numbers(payload, column.payload.encoding, block.rows as usize)
+                    }?;
                     if let Some(times) = &times {
                         require(
                             (1..values.len())
@@ -1798,11 +1804,16 @@ async fn read_block(
                 }
                 4 => {
                     let column = &block.columns[2];
-                    let values = codec::decode_operations(
-                        load_column_chunk(&scratch.buffers, column, decoder)?,
-                        column.payload.encoding,
-                        block.rows as usize,
-                    )?;
+                    let payload = load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+                    let values = {
+                        let _timer = crate::metrics::sample_substage_metrics()
+                            .then(|| metrics.timer("dense_operations"));
+                        codec::decode_operations(
+                            payload,
+                            column.payload.encoding,
+                            block.rows as usize,
+                        )
+                    }?;
                     Arc::new(UInt8Array::new(
                         ScalarBuffer::from(values).slice(selected.start, selected.len()),
                         None,
@@ -1816,18 +1827,11 @@ async fn read_block(
                     let id = field.column_id;
                     let column = block.columns.iter().find(|c| c.role == 4 && c.id == id);
                     if field.is_histogram() {
-                        let data_type = schema
-                            .field(
-                                projection
-                                    .iter()
-                                    .position(|&p| p == index)
-                                    .ok_or_else(|| invalid("unprojected sample field"))?,
-                            )
-                            .data_type();
+                        let data_type = schema.field(output_index).data_type();
                         match column {
                             Some(column) => {
                                 let mut bytes =
-                                    load_column_chunk(&scratch.buffers, column, decoder)?;
+                                    load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
                                 // Decoded histograms outgrow their chunk by far more than the
                                 // per-row terms reserved above, so their values are charged
                                 // from the chunk's own counts before they are built.
@@ -1840,8 +1844,12 @@ async fn read_block(
                                             .try_grow(decoded)
                                             .context(crate::error::ScanMemoryExhaustedSnafu)?;
                                         // The release replaced the slices `bytes` borrowed.
-                                        bytes =
-                                            load_column_chunk(&scratch.buffers, column, decoder)?;
+                                        bytes = load_column_chunk(
+                                            &scratch.buffers,
+                                            column,
+                                            decoder,
+                                            metrics,
+                                        )?;
                                     }
                                 }
                                 let array: ArrayRef = Arc::new(histogram::decode(
@@ -1861,10 +1869,15 @@ async fn read_block(
                             }
                         }
                     } else if let Some(column) = column {
-                        let payload = load_column_chunk(&scratch.buffers, column, decoder)?;
+                        let payload =
+                            load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
                         let rows = block.rows as usize;
                         if column.nulls == 0 {
-                            let values = codec::decode_nonnull_float(payload, rows)?;
+                            let values = {
+                                let _timer = crate::metrics::sample_substage_metrics()
+                                    .then(|| metrics.timer("dense_float_numbers"));
+                                codec::decode_nonnull_float(payload, rows)
+                            }?;
                             let values = ScalarBuffer::new(
                                 Buffer::from_vec(values),
                                 selected.start,
@@ -1872,7 +1885,11 @@ async fn read_block(
                             );
                             Arc::new(Float64Array::new(values, None))
                         } else {
-                            let values = codec::decode_float(payload, rows, column.nulls)?;
+                            let values = {
+                                let _timer = crate::metrics::sample_substage_metrics()
+                                    .then(|| metrics.timer("dense_float_numbers"));
+                                codec::decode_float(payload, rows, column.nulls)
+                            }?;
                             Arc::new(Float64Array::from_iter(
                                 values[selected.clone()]
                                     .iter()
@@ -1885,23 +1902,18 @@ async fn read_block(
                 }
             }
         };
-        scratch.arrays.insert(index, array);
+        output.push(array);
     }
-    let output = projection
-        .iter()
-        .map(|i| {
-            scratch
-                .arrays
-                .remove(i)
-                .ok_or_else(|| invalid("missing sample projected column"))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let batch = RecordBatch::try_new_with_options(
-        schema,
-        output,
-        &RecordBatchOptions::new().with_row_count(Some(selected.len())),
-    )
-    .context(NewRecordBatchSnafu)?;
+    let batch = {
+        let _timer =
+            crate::metrics::sample_substage_metrics().then(|| metrics.timer("dense_arrow_batch"));
+        RecordBatch::try_new_with_options(
+            schema,
+            output,
+            &RecordBatchOptions::new().with_row_count(Some(selected.len())),
+        )
+        .context(NewRecordBatchSnafu)
+    }?;
     metrics.add_elapsed("columnar_decode", decode_started.elapsed());
     Ok(Some((batch, reservation)))
 }
@@ -2236,21 +2248,17 @@ mod tests {
         scratch
             .buffers
             .insert(0, bytes::Bytes::from_static(b"payload"));
-        scratch.sorted.extend([1, 2, 5]);
         scratch
             .arrays
             .insert(2, Arc::new(UInt32Array::from(vec![1])) as ArrayRef);
         let ranges = scratch.ranges.capacity();
         let merged = scratch.merged.capacity();
         let buffers = scratch.buffers.capacity();
-        let sorted = scratch.sorted.capacity();
 
         scratch.release();
 
         assert!(scratch.ranges.is_empty() && scratch.ranges.capacity() == ranges);
         assert!(scratch.merged.is_empty() && scratch.merged.capacity() == merged);
         assert!(scratch.buffers.is_empty() && scratch.buffers.capacity() == buffers);
-        assert!(scratch.sorted.is_empty() && scratch.sorted.capacity() == sorted);
-        assert!(scratch.arrays.is_empty());
     }
 }

@@ -849,6 +849,18 @@ impl Drop for ColumnarStageTimer<'_> {
     }
 }
 
+#[inline]
+pub(crate) fn sample_substage_metrics() -> bool {
+    #[cfg(feature = "test")]
+    {
+        static ENABLED: std::sync::LazyLock<bool> =
+            std::sync::LazyLock::new(|| std::env::var_os("MITO_BENCH_SCAN_SUBSTAGES").is_some());
+        *ENABLED
+    }
+    #[cfg(not(feature = "test"))]
+    false
+}
+
 impl ColumnarReadMetrics {
     pub(crate) fn timer(&mut self, stage: &'static str) -> ColumnarStageTimer<'_> {
         ColumnarStageTimer {

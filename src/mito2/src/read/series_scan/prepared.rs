@@ -823,8 +823,10 @@ impl ColumnarPreparedSource {
                         end,
                         ..Default::default()
                     })?;
+                    let substages = crate::metrics::sample_substage_metrics();
                     while let Some(samples) = batches.try_next().await? {
                         let started = std::time::Instant::now();
+                        let adapt_timer = substages.then(|| stage_metrics.timer("sample_adapt_to_flat"));
                         let flat = match samples {
                             SamplesBatch::Page(batch) => sample_page_to_flat(
                                 batch,
@@ -842,11 +844,14 @@ impl ColumnarPreparedSource {
                                 }
                             }
                         };
+                        drop(adapt_timer);
+                        let visibility_timer = substages.then(|| stage_metrics.timer("sample_adapt_visibility"));
                         let mut flat = filter_visibility(flat, &context)?;
                         for filter in time_filters.iter() {
                             flat = common_recordbatch::filter::batch_filter(&flat, filter)
                                 .map_err(|error| invalid(error.to_string()))?;
                         }
+                        drop(visibility_timer);
                         stage_metrics.add_elapsed("columnar_sample_adapt", started.elapsed());
                         if flat.num_rows() == 0 { continue; }
                         let bytes = flat.get_array_memory_size();
