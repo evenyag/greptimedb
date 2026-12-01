@@ -2,6 +2,7 @@
 
 This branch records the K8s query replay from o11ybench #357. The code under test is on `poc/narthex-scan-performance`. The tables cover the fully indexed mixed-layout database with buffered ordered merge runs through code commit `e347a2e`.
 - [Final nightly query replay and profiles](final-replay/README.md)
+- [Segmented float rate evaluator experiment](segmented-range-findings.md)
 
 - [All 12 query latencies](query-latencies.md)
 - [Merge and dedup costs before run buffering](merge-baseline-stages.md)
