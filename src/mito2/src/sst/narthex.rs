@@ -34,6 +34,7 @@ use crate::access_layer::{Metrics, OperationType, SstInfoArray};
 use crate::cache::file_cache::{FileType, IndexKey};
 use crate::cache::write_cache::{NarthexUpload, WriteCacheRef};
 use crate::error::{ComputeArrowSnafu, InvalidRecordBatchSnafu, Result};
+use crate::read::FlatSource;
 use crate::series_index::columnar::reader::ColumnarReader;
 use crate::series_index::columnar::{ColumnarSeriesFormat, invalid, require};
 use crate::series_index::format::{FormatWriter, SamplesFormatReader};
@@ -99,12 +100,12 @@ const LAYOUT_SAMPLE_ROWS: usize = 4096;
 const IPC_MAX_POINTS_PER_SERIES: u64 = 8;
 
 async fn next_samples_batch(
-    request: &mut SstWriteRequest,
+    source: &mut FlatSource,
     metrics: &mut Metrics,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
 ) -> Result<Option<RecordBatch>> {
     let start = Instant::now();
-    let next = request.source.next_batch();
+    let next = source.next_batch();
     let batch = if let Some(signal) = cancellation {
         tokio::select! {
             biased;
@@ -146,7 +147,7 @@ pub(crate) async fn write_samples(
         let mut previous_key = Vec::new();
         while rows < LAYOUT_SAMPLE_ROWS {
             let Some(batch) =
-                next_samples_batch(&mut request, metrics, cancellation.as_ref()).await?
+                next_samples_batch(&mut request.source, metrics, cancellation.as_ref()).await?
             else {
                 exhausted = true;
                 break;
@@ -215,7 +216,9 @@ pub(crate) async fn write_samples(
             let batch = match buffered.pop_front() {
                 Some(batch) => Some(batch),
                 None if exhausted => None,
-                None => next_samples_batch(&mut request, metrics, cancellation.as_ref()).await?,
+                None => {
+                    next_samples_batch(&mut request.source, metrics, cancellation.as_ref()).await?
+                }
             };
             let Some(batch) = batch else { break };
             if cancellation
