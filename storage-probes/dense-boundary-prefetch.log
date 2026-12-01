@@ -1,0 +1,4 @@
+1036 control 614400 rows, 87.75 ms first, 59.87 ms warm, 29768 KiB peak RSS
+1036 prefetch 614400 rows, 65.77 ms first, 46.62 ms warm, 29920 KiB peak RSS
+1037 control 307200 rows, 48.88 ms first, 33.69 ms warm, 27816 KiB peak RSS
+1037 prefetch 307200 rows, 41.67 ms first, 27.63 ms warm, 27704 KiB peak RSS

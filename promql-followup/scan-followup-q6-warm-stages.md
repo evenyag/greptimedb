@@ -1,0 +1,34 @@
+merge-disjoint-indexed-followup cold request latencies (ms): 18.94
+| Metric per request | merge-disjoint-indexed-followup |
+|---|---:|
+| columnar_prepare_wall (ms) | 4.66 |
+| columnar_prepare_discovery_wall (ms) | 4.00 |
+| columnar_prepare_candidates (ms) | 0.16 |
+| columnar_prepare_coverage (ms) | 0.19 |
+| columnar_prepare_open_series (ms) | 0.11 |
+| columnar_prepare_open_samples (ms) | 0.08 |
+| columnar_metadata_wall (ms) | 6.34 |
+| columnar_payload_fetch_wall (ms) | 6.14 |
+| columnar_payload_cache_reserve (ms) | 0.09 |
+| columnar_payload_cache_read (ms) | 0.74 |
+| columnar_payload_cache_copy (ms) | 0.13 |
+| ipc_group_range_wall (ms) | 10.70 |
+| columnar_decode (ms) | 3.09 |
+| columnar_sample_adapt (ms) | 0.62 |
+| flat_merge (ms) | 21.76 |
+| flat_merge_fetch (ms) | 16.90 |
+| flat_merge_init (ms) | 3.93 |
+| flat_dedup (ms) | 0.67 |
+| prepare_unique_series (count) | 32.00 |
+| blocks (count) | 192.00 |
+| decoded_rows (count) | 19,904.00 |
+| sample_payload_rows (count) | 19,904.00 |
+| ipc_group_read (count) | 32.00 |
+| ipc_flat_batches (count) | 9.00 |
+| payload_reads (count) | 23.00 |
+| flat_merge_buffered_run_rows (count) | 11,477.00 |
+| flat_merge_fetch_by_batch_calls (count) | 77.00 |
+| flat_merge_fetch_by_row_calls (count) | 262.00 |
+| fetched (bytes) | 92,144.00 |
+| ipc_group_read (bytes) | 176,501.00 |
+| ipc_storage_fetched (bytes) | 176,501.00 |
