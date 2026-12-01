@@ -321,6 +321,27 @@ fn series_scan(plan: &dyn ExecutionPlan) -> Option<&SeriesScanExec> {
     }
 }
 
+/// Reads the storage stream directly through a cooperative scan wrapper. Other inputs and
+/// scans using the extended frame memory tracker keep their existing frame execution.
+pub(super) fn typed_scan_chunks(
+    plan: &dyn ExecutionPlan,
+    partition: usize,
+    context: &TaskContext,
+) -> DataFusionResult<Option<SendableSeriesStream>> {
+    let Some(scan) = series_scan(plan) else {
+        return Ok(None);
+    };
+    let Some(raw) = scan.execute_raw_series(partition, context)? else {
+        return Ok(None);
+    };
+    let raw =
+        materialize_raw_labels(raw).map_err(|error| DataFusionError::External(Box::new(error)))?;
+    Ok(Some(
+        raw.map(|chunk| chunk.map(|chunk| HandedSeriesChunk::uncharged(SeriesChunk::Raw(chunk))))
+            .boxed(),
+    ))
+}
+
 /// The physical node: the region's raw-series leaf, re-labelling each scan partition in place.
 ///
 /// It decodes the scan's frames once. A consumer behind a boundary reads the frames it publishes; a
@@ -580,17 +601,11 @@ impl SeriesExecutionPlan for RawSeriesSourceExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> DataFusionResult<SendableSeriesStream> {
-        let typed = series_scan(self.input.as_ref())
-            .map(|scan| scan.execute_raw_series(partition, &context))
-            .transpose()?
-            .flatten();
-        let raw = match typed {
-            Some(raw) => raw,
-            None => unpack_raw_series(
-                self.child_frames(partition, context)?,
-                Some(Arc::clone(&self.series_schema)),
-            )?,
-        };
+        if let Some(chunks) = typed_scan_chunks(self.input.as_ref(), partition, &context)? {
+            return Ok(chunks);
+        }
+        let frames = self.child_frames(partition, context)?;
+        let raw = unpack_raw_series(frames, Some(Arc::clone(&self.series_schema)))?;
         let relabelled = materialize_raw_labels(raw)
             .map_err(|error| DataFusionError::External(Box::new(error)))?;
         // The scan may promise a finer order than this node declares. The ordering is a property

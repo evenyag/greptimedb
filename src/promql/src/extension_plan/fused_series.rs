@@ -101,6 +101,7 @@ use store_api::region_engine::RawLabelSource;
 use table::table::scan::SeriesScanExec;
 
 use crate::evaluated::EvaluatedChunk;
+use crate::extension_plan::raw_series_source::typed_scan_chunks;
 use crate::extension_plan::series_execution::{
     HandedSeriesChunk, SendableSeriesStream, SeriesCharge, SeriesChunk, SeriesExecutionPlan,
     checked_series_stream, series_execution_plan,
@@ -3172,8 +3173,14 @@ impl FusedSeriesExec {
             // the input is what makes the two paths one decision - calling `execute_series` *is*
             // the statement that this input is read in process - and it is asked of every content
             // alike, aggregate state included.
-            if let Some(series_plan) = series_execution_plan(input.as_ref()) {
-                let chunks = series_plan.execute_series(partition, Arc::clone(&context))?;
+            let chunks = match series_execution_plan(input.as_ref()) {
+                Some(plan) => Some(plan.execute_series(partition, Arc::clone(&context))?),
+                None if matches!(kind, FusedInputKind::Raw) => {
+                    typed_scan_chunks(input.as_ref(), partition, &context)?
+                }
+                None => None,
+            };
+            if let Some(chunks) = chunks {
                 let chunks = checked_series_stream(chunks, *ordering);
                 // What the frame path would compare a state publication against before it folds a
                 // row of it: the series layout this node binds, and - per row, inside
