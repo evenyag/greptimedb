@@ -1111,6 +1111,33 @@ fn sample_page_to_flat(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordB
     RecordBatch::try_new(schema.clone(), columns).context(NewRecordBatchSnafu)
 }
 
+fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
+    const SHARED_ROWS: usize = 4096;
+    // Every row in a dense sample batch belongs to one series. Validate the
+    // constant key indices once and share their buffer across sample batches.
+    static ZERO_KEYS: std::sync::LazyLock<DictionaryArray<UInt32Type>> =
+        std::sync::LazyLock::new(|| {
+            DictionaryArray::new(
+                UInt32Array::from(vec![0; SHARED_ROWS]),
+                Arc::new(BinaryArray::from(vec![&[][..]])),
+            )
+        });
+    let end =
+        i32::try_from(key.len()).map_err(|_| invalid("series key exceeds Arrow offset limit"))?;
+    let values = Arc::new(BinaryArray::new(
+        OffsetBuffer::new(vec![0, end].into()),
+        key,
+        None,
+    ));
+    let array = if rows <= SHARED_ROWS {
+        ZERO_KEYS.slice(0, rows).with_values(values)
+    } else {
+        DictionaryArray::<UInt32Type>::try_new(UInt32Array::from(vec![0; rows]), values)
+            .context(ComputeArrowSnafu)?
+    };
+    Ok(Arc::new(array))
+}
+
 fn sample_to_flat(
     batch: RecordBatch,
     candidate: &Candidate,
@@ -1122,28 +1149,10 @@ fn sample_to_flat(
         .unwrap_or_else(|| context.input.mapper.input_arrow_schema(false));
     let key = Buffer::from(candidate.key.shared_bytes());
     let metadata = context.input.region_metadata();
-    let mut arrays = Vec::<ArrayRef>::new();
+    let mut arrays = Vec::<ArrayRef>::with_capacity(schema.fields().len());
     for field in schema.fields() {
         let array: ArrayRef = match field.name().as_str() {
-            "__primary_key" => Arc::new(
-                DictionaryArray::<UInt32Type>::try_new(
-                    UInt32Array::from(vec![0; batch.num_rows()]),
-                    Arc::new(BinaryArray::new(
-                        OffsetBuffer::new(
-                            vec![
-                                0,
-                                i32::try_from(key.len()).map_err(|_| {
-                                    invalid("series key exceeds Arrow offset limit")
-                                })?,
-                            ]
-                            .into(),
-                        ),
-                        key.clone(),
-                        None,
-                    )),
-                )
-                .context(ComputeArrowSnafu)?,
-            ),
+            "__primary_key" => sample_key_array(key.clone(), batch.num_rows())?,
             "__sequence" | "__op_type" => batch
                 .column_by_name(field.name())
                 .ok_or_else(|| invalid("missing sample internal column"))?
