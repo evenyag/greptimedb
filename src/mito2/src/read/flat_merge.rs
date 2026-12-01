@@ -1031,7 +1031,10 @@ impl FlatMergeReader {
         let start = Instant::now();
         while self.algo.has_rows() && self.output_batch.is_none() {
             let whole_batch = self.algo.can_fetch_batch()
-                || self.merge_disjoint_batches && self.algo.can_fetch_disjoint_batch();
+                || self.merge_disjoint_batches
+                    // A partial tail would flush buffered rows and often create a tiny batch.
+                    && self.algo.hot.peek().is_some_and(|node| node.current_cursor().offset == 0)
+                    && self.algo.can_fetch_disjoint_batch();
             if whole_batch && !self.in_progress.is_empty() {
                 // Flush pending rows before passing through the next sorted batch.
                 self.output_batch = self.in_progress.build_record_batch()?;
