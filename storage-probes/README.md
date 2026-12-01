@@ -29,3 +29,20 @@ and the effect on HTTP latency belong to the end-to-end replay.
 See the [optimized merge and dedup probe](flat-merge-arrow-direct-results.md)
 for exact output digests and latency. It covers both ordered and overlapping
 sources with deletions.
+
+## Primary-key gather by contiguous run
+
+With primitive run gather and direct dedup already enabled in both arms,
+the singleton-dictionary key gather reduced the ordered probe from
+173.01 to 95.76 ms. The overlapping probe was 555.72 versus 556.71 ms.
+Both workloads preserve the output digests and batch counts reported for
+direct dedup. Times are pooled medians with seven samples from each ABBA arm.
+The singleton-key fast path is optional in the server replay.
+
+## Single-field raw adaptation
+
+An optimized Arrow-only probe repeatedly converted a slice of a nullable
+Float64 column into one raw series field. The existing Arrow cast and
+temporary field vector measured 334–335 ns. A typed slice and inline single
+field measured 92 ns. This excludes timestamps, key decoding, series
+finalization, merge, and all other query work.
