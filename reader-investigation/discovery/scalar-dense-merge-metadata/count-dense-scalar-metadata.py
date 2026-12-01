@@ -1,4 +1,5 @@
 """Count retained dense blocks that can use scalar Put merge metadata."""
+import argparse
 from collections import Counter, defaultdict
 import ctypes
 import json
@@ -61,8 +62,14 @@ def blocks(part):
             yield from descriptor_blocks(part, part[pos:pos + 72], depth)
 
 
-root = Path("value-sequences-constant-fixture/db-data/data/greptime/public/1024/1024_0000000000/data")
-inventory = json.loads(Path("flat-raw-merge-constant-files.json").read_text())
+parser = argparse.ArgumentParser()
+parser.add_argument("--region", type=Path, default=Path(
+    "value-sequences-constant-fixture/db-data/data/greptime/public/1024/1024_0000000000/data"
+))
+parser.add_argument("--files", type=Path, default=Path("flat-raw-merge-constant-files.json"))
+arguments = parser.parse_args()
+root = arguments.region
+inventory = json.loads(arguments.files.read_text())
 counts = defaultdict(Counter)
 for entry in inventory:
     path = root / entry["file_id"] / "part-0.samples"

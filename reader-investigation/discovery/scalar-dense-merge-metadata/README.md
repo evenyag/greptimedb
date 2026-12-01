@@ -45,3 +45,23 @@ uniform Put, a null-free float, and linear strictly increasing timestamps
 This is a descriptor count. It says how often a reader could take the path on
 these tables, independent of cross-SST overlaps, reader correctness, and
 end-to-end timings.
+
+## Retained SST scan and merge
+
+The optimized Mito harness on `76a71d5` reads the same files and input rows
+in both arms, in alternating order. The recorded digest covers exact keys,
+timestamps, float bits and series completion. Requested read bytes matched.
+All eligible blocks took the scalar path in the constant-sequence fixture.
+
+| Table | Rows | Arrow warm median | Scalar warm median | Change |
+|---|---:|---:|---:|---:|
+| 1036 | 3,184,640 | 192.16 ms | 175.93 ms | −8.45% |
+| 1126 | 6,359,040 | 386.95 ms | 344.54 ms | −10.96% |
+
+The original row-sequence fixture had no eligible blocks and exact outputs
+matched. Its observed differences were −0.30% and −1.61%. These cases test
+the fallback, not scalar merge acceleration.
+
+[Constant sequence stages and timings](retained-summary.md) ·
+[Preserved sequence stages and timings](original-summary.md).
+The harness runs storage scan and merge on one worker. It has no PromQL or HTTP.
