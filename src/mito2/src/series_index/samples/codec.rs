@@ -16,7 +16,7 @@
 
 use crate::error::Result;
 pub(super) use crate::series_index::columnar::codec::{
-    Cursor, PayloadDecoder, checksum, decompress, put_u32, put_u64, put_varint,
+    Cursor, PayloadDecoder, SAMPLE_LZ4, checksum, decompress, put_u32, put_u64, put_varint,
 };
 use crate::series_index::samples::{MAX_ROWS, require, unsupported};
 
@@ -156,6 +156,68 @@ fn append_three_byte_deltas(bytes: &[u8], first: u64, values: &mut Vec<u64>) -> 
         values.push(previous);
     }
     true
+}
+
+/// Encodes integer-valued float progressions with exact IEEE-754 round trips.
+pub(super) fn try_append_linear_float(values: &[Option<u64>], out: &mut Vec<u8>) -> bool {
+    if values.len() < 8 {
+        return false;
+    }
+    let (Some(first), Some(second), Some(last)) = (values[0], values[1], values[values.len() - 1])
+    else {
+        return false;
+    };
+    let exact = |bits| {
+        let value = f64::from_bits(bits);
+        let integer = value as i64;
+        (integer.unsigned_abs() <= (1 << 53) && (integer as f64).to_bits() == bits)
+            .then_some(integer)
+    };
+    let (Some(first), Some(second), Some(last)) = (exact(first), exact(second), exact(last)) else {
+        return false;
+    };
+    let step = second - first;
+    if step
+        .checked_mul((values.len() - 1) as i64)
+        .and_then(|span| first.checked_add(span))
+        != Some(last)
+    {
+        return false;
+    }
+    // Both endpoints are within the exact double range. Every intermediate integer is
+    // also within it, so comparison by bits preserves zero signs and all exceptional values.
+    if !values
+        .iter()
+        .zip((0..).map(|i| first + i * step))
+        .all(|(actual, expected)| *actual == Some((expected as f64).to_bits()))
+    {
+        return false;
+    }
+    put_u64(out, first as u64);
+    put_u64(out, step as u64);
+    true
+}
+
+pub(super) fn decode_linear_float(bytes: &[u8], rows: usize) -> Result<Vec<u64>> {
+    require(
+        (1..=MAX_ROWS).contains(&rows),
+        "invalid linear float row count",
+    )?;
+    let mut cursor = Cursor::new(bytes);
+    let first = cursor.u64()? as i64;
+    let step = cursor.u64()? as i64;
+    cursor.end()?;
+    let last = step
+        .checked_mul((rows - 1) as i64)
+        .and_then(|span| first.checked_add(span));
+    require(
+        first.unsigned_abs() <= (1 << 53)
+            && last.is_some_and(|value| value.unsigned_abs() <= (1 << 53)),
+        "linear float exceeds exact integer range",
+    )?;
+    Ok((0..rows)
+        .map(|i| ((first + i as i64 * step) as f64).to_bits())
+        .collect())
 }
 
 pub(super) fn encode_float(values: &[Option<u64>]) -> Vec<u8> {

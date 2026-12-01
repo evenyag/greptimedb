@@ -1295,6 +1295,88 @@ fn payload_limits_and_timestamp_envelopes() {
     reference.decoded = 1000;
     assert!(reference.unpack(&bytes).is_err());
 }
+#[test]
+fn linear_float_codec_preserves_exact_bits() {
+    for (start, step) in [(1.0, 3.0), (-12.0, 3.0), (12.0, -3.0), (0.0, 0.0)] {
+        let expected: Vec<_> = (0..16)
+            .map(|i| Some((start + f64::from(i) * step).to_bits()))
+            .collect();
+        let mut output = Vec::new();
+        assert!(codec::try_append_linear_float(&expected, &mut output));
+        assert_eq!(output.len(), 16);
+        assert_eq!(
+            codec::decode_linear_float(&output, expected.len()).unwrap(),
+            expected.into_iter().flatten().collect::<Vec<_>>(),
+        );
+        assert!(codec::decode_linear_float(&output[..15], 16).is_err());
+    }
+
+    let baseline = [Some(0_f64.to_bits()); 16];
+    for outlier in [
+        None,
+        Some((-0_f64).to_bits()),
+        Some(0.5_f64.to_bits()),
+        Some(f64::NAN.to_bits()),
+        Some(f64::INFINITY.to_bits()),
+    ] {
+        let mut values = baseline;
+        values[8] = outlier;
+        let mut output = Vec::new();
+        assert!(!codec::try_append_linear_float(&values, &mut output));
+        assert!(output.is_empty());
+    }
+
+    let mut overflow = (1_u64 << 53).to_le_bytes().to_vec();
+    overflow.extend(1_i64.to_le_bytes());
+    assert!(codec::decode_linear_float(&overflow, 2).is_err());
+}
+
+#[test]
+fn lz4_value_chunk_preserves_bytes_and_skips_ineffective_compression() {
+    let mut scratch = Vec::new();
+    let mut decoder = columnar_codec::PayloadDecoder::default();
+    let raw = b"0123456789abcdef".repeat(128);
+    let reference = metadata::pack_lz4_value(&raw, &mut scratch, 48, 5).unwrap();
+    assert_eq!(reference.compression, columnar_codec::SAMPLE_LZ4);
+    assert_eq!(reference.unpack(&scratch).unwrap(), raw);
+    assert_eq!(
+        reference
+            .unpack_with_decoder(&scratch, &mut decoder)
+            .unwrap(),
+        raw
+    );
+
+    let mut bad_length = reference;
+    bad_length.decoded -= 1;
+    assert!(
+        bad_length
+            .unpack_with_decoder(&scratch, &mut decoder)
+            .is_err()
+    );
+    let mut corrupt = scratch.clone();
+    corrupt[0] ^= 1;
+    assert!(
+        reference
+            .unpack_with_decoder(&corrupt, &mut decoder)
+            .is_err()
+    );
+    assert_eq!(
+        reference
+            .unpack_with_decoder(&scratch, &mut decoder)
+            .unwrap(),
+        raw
+    );
+
+    let incompressible: Vec<_> = (0..=255_u8).collect();
+    let reference = metadata::pack_lz4_value(&incompressible, &mut scratch, 0, 5).unwrap();
+    assert_eq!(reference.compression, 0);
+    assert!(scratch.is_empty());
+    assert_eq!(reference.unpack(&incompressible).unwrap(), incompressible);
+    let reference = metadata::pack_lz4_value(&[0; 127], &mut scratch, 0, 5).unwrap();
+    assert_eq!(reference.compression, 0);
+    assert!(scratch.is_empty());
+}
+
 #[tokio::test]
 async fn malformed_framing_and_payload_corruption() {
     let store = store();

@@ -178,6 +178,8 @@ pub(crate) struct SamplesWriter {
     ipc_pages: Option<ipc_pages::Encoder>,
     sample_tail_sizes: Option<smallvec::SmallVec<[u64; 1]>>,
     contiguous_payload: bool,
+    lz4_values: bool,
+    linear_values: bool,
     skip_block_id_scan: bool,
     descriptor_compressor: Option<zstd::bulk::Compressor<'static>>,
     options: ColumnarSamplesFormat,
@@ -326,6 +328,10 @@ impl SamplesWriter {
             ipc_pages: ipc,
             sample_tail_sizes: inline_tail.then(Default::default),
             contiguous_payload,
+            lz4_values: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_LZ4_SAMPLE_VALUES").is_some(),
+            linear_values: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_LINEAR_SAMPLE_VALUES").is_some(),
             skip_block_id_scan: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_SKIP_BLOCK_ID_SCAN").is_some(),
             descriptor_compressor,
@@ -637,6 +643,8 @@ impl SamplesWriter {
             &mut self.compressor,
             self.scratch.as_mut(),
             self.contiguous_payload,
+            self.lz4_values,
+            self.linear_values,
             self.skip_block_id_scan,
             self.stage_timers,
         )?;
@@ -1054,6 +1062,8 @@ fn encode_block(
     compressor: &mut zstd::bulk::Compressor<'_>,
     scratch: Option<&mut BlockScratch>,
     contiguous: bool,
+    lz4_values: bool,
+    linear_values: bool,
     skip_block_id_scan: bool,
     stage_timers: bool,
 ) -> Result<(Block, EncodedChunks, Duration)> {
@@ -1087,7 +1097,24 @@ fn encode_block(
                     start,
                     compressed: &mut Vec<u8>|
      -> Result<()> {
-        let payload = if contiguous {
+        let payload = if lz4_values && role == 4 && encoding == FLOAT64_ENCODING {
+            let payload =
+                metadata::pack_lz4_value(&bytes[start..], compressed, start as u64, encoding)?;
+            if contiguous {
+                if payload.compression != 0 {
+                    bytes.truncate(start);
+                    bytes.extend_from_slice(compressed);
+                }
+            } else {
+                chunks.columns.push(if payload.compression == 0 {
+                    std::mem::take(bytes)
+                } else {
+                    bytes.clear();
+                    compressed.clone()
+                });
+            }
+            payload
+        } else if contiguous {
             metadata::pack_chunk_tail(compressor, bytes, compressed, start, encoding)?
         } else {
             let (payload, stored) = pack(compressor, bytes, 0, encoding, false)?;
@@ -1180,22 +1207,39 @@ fn encode_block(
                 if nulls != rows.len() {
                     if let Some(scratch) = scratch.as_deref_mut() {
                         let start = scratch.encoded.len();
-                        codec::append_float(values, &mut scratch.encoded);
+                        let encoding = if linear_values
+                            && nulls == 0
+                            && codec::try_append_linear_float(values, &mut scratch.encoded)
+                        {
+                            super::LINEAR_FLOAT64_ENCODING
+                        } else {
+                            codec::append_float(values, &mut scratch.encoded);
+                            FLOAT64_ENCODING
+                        };
                         push(
                             4,
                             field.column_id,
-                            FLOAT64_ENCODING,
+                            encoding,
                             &mut scratch.encoded,
                             nulls as u32,
                             start,
                             &mut scratch.compressed,
                         )?;
                     } else {
-                        let mut encoded = codec::encode_float(values);
+                        let mut encoded = Vec::new();
+                        let encoding = if linear_values
+                            && nulls == 0
+                            && codec::try_append_linear_float(values, &mut encoded)
+                        {
+                            super::LINEAR_FLOAT64_ENCODING
+                        } else {
+                            codec::append_float(values, &mut encoded);
+                            FLOAT64_ENCODING
+                        };
                         push(
                             4,
                             field.column_id,
-                            FLOAT64_ENCODING,
+                            encoding,
                             &mut encoded,
                             nulls as u32,
                             0,

@@ -17,7 +17,8 @@
 use crate::error::Result;
 use crate::series_index::samples::codec::{self, Cursor, put_u32, put_u64};
 use crate::series_index::samples::{
-    Manifest, MetricSeriesId, histogram, invalid, require, unsupported, valid_rows,
+    LINEAR_FLOAT64_ENCODING, Manifest, MetricSeriesId, histogram, invalid, require, unsupported,
+    valid_rows,
 };
 
 pub(super) const MAGIC: &[u8; 8] = b"GTSAMPLE";
@@ -110,6 +111,11 @@ impl PayloadReference {
     }
     pub fn unpack(&self, bytes: &[u8]) -> Result<Vec<u8>> {
         self.validate_payload(bytes)?;
+        if self.compression == codec::SAMPLE_LZ4 {
+            return Ok(codec::PayloadDecoder::default()
+                .decompress_lz4(bytes, self.decoded as usize)?
+                .to_vec());
+        }
         codec::decompress(bytes, self.compression, self.decoded as usize)
     }
     pub fn unpack_with_decoder<'a>(
@@ -118,7 +124,11 @@ impl PayloadReference {
         decoder: &'a mut codec::PayloadDecoder,
     ) -> Result<&'a [u8]> {
         self.validate_payload(bytes)?;
-        decoder.decompress(bytes, self.compression, self.decoded as usize)
+        if self.compression == codec::SAMPLE_LZ4 {
+            decoder.decompress_lz4(bytes, self.decoded as usize)
+        } else {
+            decoder.decompress(bytes, self.compression, self.decoded as usize)
+        }
     }
 }
 // Retained L0 and L1 fixtures show negligible size savings for chunks
@@ -158,6 +168,55 @@ pub(super) fn pack(
     };
     reference.validate(offset, reference.end()?, page)?;
     Ok((reference, stored))
+}
+
+/// Tries LZ4HC on dense values. The retained encoding must save at least 10%.
+pub(super) fn pack_lz4_value(
+    raw: &[u8],
+    compressed: &mut Vec<u8>,
+    offset: u64,
+    encoding: u16,
+) -> Result<PayloadReference> {
+    require(
+        !raw.is_empty() && raw.len() <= CHUNK_LIMIT,
+        "sample encoded payload exceeds limit",
+    )?;
+    const MIN_COMPRESS_BYTES: usize = 128;
+    let mut compression = 0;
+    compressed.clear();
+    if raw.len() >= MIN_COMPRESS_BYTES {
+        let bound = lz4::block::compress_bound(raw.len())
+            .map_err(|e| invalid(format!("sample LZ4 bound: {e}")))?;
+        compressed.resize(bound, 0);
+        let written = lz4::block::compress_to_buffer(
+            raw,
+            Some(lz4::block::CompressionMode::HIGHCOMPRESSION(3)),
+            false,
+            compressed,
+        )
+        .map_err(|e| invalid(format!("sample LZ4 compression: {e}")))?;
+        if written * 10 <= raw.len() * 9 {
+            compression = codec::SAMPLE_LZ4;
+            compressed.truncate(written);
+        } else {
+            compressed.clear();
+        }
+    }
+    let stored = if compression == 0 {
+        raw
+    } else {
+        compressed.as_slice()
+    };
+    let reference = PayloadReference {
+        offset,
+        stored: stored.len() as u32,
+        decoded: raw.len() as u32,
+        checksum: codec::checksum(stored),
+        encoding,
+        compression,
+    };
+    reference.validate(offset, reference.end()?, false)?;
+    Ok(reference)
 }
 
 /// Pack the last encoded column in place, keeping its offset within the block buffer.
@@ -616,19 +675,26 @@ impl Block {
                 next_field = position + 1;
                 // A known value encoding must be the one its field's type is stored with, so a
                 // chunk is never decoded as another kind of value.
-                if payload.encoding <= histogram::ENCODING {
+                if payload.encoding <= LINEAR_FLOAT64_ENCODING {
                     require(
-                        payload.encoding == manifest.fields[position].encoding()?,
+                        payload.encoding == manifest.fields[position].encoding()?
+                            || (payload.encoding == LINEAR_FLOAT64_ENCODING
+                                && !manifest.fields[position].is_histogram()
+                                && nulls == 0
+                                && payload.compression == 0),
                         "sample field codec does not match its field type",
                     )?;
                 }
             }
-            if payload.encoding <= histogram::ENCODING {
+            if payload.encoding <= LINEAR_FLOAT64_ENCODING {
                 let valid = match role {
                     1 => matches!(payload.encoding, 1 | 2),
                     2 => matches!(payload.encoding, 3 | 4),
                     3 => matches!(payload.encoding, 6 | 7),
-                    4 => matches!(payload.encoding, 5 | histogram::ENCODING),
+                    4 => matches!(
+                        payload.encoding,
+                        5 | histogram::ENCODING | LINEAR_FLOAT64_ENCODING
+                    ),
                     _ => false,
                 };
                 require(valid, "sample codec role mismatch")?;

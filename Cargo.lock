@@ -8879,6 +8879,7 @@ dependencies = [
  "itertools 0.14.0",
  "lazy_static",
  "log-store",
+ "lz4",
  "mito-codec",
  "moka",
  "object-store",

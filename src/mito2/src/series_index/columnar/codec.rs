@@ -68,6 +68,24 @@ pub(crate) fn decompress(bytes: &[u8], compression: u16, decoded: usize) -> Resu
     Ok(output)
 }
 
+/// LZ4 block encoding for independently addressable dense sample values.
+pub(crate) const SAMPLE_LZ4: u16 = 2;
+
+fn decode_lz4(bytes: &[u8], decoded: usize, output: &mut Vec<u8>) -> Result<()> {
+    require(
+        decoded <= COLUMN_LIMIT,
+        "series decoded payload exceeds limit",
+    )?;
+    output.clear();
+    output
+        .try_reserve_exact(decoded)
+        .map_err(|e| invalid(format!("series decode allocation: {e}")))?;
+    output.resize(decoded, 0);
+    let written = lz4::block::decompress_to_buffer(bytes, Some(decoded as i32), output)
+        .map_err(|e| invalid(format!("sample LZ4 decompression: {e}")))?;
+    require(written == decoded, "series decoded length mismatch")
+}
+
 /// Output scratch a released decoder keeps: the next block of the same stream reuses the
 /// allocation instead of growing a new one.
 pub(crate) const RELEASED_OUTPUT_BYTES: usize = 64 * 1024;
@@ -106,6 +124,11 @@ pub(crate) struct PayloadDecoder {
 }
 
 impl PayloadDecoder {
+    pub(crate) fn decompress_lz4(&mut self, bytes: &[u8], decoded: usize) -> Result<&[u8]> {
+        decode_lz4(bytes, decoded, &mut self.output)?;
+        Ok(&self.output)
+    }
+
     /// Releases the decompression context and any scratch above [`RELEASED_OUTPUT_BYTES`].
     ///
     /// A stream calls this before it waits for I/O that does not need the decoder: the context is

@@ -306,6 +306,8 @@ const FLOAT64_TYPE: &str = "float64";
 const NATIVE_HISTOGRAM_TYPE: &str = "native_histogram";
 /// Sample column encoding ID of a nullable Float64 field.
 const FLOAT64_ENCODING: u16 = 5;
+/// Encoding of a null-free Float64 integral progression.
+const LINEAR_FLOAT64_ENCODING: u16 = 9;
 impl ValueColumn {
     fn new(column: &store_api::metadata::ColumnMetadata) -> Result<Self> {
         let data_type = &column.column_schema.data_type;
