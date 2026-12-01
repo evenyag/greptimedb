@@ -695,6 +695,8 @@ impl SortColumns {
 struct RowCursor {
     /// Current row offset.
     offset: usize,
+    /// Recheck for a buffered run once this batch has advanced to this row.
+    next_run_probe: usize,
     /// Byte range of the current primary key in the dictionary values.
     primary_key_range: Range<usize>,
     /// Keys of the batch.
@@ -708,6 +710,7 @@ impl RowCursor {
 
         Self {
             offset: 0,
+            next_run_probe: 0,
             primary_key_range,
             columns,
         }
@@ -1088,6 +1091,14 @@ impl FlatMergeReader {
     }
 
     fn try_buffer_run(&mut self) -> Result<bool> {
+        let Some(head) = self.algo.hot.peek() else {
+            return Ok(false);
+        };
+        let cursor = head.current_cursor();
+        if cursor.offset < cursor.next_run_probe {
+            return Ok(false);
+        }
+
         let (Some(winner), Some(second)) = self.algo.hot.winner_and_second_best() else {
             return Ok(false);
         };
@@ -1096,6 +1107,11 @@ impl FlatMergeReader {
             .current_cursor()
             .preceding_rows(second.current_cursor(), capacity);
         if rows == 0 {
+            // An interleaved input can fail this probe on every row. Back off
+            // only for this batch so new heads can still use a long prefix.
+            const RETRY_ROWS: usize = 16;
+            let cursor = self.algo.hottest_mut().unwrap().cursor.as_mut().unwrap();
+            cursor.next_run_probe = cursor.offset.saturating_add(RETRY_ROWS);
             return Ok(false);
         }
         self.in_progress.push_rows(winner.node_index, rows);
