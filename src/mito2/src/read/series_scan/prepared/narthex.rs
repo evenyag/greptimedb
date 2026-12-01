@@ -14,10 +14,10 @@
 
 //! Authoritative narthex inputs for scanner-wide series preparation.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use datatypes::arrow::array::{ArrayRef, StringArray, UInt32Array, UInt64Array};
+use datatypes::arrow::array::{ArrayRef, StringBuilder, UInt32Array, UInt64Array};
 use datatypes::arrow::compute::filter_record_batch;
 use datatypes::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datatypes::arrow::record_batch::RecordBatch;
@@ -373,21 +373,21 @@ fn series_batch(
     request: &SeriesReadRequest,
 ) -> Result<RecordBatch> {
     let codec = SparsePrimaryKeyCodec::schemaless();
-    let mut values = HashMap::<u32, Vec<Option<String>>>::new();
-    for (id, _) in tags {
-        values.insert(*id, Vec::with_capacity(keys.len()));
-    }
+    let mut values: Vec<_> = tags
+        .iter()
+        .map(|(id, _)| (*id, StringBuilder::new()))
+        .collect();
     for key in keys {
         let CompositeValues::Sparse(decoded) = codec.decode(key.bytes()).context(DecodeSnafu)?
         else {
             return Err(invalid("narthex series requires sparse keys"));
         };
         for (id, column) in &mut values {
-            column.push(match decoded.get_or_null(*id) {
-                Value::String(value) => Some(value.as_utf8().to_owned()),
-                Value::Null => None,
+            match decoded.get_or_null(*id) {
+                Value::String(value) => column.append_value(value.as_utf8()),
+                Value::Null => column.append_null(),
                 _ => return Err(invalid("narthex series requires string tags")),
-            });
+            }
         }
     }
     let mut columns: Vec<ArrayRef> = vec![
@@ -399,13 +399,11 @@ fn series_batch(
         )),
         Arc::new(UInt64Array::from(vec![1; keys.len()])),
     ];
-    for (id, _) in tags {
-        columns.push(Arc::new(StringArray::from(
-            values
-                .remove(id)
-                .ok_or_else(|| invalid("missing narthex series tag"))?,
-        )));
-    }
+    columns.extend(
+        values
+            .into_iter()
+            .map(|(_, mut column)| Arc::new(column.finish()) as ArrayRef),
+    );
     let mut batch = RecordBatch::try_new(schema.clone(), columns).context(NewRecordBatchSnafu)?;
     for filter in &request.filters {
         let column = batch

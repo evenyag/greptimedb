@@ -539,45 +539,44 @@ impl ColumnarPreparedSource {
                     previous = Some(identity.clone());
                     fresh.push((key, row));
                 }
-                // Retain only rows that introduce a new identity; the retained batch backs
-                // both explicit labels and the metadata rows of direct-label candidates.
-                let retained = if fresh.len() == batch.num_rows() {
-                    batch.clone()
-                } else {
-                    let selected: Vec<u64> = fresh.iter().map(|(_, row)| *row as u64).collect();
-                    take_record_batch(&batch, &UInt64Array::from(selected))
-                        .context(ComputeArrowSnafu)?
-                };
-                if direct_labels {
-                    // Only explicit-label chunks retain a batch to resolve labels from.
-                    retained_rows += retained.num_rows();
-                }
-                let label_batch = if direct_labels {
+                let label_batch = if direct_labels && !fresh.is_empty() {
                     let RawLabelSource::PrimaryKey { logical_tags, .. } = &labels else {
                         return Err(invalid("expected bound labels"));
                     };
-                    let columns = logical_tags
+                    let projection = logical_tags
                         .iter()
                         .map(|tag| {
-                            let name = tags
+                            let (_, name) = tags
                                 .iter()
                                 .find(|(id, _)| *id == tag.column_id)
                                 .ok_or_else(|| invalid("missing bound tag"))?;
-                            Ok((
-                                tag.name.clone(),
-                                retained
-                                    .schema()
-                                    .index_of(&name.1)
-                                    .map_err(|e| invalid(e.to_string()))?,
-                            ))
+                            batch
+                                .schema()
+                                .index_of(name)
+                                .map_err(|e| invalid(e.to_string()))
                         })
                         .collect::<Result<Vec<_>>>()?;
+                    // The original batch is used for identity and partition tags only.
+                    // Copy only the labels read later, and only for newly seen keys.
+                    let projected = batch.project(&projection).context(ComputeArrowSnafu)?;
+                    let retained = if fresh.len() == batch.num_rows() {
+                        projected
+                    } else {
+                        let selected: Vec<u64> = fresh.iter().map(|(_, row)| *row as u64).collect();
+                        take_record_batch(&projected, &UInt64Array::from(selected))
+                            .context(ComputeArrowSnafu)?
+                    };
+                    retained_rows += retained.num_rows();
+                    let columns = logical_tags
+                        .iter()
+                        .enumerate()
+                        .map(|(index, tag)| (tag.name.clone(), index))
+                        .collect();
                     let owner = Arc::new(
                         MemoryConsumer::new("ColumnarSeriesLabelBatch").register(&scan_pool),
                     );
-                    let label_batch =
-                        SeriesLabelBatch::try_new(retained.clone(), columns, owner.clone())
-                            .map_err(|e| invalid(e.to_string()))?;
+                    let label_batch = SeriesLabelBatch::try_new(retained, columns, owner.clone())
+                        .map_err(|e| invalid(e.to_string()))?;
                     owner
                         .try_grow(label_batch.estimated_size())
                         .context(crate::error::ScanMemoryExhaustedSnafu)?;
@@ -697,6 +696,26 @@ async fn prefetch_sample_head(
     Ok(head.map(|head| {
         Box::pin(futures::stream::iter([Ok(head)]).chain(source)) as BoxedRecordBatchStream
     }))
+}
+
+async fn prefetch_sample_heads(
+    sources: Vec<BoxedRecordBatchStream>,
+) -> Result<Vec<BoxedRecordBatchStream>> {
+    let mut sources = sources.into_iter();
+    let mut ready = Vec::with_capacity(sources.len());
+    while sources.len() > 0 {
+        let mut pending = Vec::with_capacity(4);
+        for source in sources.by_ref().take(4) {
+            pending.push(prefetch_sample_head(source));
+        }
+        ready.extend(
+            futures::future::try_join_all(pending)
+                .await?
+                .into_iter()
+                .flatten(),
+        );
+    }
+    Ok(ready)
 }
 
 impl ColumnarPreparedSource {
@@ -849,11 +868,7 @@ impl ColumnarPreparedSource {
                 // The merge already needs a head from every source. Read at most four
                 // concurrently and keep the source order for equal-key tie breaking.
                 // Each generator stays suspended at its head, retaining its reservation.
-                sources = futures::stream::iter(sources.into_iter().map(prefetch_sample_head))
-                .buffered(4)
-                .try_filter_map(|source| async move { Ok(source) })
-                .try_collect()
-                .await?;
+                sources = prefetch_sample_heads(sources).await?;
             }
             let mut merged = if let Some(schema) = sample_schema {
                 SeqScan::merge_flat_sources(&context, sources, Some(&metrics), false, schema, field_column_start).await?
