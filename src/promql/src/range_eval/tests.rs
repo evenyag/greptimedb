@@ -60,6 +60,47 @@ use crate::select::{LabelMatcher, MatchOp, absent, absent_labels};
 type Row = (i64, Vec<Option<f64>>);
 
 #[test]
+fn regular_complete_windows_match_cursor_after_incremental_input() {
+    use super::{RegularFloatWindows, accumulate_complete_float_points};
+
+    let step = 30_000;
+    let spec = GridSpec::try_new(0, step, 611).unwrap();
+    let grid: Vec<_> = (0..611).map(|i| i * step).collect();
+    let mut field = FieldSamples::new(false);
+    field.timestamps = (-10..611).map(|i| i * step + 17_000).collect();
+    field.head = 29;
+    let range = 300_000;
+    let mut fast_cursor = 37;
+    let mut slow_cursor = fast_cursor;
+    let mut fast = RegularFloatWindows::try_new(&field, &mut fast_cursor, &grid, spec, range)
+        .expect("regular samples should take the indexed path");
+    let mut fast_batch = PendingBatch::with_fields(1);
+    let mut slow_batch = PendingBatch::with_fields(1);
+    while fast_cursor < grid.len() {
+        fast.fill(&mut fast_batch, &mut fast_cursor, &grid);
+        accumulate_complete_float_points(
+            &mut slow_batch,
+            &mut slow_cursor,
+            &mut field,
+            &grid,
+            spec,
+            range,
+        );
+        assert_eq!(fast_cursor, slow_cursor);
+        assert_eq!(fast_batch.indices, slow_batch.indices);
+        assert_eq!(fast_batch.eval_ts, slow_batch.eval_ts);
+        assert_eq!(fast_batch.spans, slow_batch.spans);
+        fast_batch.clear_points();
+        slow_batch.clear_points();
+    }
+
+    field.head = 29;
+    field.timestamps.remove(117);
+    let mut cursor = 37;
+    assert!(RegularFloatWindows::try_new(&field, &mut cursor, &grid, spec, range).is_none());
+}
+
+#[test]
 fn accumulate_positioning_comparison_counts() {
     fn count(samples: usize, points: usize, window_samples: usize, cadence: i64) -> u64 {
         let field = FieldSamples {
