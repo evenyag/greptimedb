@@ -29,9 +29,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--queries", type=int, nargs="+", default=[3, 11])
+    parser.add_argument("--full", action="store_true")
     args = parser.parse_args()
     queries = sorted(set(args.queries))
-    arms = {role: [observations(args.root, role, order, queries) for order in ("", "-reverse")]
+    suffixes = ("-full", "-full-reverse") if args.full else ("", "-reverse")
+    arms = {role: [observations(args.root, role, order, queries) for order in suffixes]
             for role in ROLES}
     ratios = []
     print("| Query | Control first / warm mean | Candidate first / warm mean | Control warm p50 / p95 | Candidate warm p50 / p95 | Candidate / control warm mean |")

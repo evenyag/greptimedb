@@ -1,0 +1,6 @@
+greptime-range-dual-server.incoming: OK
+GreptimeDB 
+branch: 
+commit: 932702496fa8010db7c124773eaba7b2a3eaf8bd
+clean: true
+version: 1.4.0-alpha.0
