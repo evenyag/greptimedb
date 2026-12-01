@@ -335,7 +335,8 @@ impl ColumnarPreparedSource {
         let started = Instant::now();
         let input = &context.input;
         let metadata = input.region_metadata();
-        let (samples, mut series) = narthex::open_sources(&context, &ranges, &scan_pool).await?;
+        let (samples, mut series) =
+            narthex::open_sources(&context, &ranges, &scan_pool, &mut preparation_metrics).await?;
         preparation_metrics.add_elapsed("columnar_prepare_coverage", started.elapsed());
         preparation_metrics
             .counts

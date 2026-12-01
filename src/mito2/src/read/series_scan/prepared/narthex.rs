@@ -109,6 +109,7 @@ pub(crate) async fn open_sources(
     context: &StreamContext,
     ranges: &[PartitionRange],
     pool: &Arc<dyn datafusion::execution::memory_pool::MemoryPool>,
+    metrics: &mut ColumnarReadMetrics,
 ) -> Result<(Vec<Arc<dyn SamplesFormatReader>>, SeriesDiscovery)> {
     let mut samples = Vec::<Arc<dyn SamplesFormatReader>>::new();
     let mut series = SeriesDiscovery::default();
@@ -116,6 +117,7 @@ pub(crate) async fn open_sources(
     let mut windows = BTreeMap::new();
     let mut unavailable = BTreeSet::new();
     const OPEN_CONCURRENCY: usize = 4;
+    let started = Instant::now();
     let indexes = context
         .input
         .narthex_series_indexes
@@ -169,10 +171,12 @@ pub(crate) async fn open_sources(
         current.max_sequence = current.max_sequence.max(window.max_sequence);
         series.readers.push_back((Box::new(reader), Some(window)));
     }
+    metrics.add_elapsed("columnar_prepare_open_series", started.elapsed());
     series
         .readers
         .retain(|(_, window)| window.is_none_or(|w| !unavailable.contains(&w.start)));
     windows.retain(|start, _| !unavailable.contains(start));
+    let started = Instant::now();
     let sample_opens = futures::stream::iter(indices).map(|i| async move {
         let file = &context.input.files[i];
         (file, open_sample_file(context, file).await)
@@ -196,6 +200,7 @@ pub(crate) async fn open_sources(
         }
         samples.push(reader);
     }
+    metrics.add_elapsed("columnar_prepare_open_samples", started.elapsed());
     let mut seen = BTreeSet::new();
     for range in ranges {
         for index in &context.ranges[range.identifier].row_group_indices {
