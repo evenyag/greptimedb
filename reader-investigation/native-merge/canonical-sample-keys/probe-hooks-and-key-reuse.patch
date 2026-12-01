@@ -1,0 +1,398 @@
+diff --git a/src/mito2/src/read/flat_merge/raw_output.rs b/src/mito2/src/read/flat_merge/raw_output.rs
+index caa314f..05b63cf 100644
+--- a/src/mito2/src/read/flat_merge/raw_output.rs
++++ b/src/mito2/src/read/flat_merge/raw_output.rs
+@@ -136,24 +136,25 @@ pub(crate) fn merge_raw_float(
+             let disjoint = algo.can_fetch_batch()
+                 || (algo.hot.peek().is_some_and(|node| node.current_cursor().offset == 0)
+                     && algo.can_fetch_disjoint_batch());
+-            let (winner, second) = algo.hot.winner_and_second_best();
+-            let winner = winner.unwrap();
+-            let cursor = winner.current_cursor();
+-            let remain = cursor.columns.num_rows() - cursor.offset;
+-            let mut retry_at = cursor.next_run_probe;
+-            let count = if disjoint {
+-                remain
+-            } else if cursor.offset >= retry_at {
+-                let count = cursor.preceding_rows(second.unwrap().current_cursor(), batch_size);
+-                if count == 0 {
+-                    retry_at = cursor.offset.saturating_add(16);
+-                }
+-                count.max(1)
+-            } else {
+-                1
++            let (source_id, start, count, remain, retry_at, keys) = {
++                let (winner, second) = algo.hot.winner_and_second_best();
++                let winner = winner.unwrap();
++                let cursor = winner.current_cursor();
++                let remain = cursor.columns.num_rows() - cursor.offset;
++                let mut retry_at = cursor.next_run_probe;
++                let count = if disjoint {
++                    remain
++                } else if cursor.offset >= retry_at {
++                    let count = cursor.preceding_rows(second.unwrap().current_cursor(), batch_size);
++                    if count == 0 {
++                        retry_at = cursor.offset.saturating_add(16);
++                    }
++                    count.max(1)
++                } else {
++                    1
++                };
++                (winner.node_index, cursor.offset, count, remain, retry_at, &cursor.columns.keys)
+             };
+-            let start = cursor.offset;
+-            let source_id = winner.node_index;
+             let page = pages[source_id].as_ref().unwrap();
+             let [value_column, time_column, _, operation_column] = page.columns();
+             let batch = page.batch();
+@@ -164,8 +165,10 @@ pub(crate) fn merge_raw_float(
+                 .downcast_ref::<UInt8Array>().unwrap();
+             let mut row = start;
+             while row < start + count {
+-                let (key, end) = cursor.columns.keys.run(row, start + count);
+-                if output.key.as_ref() != Some(&key) {
++                let (key, end) = keys.run(row, start + count);
++                if output.key.as_ref().is_none_or(|current| {
++                    super::compare_primary_keys(current.as_slice(), key.as_slice()).is_ne()
++                }) {
+                     if let Some(chunk) = output.emit(true) {
+                         yield chunk;
+                     }
+@@ -260,8 +263,8 @@ impl RawFloatOutput {
+     }
+ }
+ 
+-#[cfg(test)]
+-mod tests {
++#[cfg(feature = "test")]
++pub(crate) mod probe_tests {
+     use datafusion::execution::memory_pool::GreedyMemoryPool;
+     use datatypes::arrow::array::{
+         ArrayRef, BinaryArray, DictionaryArray, Float64Array, TimestampMillisecondArray,
+@@ -272,8 +275,7 @@ mod tests {
+ 
+     use super::*;
+ 
+-    #[tokio::test]
+-    async fn merge_dense_and_dictionary_keys_with_deletes() {
++    pub(crate) async fn merge_dense_and_dictionary_keys_with_deletes() {
+         let batch =
+             |timestamps: Vec<i64>, sequence: Vec<u64>, ops: Vec<u8>, values: Vec<Option<f64>>| {
+                 RecordBatch::try_from_iter([
+diff --git a/src/mito2/src/read/series_scan/prepared.rs b/src/mito2/src/read/series_scan/prepared.rs
+index aae9d59..87b8d85 100644
+--- a/src/mito2/src/read/series_scan/prepared.rs
++++ b/src/mito2/src/read/series_scan/prepared.rs
+@@ -1019,7 +1019,7 @@ impl ColumnarPreparedSource {
+                 ]);
+                 return;
+             }
+-            let mut sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
++            let sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
+                 .map(|stream| Box::pin(stream.and_then(|page| async move { page.into_flat() })) as _)
+                 .collect();
+             let mut merged = if let Some(schema) = sample_schema {
+@@ -1329,7 +1329,7 @@ fn sample_series_by_projection(
+     RecordBatch::try_new(target.clone(), arrays).context(NewRecordBatchSnafu)
+ }
+ 
+-fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
++pub(crate) fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
+     const SHARED_SIZES: usize = 13;
+     const SHARED_ROWS: usize = 1 << (SHARED_SIZES - 1);
+     // Arrow accounts each slice's full capacity. A power-of-two bucket shares
+diff --git a/src/mito2/src/series_index/samples/reader.rs b/src/mito2/src/series_index/samples/reader.rs
+index c48fc9a..bfd47bd 100644
+--- a/src/mito2/src/series_index/samples/reader.rs
++++ b/src/mito2/src/series_index/samples/reader.rs
+@@ -689,6 +689,8 @@ impl SamplesFormatReader for SamplesReader {
+             let mut decoder = codec::PayloadDecoder::default();
+             let mut scratch = ReadScratch::for_stream();
+             let mut selected_blocks = Vec::new();
++            let canonical_keys = cfg!(feature = "test")
++                && std::env::var_os("MITO_BENCH_CANONICAL_SAMPLE_KEYS").is_some();
+             let borrow_pages = cfg!(feature = "test")
+                 && std::env::var_os("MITO_BENCH_DENSE_BORROW_PAGES").is_some();
+             // Only the consumer identity is hoisted: a reservation still belongs to one block's
+@@ -817,7 +819,7 @@ impl SamplesFormatReader for SamplesReader {
+                             // coarse identifier. Pruned blocks never load one, and every key this
+                             // page selects was already fetched in one merged read.
+                             let key_id = (block.key.offset, block.key.length);
+-                            let mut owner = false;
++                            let mut owner = None;
+                             if selected_blocks[block_index] {
+                                 if let std::collections::hash_map::Entry::Vacant(slot) =
+                                     group_keys.entry(key_id)
+@@ -885,9 +887,9 @@ impl SamplesFormatReader for SamplesReader {
+                                     }
+                                 }
+                                 loaded_key = Some(order);
+-                                owner = owns(key.bytes(), &request);
++                                owner = selected_key(key, &request, canonical_keys);
+                             }
+-                            let batch = if owner {
++                            let batch = if let Some(key) = owner {
+                                 if !keys_only && block_index >= prefetched.end {
+                                     // Release the previous window before reserving the next one.
+                                     drop(std::mem::take(&mut prefetched));
+@@ -905,18 +907,13 @@ impl SamplesFormatReader for SamplesReader {
+                                 }
+                                 *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
+                                 read_block(&payload, block, &manifest, &request, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
++                                    .map(|(batch, reservation)| (batch, reservation, key))
+                             } else { None };
+-                            // The block's payload slices are shared with the read-ahead window and
+-                            // the group cache, so they are dropped before the yield: the block's
+-                            // reservation is then the only charge alive with the batch.
++                            // Release scratch buffers before yielding the block. The selected
++                            // canonical key remains pinned by the request's exact key set.
+                             scratch.release();
+-                            if let Some((batch, _reservation)) = batch {
+-                                // Charge the key bytes before handing a shared reference to the
+-                                // batch. The batch may outlive the cached key reference.
+-                                let key = group_keys
+-                                    .get(&key_id)
+-                                    .ok_or_else(|| invalid("missing sample key"))?
+-                                    .clone();
++                            if let Some((batch, _reservation, key)) = batch {
++                                let key = key.clone();
+                                 *metrics.counts.entry("batches").or_default() += 1;
+                                 *metrics.counts.entry("output_rows").or_default() += batch.num_rows() as u64;
+                                 // The block's key is emitted once, not once per row.
+@@ -1027,11 +1024,18 @@ async fn load_groups(
+ 
+ /// Every block records the exact series key that owns its rows. A coarse identifier
+ /// match is not ownership: a colliding partner shares the identifier.
+-fn owns(key: &[u8], request: &SamplesReadRequest) -> bool {
+-    request
+-        .keys
+-        .as_ref()
+-        .is_none_or(|selection| selection.keys.contains(key))
++fn selected_key<'a>(
++    key: &'a ExactSeriesKey,
++    request: &'a SamplesReadRequest,
++    canonical: bool,
++) -> Option<&'a ExactSeriesKey> {
++    match &request.keys {
++        None => Some(key),
++        Some(selection) => selection
++            .keys
++            .get(key.bytes())
++            .map(|selected| if canonical { selected } else { key }),
++    }
+ }
+ 
+ /// Retained bytes per cached key beyond the key bytes themselves: the key wrapper and the
+@@ -2399,6 +2403,38 @@ async fn prefetch_blocks(
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn canonical_sample_key_reuses_selected_bytes_without_matching_collisions() {
++        use crate::series_index::format::ExactSeriesSelection;
++
++        let id = MetricSeriesId {
++            table_id: 1,
++            tsid: 7,
++        };
++        let make_key =
++            |bytes| ExactSeriesKey::from_ipc_directory(id, bytes::Bytes::copy_from_slice(bytes));
++        let selected = make_key(b"selected");
++        let stored = make_key(b"selected");
++        let collision = make_key(b"collision");
++        assert!(!std::ptr::eq(selected.bytes(), stored.bytes()));
++        let request = SamplesReadRequest {
++            keys: Some(Arc::new(ExactSeriesSelection::from(BTreeSet::from([
++                selected.clone(),
++            ])))),
++            ..Default::default()
++        };
++        assert!(std::ptr::eq(
++            selected_key(&stored, &request, true).unwrap().bytes(),
++            selected.bytes(),
++        ));
++        assert!(std::ptr::eq(
++            selected_key(&stored, &request, false).unwrap().bytes(),
++            stored.bytes(),
++        ));
++        assert!(selected_key(&collision, &request, true).is_none());
++        assert!(selected_key(&collision, &request, false).is_none());
++    }
++
+     #[test]
+     fn coalesces_bounded_gaps_and_caps_reads() {
+         assert_eq!(vec![0..24], merge_read_ranges(&[0..4, 4..8, 8..12, 20..24]));
+diff --git a/src/mito2/src/test_util.rs b/src/mito2/src/test_util.rs
+index d4aa982..688e1c7 100644
+--- a/src/mito2/src/test_util.rs
++++ b/src/mito2/src/test_util.rs
+@@ -2491,3 +2491,169 @@ pub async fn verify_narthex_series_fixture(
+     let reader = ColumnarReader::open(store, handle, "").await.unwrap();
+     assert!(reader.read_full_keys().try_next().await.unwrap().is_some());
+ }
++
++/// Opens the actual dense and IPC sample streams used by the native merge microbenchmark.
++#[derive(Clone)]
++pub struct ProbeExactKeys(Arc<crate::series_index::format::ExactSeriesSelection>);
++
++impl ProbeExactKeys {
++    pub fn len(&self) -> usize {
++        self.0.keys.len()
++    }
++}
++
++pub async fn bench_native_raw_inputs(
++    root: &std::path::Path,
++    files: Vec<crate::sst::file::FileMeta>,
++    table: u32,
++    direct: bool,
++    keys: ProbeExactKeys,
++) -> crate::error::Result<
++    futures::stream::BoxStream<'static, crate::error::Result<datatypes::series::raw::RawSeriesChunk>>,
++> {
++    use crate::read::flat_merge::raw_output::{RawInput, RawInputStream};
++    use datatypes::arrow::array::ArrayRef;
++    use datatypes::arrow::buffer::Buffer;
++    use datatypes::arrow::datatypes::{DataType, Field, Schema};
++    use datatypes::arrow::record_batch::RecordBatch;
++    use datafusion::execution::memory_pool::GreedyMemoryPool;
++    use futures::TryStreamExt;
++    use snafu::ResultExt;
++    use store_api::storage::consts::{OP_TYPE_COLUMN_NAME, SEQUENCE_COLUMN_NAME};
++
++    use crate::cache::{CacheManager, CacheStrategy};
++    use crate::error::{NewRecordBatchSnafu, OpenDalSnafu};
++    use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
++    use crate::series_index::samples::reader::SamplesReader;
++    use crate::sst::file::FileHandle;
++    use crate::sst::file_purger::NoopFilePurger;
++
++    let store =
++        ObjectStore::new(Fs::default().root(root.to_str().unwrap())).context(OpenDalSnafu)?;
++    let cache = CacheStrategy::EnableAll(Arc::new(
++        CacheManager::builder()
++            .sst_meta_cache_size(64 * 1024 * 1024)
++            .page_cache_size(256 * 1024 * 1024)
++            .build(),
++    ));
++    let keys = Some(keys.0);
++    let mut streams: Vec<RawInputStream> = Vec::new();
++    let mut output = None;
++    for file in files {
++        let reader = SamplesReader::open_cached(
++            store.clone(),
++            FileHandle::new(file, Arc::new(NoopFilePurger)),
++            "",
++            cache.columnar_metadata(),
++        )
++        .await?;
++        let names = [
++            "greptime_value",
++            "greptime_timestamp",
++            SEQUENCE_COLUMN_NAME,
++            OP_TYPE_COLUMN_NAME,
++        ];
++        let schema = reader.schema();
++        let primary = Field::new(
++            "__primary_key",
++            DataType::Dictionary(Box::new(DataType::UInt32), Box::new(DataType::Binary)),
++            false,
++        );
++        let fields = vec![
++            schema.field_with_name(names[0]).unwrap().clone(),
++            schema.field_with_name(names[1]).unwrap().clone(),
++            primary,
++            schema.field_with_name(names[2]).unwrap().clone(),
++            schema.field_with_name(names[3]).unwrap().clone(),
++        ];
++        let output_schema = Arc::new(Schema::new(fields));
++        if let Some(existing) = &output {
++            assert_eq!(existing, &output_schema);
++        }
++        output = Some(output_schema.clone());
++        let mut source = reader.read(SamplesReadRequest {
++            table_id: Some(table),
++            page_batches: true,
++            keys: keys.clone(),
++            projection: names.into_iter().map(str::to_owned).collect(),
++            ..Default::default()
++        })?;
++        streams.push(Box::pin(async_stream::try_stream! {
++            while let Some(sample) = source.try_next().await? {
++                let (batch, dictionary): (_, ArrayRef) = match sample {
++                    SamplesBatch::Page(batch) => {
++                        let dictionary = batch.column_by_name("__primary_key").unwrap().clone();
++                        (batch, dictionary)
++                    }
++                    SamplesBatch::Series { batch, key } if direct => {
++                        let key = Buffer::from(key.shared_bytes());
++                        yield RawInput::Dense { batch, key, columns: [0, 1, 2, 3] };
++                        continue;
++                    }
++                    SamplesBatch::Series { batch, key } => {
++                        let dictionary = crate::read::series_scan::prepared::sample_key_array(
++                            Buffer::from(key.shared_bytes()),
++                            batch.num_rows(),
++                        )?;
++                        (batch, dictionary)
++                    }
++                };
++                yield RawInput::Flat(RecordBatch::try_new(output_schema.clone(), vec![
++                    batch.column_by_name(names[0]).unwrap().clone(),
++                    batch.column_by_name(names[1]).unwrap().clone(),
++                    dictionary,
++                    batch.column_by_name(names[2]).unwrap().clone(),
++                    batch.column_by_name(names[3]).unwrap().clone(),
++                ]).context(NewRecordBatchSnafu)?);
++            }
++        }));
++    }
++    Ok(crate::read::flat_merge::raw_output::merge_raw_float(
++        streams,
++        1024,
++        Arc::new(GreedyMemoryPool::new(512 * 1024 * 1024)),
++    ))
++}
++
++
++pub async fn exercise_raw_input_mixed_keys() {
++    crate::read::flat_merge::raw_output::probe_tests::merge_dense_and_dictionary_keys_with_deletes().await;
++}
++
++pub async fn read_probe_exact_keys(
++    root: &std::path::Path,
++    files: Vec<crate::sst::file::FileMeta>,
++    table: u32,
++) -> crate::error::Result<ProbeExactKeys>
++{
++    use crate::cache::{CacheManager, CacheStrategy};
++    use crate::error::OpenDalSnafu;
++    use crate::series_index::format::{SamplesFormatReader, SamplesReadRequest};
++    use crate::series_index::samples::reader::SamplesReader;
++    use crate::sst::file::FileHandle;
++    use crate::sst::file_purger::NoopFilePurger;
++    use futures::TryStreamExt;
++    use snafu::ResultExt;
++
++    let store =
++        ObjectStore::new(Fs::default().root(root.to_str().unwrap())).context(OpenDalSnafu)?;
++    let cache = CacheStrategy::EnableAll(Arc::new(CacheManager::builder().build()));
++    let mut keys = std::collections::BTreeSet::new();
++    for file in files {
++        let reader = SamplesReader::open_cached(
++            store.clone(),
++            FileHandle::new(file, Arc::new(NoopFilePurger)),
++            "",
++            cache.columnar_metadata(),
++        )
++        .await?;
++        let mut batches = reader.read(SamplesReadRequest {
++            table_id: Some(table),
++            ..Default::default()
++        })?;
++        while let Some(batch) = batches.try_next().await? {
++            keys.insert(batch.into_key().expect("expected an exact key"));
++        }
++    }
++    Ok(ProbeExactKeys(Arc::new(keys.into())))
++}
