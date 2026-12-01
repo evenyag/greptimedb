@@ -383,12 +383,16 @@ fn flush_batch(
         };
         kernel(&batch, &mut pending.columns[index]);
     }
-    for (offset, &grid_index) in pending.indices.iter().enumerate() {
-        row.clear();
-        for column in &pending.columns {
-            row.push(column[offset].map(GridSample::Float));
+    if let [column] = pending.columns.as_slice() {
+        output.push_single_float_rows(&pending.indices, column)?;
+    } else {
+        for (offset, &grid_index) in pending.indices.iter().enumerate() {
+            row.clear();
+            for column in &pending.columns {
+                row.push(column[offset].map(GridSample::Float));
+            }
+            output.push_samples(grid_index, row)?;
         }
-        output.push_samples(grid_index, row)?;
     }
     pending.clear_points();
     Ok(())

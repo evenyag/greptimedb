@@ -502,6 +502,44 @@ fn a_prefix_flush_hands_out_the_whole_buffer_and_ends_nothing() {
     assert_eq!(run_ranges(&next), vec![(0, 1)]);
 }
 
+#[test]
+fn float_batches_keep_sparse_positions_and_existing_histograms() {
+    let mut builder = GridSeriesBuilder::try_new(grid_schema(1, 10)).unwrap();
+    let histogram =
+        OwnedHistogram::parse("0/0/0/3ff0000000000000/3ff0000000000000/0/1_1/3ff0000000000000///");
+    let histogram = FloatHistogram::try_from_view(&histogram.view()).unwrap();
+    builder
+        .push_samples(0, &[Some(GridSample::Histogram(Box::new(histogram)))])
+        .unwrap();
+    builder
+        .push_single_float_rows(&[1, 2, 4, 5, 7], &[None, Some(-0.0), None, Some(4.0), None])
+        .unwrap();
+    assert!(builder.push(7, &[Some(1.0)]).is_err());
+    assert!(
+        builder
+            .push_single_float_rows(&[9, 8], &[Some(1.0), None])
+            .is_err()
+    );
+    let prefix = builder.take_buffered(metric(0)).unwrap().unwrap();
+    assert_eq!(run_ranges(&prefix), vec![(0, 1), (2, 1), (5, 1)]);
+    let field = prefix.fields.get(0).unwrap();
+    assert!(matches!(field.sample(0), SampleRef::Histogram(_)));
+    assert!(
+        matches!(field.sample(1), SampleRef::Float(value) if value.to_bits() == (-0.0f64).to_bits())
+    );
+    assert!(matches!(field.sample(2), SampleRef::Float(4.0)));
+
+    builder
+        .push_single_float_rows(&[8, 9], &[None, Some(5.0)])
+        .unwrap();
+    let suffix = builder.finish(metric(0)).unwrap().unwrap();
+    assert_eq!(run_ranges(&suffix), vec![(9, 1)]);
+    assert!(matches!(
+        suffix.fields.get(0).unwrap().sample(0),
+        SampleRef::Float(5.0)
+    ));
+}
+
 /// A push whose values are all missing holds no row, so it neither opens nor widens a run.
 #[test]
 fn an_all_missing_push_holds_no_row() {

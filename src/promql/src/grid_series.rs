@@ -221,6 +221,56 @@ impl GridSeriesBuilder {
         Ok(())
     }
 
+    /// Appends a single-field float batch without building a per-row sample wrapper.
+    pub(crate) fn push_single_float_rows(
+        &mut self,
+        indices: &[usize],
+        values: &[Option<f64>],
+    ) -> Result<()> {
+        if self.schema.fields.len() != 1 || indices.len() != values.len() {
+            return Err(DataFusionError::Execution(
+                "invalid single-field grid batch".into(),
+            ));
+        }
+        let (Some(&first), Some(&last)) = (indices.first(), indices.last()) else {
+            return Ok(());
+        };
+        if first < self.next
+            || last >= self.grid.spec().len as usize
+            || indices.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err(DataFusionError::Execution(
+                "grid batch indices must increase within the grid".into(),
+            ));
+        }
+        self.next = last + 1;
+        let mut rows = indices
+            .iter()
+            .copied()
+            .zip(values.iter().copied())
+            .filter_map(|(index, value)| value.map(|value| (index, value)));
+        let Some((index, value)) = rows.next() else {
+            return Ok(());
+        };
+        if self.fields.is_empty() {
+            self.fields.push(FieldBuilder::new(0));
+        }
+        let field = &mut self.fields[0];
+        let before = self.indices.len();
+        self.indices.push(index);
+        field.values.push(value);
+        for (index, value) in rows {
+            self.indices.push(index);
+            field.values.push(value);
+        }
+        let written = self.indices.len() - before;
+        field.nulls.append_n_non_nulls(written);
+        if let Some(column) = &mut field.histograms {
+            column.indices.resize(column.indices.len() + written, None);
+        }
+        Ok(())
+    }
+
     /// Like [`GridSeriesBuilder::push`], with native histogram values.
     pub(crate) fn push_samples(
         &mut self,
