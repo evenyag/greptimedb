@@ -596,18 +596,6 @@ async fn decode_column_chunk(
     last: u64,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<Decoded> {
-    let integer = column.name == TSID_COLUMN || column.name == ROW_COUNT_COLUMN;
-    let expected = if integer {
-        codec::INTEGER
-    } else {
-        codec::DICTIONARY
-    };
-    if column.payload.encoding != expected {
-        return Err(unsupported(format!(
-            "series column encoding {} for {}",
-            column.payload.encoding, column.name
-        )));
-    }
     let timer = metrics.timer("columnar_series_fetch_wall");
     let range = column.payload.offset..column.payload.end()?;
     let (bytes, reads, fetched) = if let Some((mut bytes, stats)) = area
@@ -627,9 +615,33 @@ async fn decode_column_chunk(
     drop(timer);
     *metrics.counts.entry("series_column_reads").or_default() += reads;
     *metrics.bytes.entry("series_payload_fetched").or_default() += fetched;
-    let started = Instant::now();
-    let bytes = column.payload.unpack(&bytes)?;
-    let result = if integer {
+    let timer = metrics.timer("columnar_series_decode");
+    let decoded = decode_column_bytes(column, rows, first, last, &bytes);
+    drop(timer);
+    decoded
+}
+
+fn decode_column_bytes(
+    column: &Column,
+    rows: usize,
+    first: u64,
+    last: u64,
+    bytes: &[u8],
+) -> Result<Decoded> {
+    let integer = column.name == TSID_COLUMN || column.name == ROW_COUNT_COLUMN;
+    let expected = if integer {
+        codec::INTEGER
+    } else {
+        codec::DICTIONARY
+    };
+    if column.payload.encoding != expected {
+        return Err(unsupported(format!(
+            "series column encoding {} for {}",
+            column.payload.encoding, column.name
+        )));
+    }
+    let bytes = column.payload.unpack(bytes)?;
+    if integer {
         let values = codec::decode_integers(&bytes, rows)?;
         if column.name == TSID_COLUMN {
             // Rows are ordered by exact key, so their coarse TSIDs are non-decreasing:
@@ -666,9 +678,7 @@ async fn decode_column_chunk(
             "series dictionary bounds mismatch",
         )?;
         Ok(Decoded::Strings(dictionary))
-    };
-    metrics.add_elapsed("columnar_series_decode", started.elapsed());
-    result
+    }
 }
 
 async fn read_integers(
@@ -724,6 +734,77 @@ async fn get_query_column(
         .await;
     }
     get_column(area, block, name, metrics).await.map(Arc::new)
+}
+
+/// Fetches the projected chunks of one selected block together. Filter columns are
+/// still evaluated before this I/O, so a nonmatching block reads no projected tags.
+async fn prefetch_projection(
+    area: &PartArea,
+    block: &Block,
+    projection: &[String],
+    decoded: &mut HashMap<String, Arc<Decoded>>,
+    metrics: &mut ColumnarReadMetrics,
+) -> Result<()> {
+    const CHUNK_LIMIT: usize = 64;
+    const BYTE_LIMIT: u64 = 512 * 1024;
+    let mut columns = Vec::new();
+    let mut ranges = Vec::new();
+    let mut bytes = 0_u64;
+    for column in &block.columns {
+        if decoded.contains_key(&column.name)
+            || !projection.contains(&column.name)
+            || column.name == TABLE_ID_COLUMN
+        {
+            continue;
+        }
+        let range = column.payload.offset..column.payload.end()?;
+        bytes += range.end - range.start;
+        if bytes > BYTE_LIMIT || columns.len() == CHUNK_LIMIT {
+            break;
+        }
+        columns.push(column);
+        ranges.push(range);
+    }
+    if columns.len() <= 1 {
+        return Ok(());
+    }
+    let timer = metrics.timer("columnar_series_fetch_wall");
+    let (payloads, read_count, fetched) = match area.cached_ranges(&ranges, None).await? {
+        Some((payloads, stats)) => (
+            payloads,
+            u64::from(stats.loaded_bytes > 0),
+            stats.loaded_bytes,
+        ),
+        None => {
+            let payloads = area.reader.fetch(ranges).await.context(OpenDalSnafu)?;
+            let fetched = payloads.iter().map(|bytes| bytes.len() as u64).sum();
+            (payloads, 1, fetched)
+        }
+    };
+    drop(timer);
+    require(
+        payloads.len() == columns.len(),
+        "series projection range count mismatch",
+    )?;
+    *metrics.counts.entry("series_column_reads").or_default() += read_count;
+    *metrics.bytes.entry("series_payload_fetched").or_default() += fetched;
+    *metrics
+        .counts
+        .entry("series_projection_columns")
+        .or_default() += columns.len() as u64;
+    let timer = metrics.timer("columnar_series_decode");
+    for (column, payload) in columns.into_iter().zip(payloads) {
+        let decoded_column = decode_column_bytes(
+            column,
+            block.rows as usize,
+            block.first,
+            block.last,
+            &payload,
+        )?;
+        decoded.insert(column.name.clone(), Arc::new(decoded_column));
+    }
+    drop(timer);
+    Ok(())
 }
 
 async fn read_block(
@@ -795,6 +876,12 @@ async fn read_block(
     }
     if selected.is_empty() {
         return Ok(None);
+    }
+    if cfg!(feature = "test")
+        && std::env::var_os("MITO_BENCH_BATCH_SERIES_PROJECTION").is_some()
+        && std::env::var_os("MITO_BENCH_DECODED_SERIES_COLUMNS").is_none()
+    {
+        prefetch_projection(area, block, &request.projection, &mut decoded, metrics).await?;
     }
     let mut columns = Vec::with_capacity(request.projection.len());
     for name in &request.projection {
