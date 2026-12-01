@@ -6,6 +6,7 @@ The buffered-run configuration lowered warm mean latency by **3.7–14.6%** on a
 - [Previous versus final Narthex build](previous-build.md)
 - [Same-binary passthrough flag comparison](merge-flag.md)
 - [Targeted IPC byte cache replay](ipc-cache.md)
+- [Targeted query parallelism replay](parallelism.md)
 - [Cold and warm scan stages](scan-stages.md)
 - [Earlier scan stages for all 12 queries and index coverage](earlier-stage-breakdown.md)
 - [Warm PromQL operator timings](warm-operator-timings.md)
