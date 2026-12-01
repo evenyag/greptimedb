@@ -26,6 +26,7 @@ use common_telemetry::debug;
 use datatypes::arrow::array::{
     Array, ArrayRef, AsArray, BinaryBuilder, Int64Array, PrimitiveArray, UInt32Array, UInt64Array,
 };
+use datatypes::arrow::buffer::Buffer;
 use datatypes::arrow::compute::interleave;
 use datatypes::arrow::datatypes::{
     ArrowNativeType, ArrowPrimitiveType, BinaryType, DataType, Float64Type, Int64Type, SchemaRef,
@@ -683,9 +684,56 @@ impl<T: NodeCmp> MergeAlgo<T> {
 
 // TODO(yingwen): Further downcast and store arrays in this struct.
 /// Columns to compare for a [RecordBatch].
+enum SortKeys {
+    Dictionary {
+        indices: PrimaryKeyArray,
+        values: BinaryArray,
+    },
+    /// A dense samples block already supplies its exact key separately.
+    Uniform(Buffer),
+}
+
+impl SortKeys {
+    fn data(&self) -> &[u8] {
+        match self {
+            Self::Dictionary { values, .. } => values.value_data(),
+            Self::Uniform(key) => key.as_slice(),
+        }
+    }
+
+    fn byte_range(&self, row: usize) -> Range<usize> {
+        match self {
+            Self::Dictionary { indices, values } => {
+                let key = indices.keys().value(row) as usize;
+                let offsets = values.value_offsets();
+                offsets[key].as_usize()..offsets[key + 1].as_usize()
+            }
+            Self::Uniform(key) => 0..key.len(),
+        }
+    }
+
+    fn run(&self, row: usize, end: usize) -> (Buffer, usize) {
+        match self {
+            Self::Dictionary { indices, values } => {
+                let key_index = indices.keys().value(row);
+                let end = row
+                    + indices.keys().values()[row..end]
+                        .iter()
+                        .take_while(|&&index| index == key_index)
+                        .count();
+                let range = self.byte_range(row);
+                (
+                    values.values().slice_with_length(range.start, range.len()),
+                    end,
+                )
+            }
+            Self::Uniform(key) => (key.clone(), end),
+        }
+    }
+}
+
 struct SortColumns {
-    primary_key: PrimaryKeyArray,
-    primary_key_values: BinaryArray,
+    keys: SortKeys,
     timestamp: Int64Array,
     sequence: UInt64Array,
     #[cfg(test)]
@@ -757,8 +805,10 @@ impl SortColumns {
             .clone();
 
         Ok(Self {
-            primary_key,
-            primary_key_values,
+            keys: SortKeys::Dictionary {
+                indices: primary_key,
+                values: primary_key_values,
+            },
             timestamp,
             sequence,
             #[cfg(test)]
@@ -768,16 +818,14 @@ impl SortColumns {
 
     fn primary_key_at(&self, index: usize) -> &[u8] {
         let range = self.primary_key_range_at(index);
-        &self.primary_key_values.value_data()[range]
+        &self.keys.data()[range]
     }
 
     fn primary_key_range_at(&self, index: usize) -> Range<usize> {
         #[cfg(test)]
         self.primary_key_lookups
             .set(self.primary_key_lookups.get() + 1);
-        let key = self.primary_key.keys().value(index) as usize;
-        let offsets = self.primary_key_values.value_offsets();
-        offsets[key].as_usize()..offsets[key + 1].as_usize()
+        self.keys.byte_range(index)
     }
 
     #[cfg(test)]
@@ -871,7 +919,7 @@ impl RowCursor {
     }
 
     fn first_primary_key(&self) -> &[u8] {
-        &self.columns.primary_key_values.value_data()[self.primary_key_range.clone()]
+        &self.columns.keys.data()[self.primary_key_range.clone()]
     }
 
     fn first_timestamp(&self) -> i64 {

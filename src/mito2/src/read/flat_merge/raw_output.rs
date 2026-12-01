@@ -14,20 +14,103 @@
 
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryPool};
 
-use super::{
-    Arc, Array, BoxedRecordBatchStream, MergeAlgo, Result, ResultExt, StreamNode, TryStreamExt,
-    time_index_column_index, try_stream,
-};
+use super::{Arc, Array, MergeAlgo, Result, ResultExt, TryStreamExt, try_stream};
 use crate::error::ScanMemoryExhaustedSnafu;
+
+pub(crate) type RawInputStream = futures::stream::BoxStream<'static, Result<RawInput>>;
+
+pub(crate) enum RawInput {
+    Flat(super::RecordBatch),
+    Dense {
+        batch: super::RecordBatch,
+        key: Buffer,
+        /// Sample value, time, sequence and operation slots in the projection.
+        columns: [usize; 4],
+    },
+}
+
+impl RawInput {
+    pub(crate) fn into_flat(self) -> Result<super::RecordBatch> {
+        match self {
+            Self::Flat(batch) => Ok(batch),
+            Self::Dense { .. } => super::InvalidRecordBatchSnafu {
+                reason: "typed samples require raw merge output".to_string(),
+            }
+            .fail(),
+        }
+    }
+
+    fn batch(&self) -> &super::RecordBatch {
+        match self {
+            Self::Flat(batch) | Self::Dense { batch, .. } => batch,
+        }
+    }
+
+    fn columns(&self) -> [usize; 4] {
+        match self {
+            Self::Flat(_) => [0, 1, 3, 4],
+            Self::Dense { columns, .. } => *columns,
+        }
+    }
+
+    fn sort_columns(&self) -> Result<super::SortColumns> {
+        match self {
+            Self::Flat(batch) => super::SortColumns::try_new(batch),
+            Self::Dense {
+                batch,
+                key,
+                columns,
+            } => {
+                let (timestamp, _) = super::timestamp_array_to_primitive(batch.column(columns[1]))
+                    .ok_or_else(|| {
+                        super::InvalidRecordBatchSnafu {
+                            reason: "invalid prepared sample timestamp".to_string(),
+                        }
+                        .build()
+                    })?;
+                let sequence = batch
+                    .column(columns[2])
+                    .as_any()
+                    .downcast_ref::<super::UInt64Array>()
+                    .ok_or_else(|| {
+                        super::InvalidRecordBatchSnafu {
+                            reason: "invalid prepared sample sequence".to_string(),
+                        }
+                        .build()
+                    })?
+                    .clone();
+                Ok(super::SortColumns {
+                    keys: super::SortKeys::Uniform(key.clone()),
+                    timestamp,
+                    sequence,
+                    #[cfg(test)]
+                    primary_key_lookups: super::Cell::new(0),
+                })
+            }
+        }
+    }
+}
+
+type RawNode = super::GenericNode<RawInputStream>;
+
+async fn advance(node: &mut RawNode) -> Result<Option<RawInput>> {
+    node.cursor = None;
+    while let Some(page) = node.iter.try_next().await? {
+        if page.batch().num_rows() != 0 {
+            node.cursor = Some(super::RowCursor::new(page.sort_columns()?));
+            return Ok(Some(page));
+        }
+    }
+    Ok(None)
+}
 
 /// Prototype output for a prepared single-float LastRow scan. It reuses the flat
 /// merge winner tree and range selection and emits the surviving typed rows.
 pub(crate) fn merge_raw_float(
-    inputs: Vec<BoxedRecordBatchStream>,
+    inputs: Vec<RawInputStream>,
     batch_size: usize,
     pool: Arc<dyn MemoryPool>,
 ) -> futures::stream::BoxStream<'static, Result<datatypes::series::raw::RawSeriesChunk>> {
-    use crate::sst::parquet::flat_format::op_type_column_index;
     use datatypes::arrow::array::{Float64Array, TimestampMillisecondArray, UInt8Array};
 
     Box::pin(try_stream! {
@@ -37,11 +120,11 @@ pub(crate) fn merge_raw_float(
         );
         chunks.try_grow(output_bytes).context(ScanMemoryExhaustedSnafu)?;
         let key_charge = MemoryConsumer::new("PreparedRawMergeKey").register(&pool);
-        let mut pages = vec![None; inputs.len()];
+        let mut pages: Vec<_> = (0..inputs.len()).map(|_| None).collect();
         let mut nodes = Vec::with_capacity(inputs.len());
         for (node_index, iter) in inputs.into_iter().enumerate() {
-            let mut node = StreamNode { node_index, iter, cursor: None };
-            let batch = node.advance_batch().await?;
+            let mut node = RawNode { node_index, iter, cursor: None };
+            let batch = advance(&mut node).await?;
             if batch.is_some() {
                 pages[node_index] = batch;
                 nodes.push(node);
@@ -72,23 +155,16 @@ pub(crate) fn merge_raw_float(
             let start = cursor.offset;
             let source_id = winner.node_index;
             let page = pages[source_id].as_ref().unwrap();
-            let num_columns = page.num_columns();
-            let value = page.column(0).as_any().downcast_ref::<Float64Array>().unwrap();
-            let time = page.column(time_index_column_index(num_columns)).as_any()
+            let [value_column, time_column, _, operation_column] = page.columns();
+            let batch = page.batch();
+            let value = batch.column(value_column).as_any().downcast_ref::<Float64Array>().unwrap();
+            let time = batch.column(time_column).as_any()
                 .downcast_ref::<TimestampMillisecondArray>().unwrap();
-            let operation = page.column(op_type_column_index(num_columns)).as_any()
+            let operation = batch.column(operation_column).as_any()
                 .downcast_ref::<UInt8Array>().unwrap();
-            let keys = &cursor.columns.primary_key;
-            let key_values = &cursor.columns.primary_key_values;
             let mut row = start;
             while row < start + count {
-                let key_index = keys.keys().value(row);
-                let end = row + keys.keys().values()[row..start + count]
-                    .iter().take_while(|&&index| index == key_index).count();
-                let offsets = key_values.value_offsets();
-                let offset = offsets[key_index as usize] as usize;
-                let length = offsets[key_index as usize + 1] as usize - offset;
-                let key = key_values.values().slice_with_length(offset, length);
+                let (key, end) = cursor.columns.keys.run(row, start + count);
                 if output.key.as_ref() != Some(&key) {
                     if let Some(chunk) = output.emit(true) {
                         yield chunk;
@@ -122,7 +198,7 @@ pub(crate) fn merge_raw_float(
                 let mut node = algo.pop_hot_for_batch_transition().unwrap();
                 pages[source_id] = None;
                 node.cursor = None;
-                pages[source_id] = node.advance_batch().await?;
+                pages[source_id] = advance(&mut node).await?;
                 algo.reheap_after_batch_transition(node);
             } else {
                 let cursor = algo.hottest_mut().unwrap().cursor.as_mut().unwrap();

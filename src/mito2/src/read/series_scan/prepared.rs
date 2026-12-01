@@ -60,6 +60,7 @@ use crate::error::{
     ComputeArrowSnafu, Error, InvalidRecordBatchSnafu, NewRecordBatchSnafu, Result,
 };
 use crate::read::BoxedRecordBatchStream;
+use crate::read::flat_merge::raw_output::{RawInput, RawInputStream};
 use crate::read::scan_region::StreamContext;
 use crate::read::scan_util::PartitionMetrics;
 use crate::read::seq_scan::SeqScan;
@@ -843,7 +844,7 @@ impl ColumnarPreparedSource {
                 .iter()
                 .map(|candidate| candidate.key.clone())
                 .collect::<BTreeSet<_>>()));
-            let mut sources = Vec::<BoxedRecordBatchStream>::new();
+            let mut sources = Vec::<RawInputStream>::new();
             for source in samples.iter() {
                 let candidates = candidates.clone();
                 let range = range.clone();
@@ -895,6 +896,24 @@ impl ColumnarPreparedSource {
                     } else {
                         None
                     };
+                    let direct_columns = if direct_raw
+                        && std::env::var_os("MITO_BENCH_FLAT_RAW_INPUT").is_some()
+                        && time_range_applied
+                        && context.input.snapshot_sequence.is_none()
+                        && context.input.sequence_range.is_none()
+                        && time_filters.is_empty()
+                    {
+                        sample_schema.as_ref().and_then(|target| {
+                            let indices = plan_sample_projection(target, &schema, &projection)?;
+                            match indices.as_slice() {
+                                [Some(value), Some(time), None, Some(sequence), Some(operation)] =>
+                                    Some([*value, *time, *sequence, *operation]),
+                                _ => None,
+                            }
+                        })
+                    } else {
+                        None
+                    };
                     let mut batches = reader.read(SamplesReadRequest {
                         projection,
                         page_batches,
@@ -909,6 +928,26 @@ impl ColumnarPreparedSource {
                         let started = std::time::Instant::now();
                         let adapt_timer = substages.then(|| stage_metrics.timer("sample_adapt_to_flat"));
                         let flat = match samples {
+                            SamplesBatch::Series { batch, key }
+                                if direct_columns.is_some_and(|columns| {
+                                    batch.column(columns[1]).null_count() == 0
+                                        && batch.column(columns[2]).null_count() == 0
+                                }) =>
+                            {
+                                let bytes = batch.get_array_memory_size();
+                                let rows = batch.num_rows() as u64;
+                                let page = RawInput::Dense {
+                                    batch,
+                                    key: Buffer::from(key.shared_bytes()),
+                                    columns: direct_columns.unwrap(),
+                                };
+                                drop(adapt_timer);
+                                *stage_metrics.counts.entry("raw_merge_dense_input_rows").or_default() += rows;
+                                reservation.try_grow(bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
+                                yield page;
+                                reservation.shrink(bytes);
+                                continue;
+                            }
                             SamplesBatch::Page(batch) => sample_page_to_flat(
                                 batch,
                                 sample_schema.as_ref().ok_or_else(|| invalid("missing page merge schema"))?,
@@ -942,18 +981,10 @@ impl ColumnarPreparedSource {
                         if flat.num_rows() == 0 { continue; }
                         let bytes = flat.get_array_memory_size();
                         reservation.try_grow(bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
-                        yield flat;
+                        yield RawInput::Flat(flat);
                         reservation.shrink(bytes);
                     }
                 }));
-            }
-            if cfg!(feature = "test") && sources.len() > 1
-                && std::env::var_os("MITO_BENCH_PARALLEL_SAMPLE_HEADS").is_some()
-            {
-                // The merge already needs a head from every source. Read at most four
-                // concurrently and keep the source order for equal-key tie breaking.
-                // Each generator stays suspended at its head, retaining its reservation.
-                sources = prefetch_sample_heads(sources).await?;
             }
             if direct_raw {
                 let mut merged = crate::read::flat_merge::raw_output::merge_raw_float(
@@ -979,6 +1010,17 @@ impl ColumnarPreparedSource {
                     ("raw_merge_series", series),
                 ]);
                 return;
+            }
+            let mut sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
+                .map(|stream| Box::pin(stream.and_then(|page| async move { page.into_flat() })) as _)
+                .collect();
+            if cfg!(feature = "test") && sources.len() > 1
+                && std::env::var_os("MITO_BENCH_PARALLEL_SAMPLE_HEADS").is_some()
+            {
+                // The merge already needs a head from every source. Read at most four
+                // concurrently and keep the source order for equal-key tie breaking.
+                // Each generator stays suspended at its head, retaining its reservation.
+                sources = prefetch_sample_heads(sources).await?;
             }
             let mut merged = if let Some(schema) = sample_schema {
                 if prefix_merge {
