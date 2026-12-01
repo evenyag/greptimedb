@@ -1532,6 +1532,57 @@ fn load_column_chunk<'a>(
         column.payload.unpack_with_decoder(bytes, decoder)
     }
 }
+#[cfg(feature = "test")]
+fn decoded_float_cache() -> Option<&'static DecodedFloatCache> {
+    static CACHE: std::sync::LazyLock<Option<DecodedFloatCache>> = std::sync::LazyLock::new(|| {
+        std::env::var_os("MITO_BENCH_DECODED_FLOAT_CACHE")?;
+        Some(
+            moka::sync::Cache::builder()
+                .max_capacity(64 * 1024 * 1024)
+                .weigher(|_, values: &ScalarBuffer<f64>| {
+                    (values.len() * size_of::<f64>() + 128) as u32
+                })
+                .build(),
+        )
+    });
+    CACHE.as_ref()
+}
+
+#[cfg(feature = "test")]
+type DecodedFloatCache = moka::sync::Cache<(MetadataPart, u64), ScalarBuffer<f64>>;
+
+/// Reuse whole decoded physical payloads before applying query-dependent row bounds.
+fn decoded_float_values(
+    reader: &PartArea,
+    column: &Column,
+    metrics: &mut ColumnarReadMetrics,
+    decode: impl FnOnce(&mut ColumnarReadMetrics) -> Result<ScalarBuffer<f64>>,
+) -> Result<ScalarBuffer<f64>> {
+    #[cfg(feature = "test")]
+    if column.payload.compression != 0
+        && let Some(cache) = decoded_float_cache()
+        && let Some(part) = reader.sample_payload_part()
+    {
+        let key = (part, column.payload.offset);
+        if let Some(values) = cache.get(&key) {
+            *metrics
+                .counts
+                .entry("dense_decoded_float_cache_hit")
+                .or_default() += 1;
+            return Ok(values);
+        }
+        *metrics
+            .counts
+            .entry("dense_decoded_float_cache_miss")
+            .or_default() += 1;
+        let values = decode(metrics)?;
+        cache.insert(key, values.clone());
+        return Ok(values);
+    }
+    let _ = (reader, column);
+    decode(metrics)
+}
+
 /// Fixed per-column charge `arrow` reports beyond the column's own data.
 ///
 /// `Array::get_array_memory_size` is `size_of::<Self>()` plus the buffer capacities, and
@@ -1874,22 +1925,29 @@ async fn read_block(
                             }
                         }
                     } else if let Some(column) = column {
-                        let payload =
-                            load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
                         let rows = block.rows as usize;
                         if column.nulls == 0 {
-                            let values = {
-                                let _timer = crate::metrics::sample_substage_metrics()
-                                    .then(|| metrics.timer("dense_float_numbers"));
-                                codec::decode_nonnull_float(payload, rows)
-                            }?;
-                            let values = ScalarBuffer::new(
-                                Buffer::from_vec(values),
-                                selected.start,
-                                selected.len(),
-                            );
-                            Arc::new(Float64Array::new(values, None))
+                            let decode =
+                                |metrics: &mut ColumnarReadMetrics| -> Result<ScalarBuffer<f64>> {
+                                    let payload = load_column_chunk(
+                                        &scratch.buffers,
+                                        column,
+                                        decoder,
+                                        metrics,
+                                    )?;
+                                    let _timer = crate::metrics::sample_substage_metrics()
+                                        .then(|| metrics.timer("dense_float_numbers"));
+                                    let values = codec::decode_nonnull_float(payload, rows)?;
+                                    Ok(ScalarBuffer::new(Buffer::from_vec(values), 0, rows))
+                                };
+                            let values = decoded_float_values(reader, column, metrics, decode)?;
+                            Arc::new(Float64Array::new(
+                                values.slice(selected.start, selected.len()),
+                                None,
+                            ))
                         } else {
+                            let payload =
+                                load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
                             let values = {
                                 let _timer = crate::metrics::sample_substage_metrics()
                                     .then(|| metrics.timer("dense_float_numbers"));

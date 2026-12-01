@@ -358,6 +358,15 @@ impl PartArea {
         }
     }
 
+    #[cfg(feature = "test")]
+    pub(crate) fn sample_payload_part(&self) -> Option<MetadataPart> {
+        self.cache.as_ref()?.memory.as_ref()?;
+        Some(MetadataPart {
+            generation: self.generation,
+            part_id: self.part_id,
+        })
+    }
+
     pub(crate) fn series_column(&self, offset: u64) -> Option<(&MetadataCache, MetadataIdentity)> {
         let cache = self.cache.as_ref()?;
         let part = MetadataPart {
