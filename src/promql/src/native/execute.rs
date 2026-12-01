@@ -892,8 +892,7 @@ impl InstantRuntime {
             && self.selection.value == InstantValue::Sample
             && self.selection.lookback_ms >= 0
             && self.schema.fields.len() == 1
-            && let [chunk] = self.chunks.as_slice()
-            && let Some(values) = aligned_float_values(chunk, spec, self.selection.offset_ms)
+            && let Some(values) = aligned_float_values(&self.chunks, spec, self.selection.offset_ms)
         {
             let time = GridRange::try_new(grid, 0, values.len()).map_err(series_error)?;
             let fields = SeriesFields::one(Samples::from_float(values));
@@ -2195,35 +2194,72 @@ impl BroadcastRuntime {
     }
 }
 
-/// Selects a present float at every grid point when the source contains those exact timestamps.
+/// Selects a present float at every grid point when ordered source fragments contain those times.
 fn aligned_float_values(
-    chunk: &RawSeriesChunk,
+    chunks: &[RawSeriesChunk],
     grid: GridSpec,
     offset_ms: i64,
 ) -> Option<Float64Array> {
-    let [field] = chunk.fields.as_slice() else {
-        return None;
-    };
-    let timestamps = chunk.time.as_buffer();
     let len = usize::try_from(grid.len).ok()?;
-    if len == 0 || grid.step_ms <= 0 || field.len() != timestamps.len() {
+    if len == 0 || grid.step_ms <= 0 {
         return None;
     }
-    let start = timestamps
-        .binary_search(&grid.start_ms.checked_sub(offset_ms)?)
-        .ok()?;
-    let selected = timestamps.get(start..start.checked_add(len)?)?;
-    if !selected
-        .windows(2)
-        .all(|pair| pair[0].checked_add(grid.step_ms) == Some(pair[1]))
-    {
-        return None;
+    let mut expected = grid.start_ms.checked_sub(offset_ms)?;
+    let mut values = Vec::new();
+    let mut previous = None;
+    for chunk in chunks {
+        let [field] = chunk.fields.as_slice() else {
+            return None;
+        };
+        let timestamps = chunk.time.as_buffer();
+        if field.len() != timestamps.len() {
+            return None;
+        }
+        let (Some(&first), Some(&last)) = (timestamps.first(), timestamps.last()) else {
+            continue;
+        };
+        if previous.is_some_and(|previous| previous >= first) {
+            return None;
+        }
+        previous = Some(last);
+        if values.len() == len || (values.is_empty() && last < expected) {
+            continue;
+        }
+        let start = if values.is_empty() {
+            timestamps.binary_search(&expected).ok()?
+        } else {
+            if first != expected {
+                return None;
+            }
+            0
+        };
+        let count = (timestamps.len() - start).min(len - values.len());
+        let selected = &timestamps[start..start + count];
+        if !selected
+            .windows(2)
+            .all(|pair| pair[0].checked_add(grid.step_ms) == Some(pair[1]))
+        {
+            return None;
+        }
+        if values.is_empty() {
+            values.reserve_exact(len);
+        }
+        append_present_float_values(&mut values, field, start, count)?;
+        if values.len() != len {
+            expected = selected.last()?.checked_add(grid.step_ms)?;
+        }
     }
+    (values.len() == len).then(|| Float64Array::from(values))
+}
 
-    // The result owns just the selected values, including when a source segment is a small
-    // slice of a larger Arrow allocation.
-    let mut values = Vec::with_capacity(len);
-    let mut skip = start;
+/// The result owns only selected values, including when segments share larger Arrow allocations.
+fn append_present_float_values(
+    values: &mut Vec<f64>,
+    field: &Samples,
+    mut skip: usize,
+    count: usize,
+) -> Option<()> {
+    let end = values.len() + count;
     for segment in field.segments() {
         if skip >= segment.len() {
             skip -= segment.len();
@@ -2232,14 +2268,14 @@ fn aligned_float_values(
         let Some(DenseSamplesRef::Float(array)) = segment.dense() else {
             return None;
         };
-        let count = (segment.len() - skip).min(len - values.len());
+        let count = (segment.len() - skip).min(end - values.len());
         let selected = &array.values()[skip..skip + count];
         if array.null_count() != 0 || selected.iter().any(|&value| is_prometheus_stale_nan(value)) {
             return None;
         }
         values.extend_from_slice(selected);
-        if values.len() == len {
-            return Some(Float64Array::from(values));
+        if values.len() == end {
+            return Some(());
         }
         skip = 0;
     }

@@ -6617,23 +6617,47 @@ fn aligned_float_selector_matches_a_fragmented_source() {
     let mut aligned = executor(&tree, pool());
     aligned.push_raw(InputId::new(0), complete).unwrap();
     let actual = run(&mut aligned);
+    let fragments = [
+        raw_chunk(&schema, &times[..3], &values[..3], false),
+        raw_chunk(&schema, &times[3..], &values[3..], true),
+    ];
+    assert!(super::aligned_float_values(&fragments, out_grid.spec(), 10_000).is_some());
+    let mut fragmented = executor(&tree, pool());
+    for fragment in fragments.iter().cloned() {
+        fragmented.push_raw(InputId::new(0), fragment).unwrap();
+    }
+    let fragmented = run(&mut fragmented);
+    assert!(
+        super::aligned_float_values(
+            &[fragments[1].clone(), fragments[0].clone()],
+            out_grid.spec(),
+            10_000,
+        )
+        .is_none()
+    );
+
+    // The leading null does not affect any selected point but disqualifies the bulk float path.
+    let mut nullable = raw_chunk(&schema, &times, &values, true);
+    nullable.fields = SeriesFields::one(Samples::from_float(Float64Array::from(vec![
+        None,
+        Some(8.0),
+        Some(-0.0),
+        Some(1.0),
+        Some(2.0),
+        Some(3.0),
+        Some(7.0),
+    ])));
+    assert!(
+        super::aligned_float_values(std::slice::from_ref(&nullable), out_grid.spec(), 10_000,)
+            .is_none()
+    );
     let mut generic = executor(&tree, pool());
-    generic
-        .push_raw(
-            InputId::new(0),
-            raw_chunk(&schema, &times[..3], &values[..3], false),
-        )
-        .unwrap();
-    generic
-        .push_raw(
-            InputId::new(0),
-            raw_chunk(&schema, &times[3..], &values[3..], true),
-        )
-        .unwrap();
+    generic.push_raw(InputId::new(0), nullable).unwrap();
     let expected = run(&mut generic);
 
     let selected = decided(&actual);
     assert_eq!(selected, decided(&expected));
+    assert_eq!(selected, decided(&fragmented));
     assert_eq!(
         selected,
         vec![
