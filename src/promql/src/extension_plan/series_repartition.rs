@@ -1227,9 +1227,13 @@ impl SharedExecution {
         // of it has to be held to.
         let declared_ordering = series_frame_ordering(input.schema().as_ref())?;
         let partitions = input.properties().partitioning.partition_count();
-        // Keep the input typed whenever the child supports it. Frame consumers still receive
-        // the same output schema and the router packs the merged publication once.
-        let hand_over = series_execution_plan(input.as_ref());
+        // A raw frame output can pack the merged typed publication directly. State frame
+        // output forwards batches, so it still asks its child for batches.
+        let hand_over = if read == OutputRead::Chunks || content == FrameContent::Raw {
+            series_execution_plan(input.as_ref())
+        } else {
+            None
+        };
         let mut streams = Vec::with_capacity(partitions);
         for child_partition in 0..partitions {
             streams.push(routed_input(
