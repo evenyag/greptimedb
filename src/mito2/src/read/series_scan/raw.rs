@@ -380,25 +380,19 @@ pub(crate) fn make_stream(
                 buffered.push(record.batch);
             }
             if buffered.is_empty() { break; }
-            // Take the rows out of the buffer before processing them, so an early return cannot
-            // replay them. A pending upstream error is reported only after these records, so the
-            // chunks they hold are still yielded first; a coalesced group whose predicate fails
-            // also withholds its `pending` chunk, and the two paths agree on that.
-            let mut group: Vec<RecordBatch> = std::mem::take(&mut buffered);
             buffered_rows = 0;
-            // A group of one record needs no concatenation, and copying it would only add work to
-            // the case coalescing cannot help with.
-            let mut record = if group.len() == 1 {
-                group.pop().expect("group is non-empty")
+            // A group of one record needs no concatenation. Reuse the group
+            // allocation, and release the input arrays before filtering and yielding.
+            let mut record = if buffered.len() == 1 {
+                buffered.pop().expect("group is non-empty")
             } else {
-                match concat_batches(&group[0].schema(), &group) {
+                let result = concat_batches(&buffered[0].schema(), &buffered);
+                buffered.clear();
+                match result {
                     Ok(record) => record,
                     Err(error) => { yield Err(boxed(ComputeArrowSnafu.into_error(error))); return; }
                 }
             };
-            // The concatenated arrays own their buffers, so the source records can go now instead of
-            // staying alive across this round's filtering and per-chunk yields.
-            drop(group);
             // Completion metadata was captured before predicates, so a filtered tail still closes its package.
             for predicate in &predicates {
                 record = match filter::batch_filter(&record, predicate) {
