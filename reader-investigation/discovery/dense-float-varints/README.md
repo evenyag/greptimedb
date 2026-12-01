@@ -15,3 +15,5 @@ Codec timings exclude decompression. The first guard admitted more eight-byte-he
 The first guard was also tested with the optimized Mito scan-and-merge harness. It reduced median latency from 207.30 to 205.36 ms on table 1036 and from 414.59 to 410.65 ms on table 1126. Counts and exact digests matched. The refined guard has codec-level evidence.
 
 [Initial fast path](https://github.com/evenyag/greptimedb/commit/c2719ba) · [Refined guard](https://github.com/evenyag/greptimedb/commit/7a3bf37)
+
+Adding the refined guard to the adjacent-range coalescing build preserved exact outputs. The paired scan-and-merge medians were 196.56 to 196.28 ms on table 1036 and 383.71 to 389.43 ms on table 1126. The next server comparison uses coalescing alone.
