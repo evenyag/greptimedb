@@ -1,0 +1,125 @@
+[
+  {
+    "region_id": 4398046511104,
+    "file_id": "dbe588f0-ea45-4552-8276-91a08e27a92f",
+    "time_range": [
+      {
+        "value": 1742550300000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742562540000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 0,
+    "file_size": 3927215,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 0,
+    "num_row_groups": 0,
+    "sequence": null,
+    "partition_expr": null,
+    "num_series": 0,
+    "format": {
+      "narthex_series_index": {
+        "manifest_size": 3506,
+        "parts": [
+          {
+            "file_size": 3923709
+          }
+        ],
+        "window": {
+          "start": 1742256000,
+          "end": 1742688000,
+          "max_sequence": 166300000
+        }
+      }
+    }
+  },
+  {
+    "region_id": 4398046511104,
+    "file_id": "50a70e50-21a1-4137-a8c8-431646f281c6",
+    "time_range": [
+      {
+        "value": 1742560710000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742565810000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 0,
+    "file_size": 3919371,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 0,
+    "num_row_groups": 0,
+    "sequence": null,
+    "partition_expr": null,
+    "num_series": 0,
+    "format": {
+      "narthex_series_index": {
+        "manifest_size": 3506,
+        "parts": [
+          {
+            "file_size": 3915865
+          }
+        ],
+        "window": {
+          "start": 1742256000,
+          "end": 1742688000,
+          "max_sequence": 210300000
+        }
+      }
+    }
+  },
+  {
+    "region_id": 4398046511104,
+    "file_id": "b234547b-fe0e-45e2-816b-5e0567560103",
+    "time_range": [
+      {
+        "value": 1742550300000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742568930000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 0,
+    "file_size": 3927467,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 0,
+    "num_row_groups": 0,
+    "sequence": null,
+    "partition_expr": null,
+    "num_series": 0,
+    "format": {
+      "narthex_series_index": {
+        "manifest_size": 3506,
+        "parts": [
+          {
+            "file_size": 3923961
+          }
+        ],
+        "window": {
+          "start": 1742256000,
+          "end": 1742688000,
+          "max_sequence": 253400000
+        }
+      }
+    }
+  }
+]
