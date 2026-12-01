@@ -693,6 +693,7 @@ impl SamplesFormatReader for SamplesReader {
             let mut spanning_key: Option<ExactSeriesKey> = None;
             let mut spanning_bytes = 0usize;
             let mut group_id = 0u64;
+            let keys_only = projection.is_empty() && request.start.is_none() && request.end.is_none();
             for part in &manifest.files {
                 let bounds = Bounds { first: part.first, last: part.last, min: part.min_timestamp, max: part.max_timestamp };
                 if !matches(bounds, &request, ids.as_ref()) { adjacent = false; continue; }
@@ -865,12 +866,21 @@ impl SamplesFormatReader for SamplesReader {
                                 owner = owns(key.bytes(), &request);
                             }
                             let batch = if owner {
-                                if block_index >= prefetched.end {
+                                if !keys_only && block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
                                     prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_ref(), &projection, areas, &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
+                                let key_only_block = projection.is_empty()
+                                    && request.start.is_none_or(|start| start <= block.min)
+                                    && request.end.is_none_or(|end| end > block.max);
+                                if key_only_block {
+                                    *metrics.counts.entry("key_only_blocks").or_default() += 1;
+                                    *metrics.counts.entry("key_only_rows").or_default() += u64::from(block.rows);
+                                } else {
+                                    *metrics.counts.entry("sample_payload_rows").or_default() += u64::from(block.rows);
+                                }
                                 *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
                                 read_block(&payload, block, &manifest, &request, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
                             } else { None };
@@ -1554,6 +1564,22 @@ async fn read_block(
     let boundary = request.start.is_some_and(|start| start > block.min)
         || request.end.is_some_and(|end| end <= block.max);
     let needs_time = boundary || projection.contains(&2);
+    let reservation = buffers_consumer
+        .zip(request.memory_pool.as_ref())
+        .map(|(consumer, pool)| consumer.clone_with_new_id().register(pool));
+    let key_bytes =
+        std::mem::size_of::<ExactSeriesKey>() + block.key.length as usize + BUFFER_ALIGNMENT;
+    if !needs_time && projection.is_empty() {
+        if let Some(reservation) = &reservation {
+            reservation
+                .try_grow(key_bytes)
+                .context(crate::error::ScanMemoryExhaustedSnafu)?;
+        }
+        let options = RecordBatchOptions::new().with_row_count(Some(block.rows as usize));
+        let batch = RecordBatch::try_new_with_options(schema, Vec::new(), &options)
+            .context(NewRecordBatchSnafu)?;
+        return Ok(Some((batch, reservation)));
+    }
     let columns: Vec<_> = block
         .columns
         .iter()
@@ -1565,9 +1591,6 @@ async fn read_block(
             _ => false,
         })
         .collect();
-    let reservation = buffers_consumer
-        .zip(request.memory_pool.as_ref())
-        .map(|(consumer, pool)| consumer.clone_with_new_id().register(pool));
     // Stored buffers, decompression, typed values, selection, and Arrow output coexist.
     // Reserve before any payload I/O/allocation. The reservation survives the yield.
     scratch.ranges.clear();
@@ -1582,8 +1605,6 @@ async fn read_block(
     // The block's exact key is returned with the batch, once per block rather than once per
     // row, so it costs one key regardless of how many rows the block holds. Time pruning
     // cannot add output rows, so no per-row term is needed for identity at all.
-    let key_bytes =
-        std::mem::size_of::<ExactSeriesKey>() + block.key.length as usize + BUFFER_ALIGNMENT;
     let bytes = 2 * gap_bytes as usize
         + columns
             .iter()
