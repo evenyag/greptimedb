@@ -193,7 +193,7 @@ pub(crate) fn merge_raw_float(
                         }
                     }
                     output.timestamps.push(timestamp);
-                    output.values.push(value.is_valid(current).then(|| value.value(current)));
+                    output.values.append_option(value.is_valid(current).then(|| value.value(current)));
                 }
                 row = end;
             }
@@ -218,7 +218,7 @@ pub(crate) fn merge_raw_float(
 }
 
 use datatypes::arrow::{
-    array::Float64Array,
+    array::builder::Float64Builder,
     buffer::{Buffer, ScalarBuffer},
 };
 use datatypes::series::{
@@ -232,7 +232,7 @@ struct RawFloatOutput {
     key: Option<Buffer>,
     last_timestamp: Option<i64>,
     timestamps: Vec<i64>,
-    values: Vec<Option<f64>>,
+    values: Float64Builder,
 }
 
 impl RawFloatOutput {
@@ -242,7 +242,7 @@ impl RawFloatOutput {
             key: None,
             last_timestamp: None,
             timestamps: Vec::new(),
-            values: Vec::new(),
+            values: Float64Builder::with_capacity(0),
         }
     }
 
@@ -252,7 +252,7 @@ impl RawFloatOutput {
         }
         let time = RawTimestamps::try_new(ScalarBuffer::from(std::mem::take(&mut self.timestamps)))
             .unwrap();
-        let samples = Samples::from_float(Float64Array::from(std::mem::take(&mut self.values)));
+        let samples = Samples::from_float(self.values.finish());
         Some(RawSeriesChunk {
             primary_key: self.key.clone().unwrap(),
             metric: None,
