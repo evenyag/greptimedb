@@ -2401,14 +2401,14 @@ mod tests {
     #[tokio::test]
     async fn test_merge_reader_buffers_runs_without_reordering_ties() {
         let a = create_test_record_batch(
-            &[b"a"; 16],
+            &[b"a".as_slice(); 16],
             &(0..16).collect::<Vec<_>>(),
             &[10; 16],
             &[OpType::Put; 16],
             &[1; 16],
         );
         let b = create_test_record_batch(
-            &[b"a"; 16],
+            &[b"a".as_slice(); 16],
             &(8..24).collect::<Vec<_>>(),
             &[10; 16],
             &[OpType::Put; 16],

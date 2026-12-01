@@ -2431,9 +2431,6 @@ mod tests {
         scratch
             .buffers
             .insert(0, bytes::Bytes::from_static(b"payload"));
-        scratch
-            .arrays
-            .insert(2, Arc::new(UInt32Array::from(vec![1])) as ArrayRef);
         let ranges = scratch.ranges.capacity();
         let merged = scratch.merged.capacity();
         let buffers = scratch.buffers.capacity();

@@ -1400,12 +1400,11 @@ async fn malformed_framing_and_payload_corruption() {
         bad.root.payload.compression = compression;
         let directory = metadata::encode_directory(&[bad]);
         let (entries, footer) = directory.split_at(metadata::GROUP_BYTES);
-        assert!(
-            metadata::DirectoryFooter::decode(footer)
-                .unwrap()
-                .groups(entries, end as u64)
-                .is_err()
-        );
+        metadata::DirectoryFooter::decode(footer)
+            .unwrap()
+            .validate_index(entries)
+            .unwrap();
+        assert!(metadata::decode_groups(entries, end as u64).is_err());
     }
     let decoded = trailer
         .root
