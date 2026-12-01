@@ -1298,7 +1298,7 @@ async fn aggregate_state_slice_wrappers_remain_charged_until_terminal_cleanup() 
         Arc::clone(&series),
         Some(Arc::clone(&wire)),
         &context,
-        InputRead::Frames,
+        OutputRead::Frames,
     )
     .unwrap();
     let owner = Routing::new(2).output(&labels("many-slice-wrappers"));
@@ -3824,7 +3824,7 @@ async fn eof_readies_two_groups_but_poll_merges_one_at_a_time() {
         Arc::clone(&schema()),
         None,
         &context,
-        InputRead::Frames,
+        OutputRead::Frames,
     )
     .unwrap();
     let (receiver, lease) = SharedExecution::claim(&shared, 0).expect("claim output");
@@ -5858,7 +5858,7 @@ async fn a_recorded_failure_reaches_every_output_once() {
         Arc::clone(&schema()),
         None,
         &context,
-        InputRead::Frames,
+        OutputRead::Frames,
     )
     .unwrap();
     let mut streams = Vec::new();
@@ -6186,7 +6186,7 @@ async fn dropping_unpolled_route_future_ends_outputs_and_cancels_peer() {
         receivers.push(Some(receiver));
     }
     let shared = Arc::new(SharedExecution {
-        read: InputRead::Frames,
+        read: OutputRead::Frames,
         running: Mutex::new(Running {
             receivers,
             inputs: Arc::clone(&inputs),
@@ -6300,7 +6300,7 @@ async fn unpolled_route_drop_preserves_an_already_elected_failure() {
             receivers.push(Some(receiver));
         }
         Arc::new(SharedExecution {
-            read: InputRead::Frames,
+            read: OutputRead::Frames,
             running: Mutex::new(Running {
                 receivers,
                 inputs: Arc::clone(&inputs),
@@ -6465,7 +6465,7 @@ async fn sibling_failure_aborts_budget_yielded_route_and_releases_prefix() {
     let inputs = Inputs::new(Arc::clone(&ending), 2, Weak::<SharedExecution>::new());
     let (sender, receiver) = mpsc::unbounded_channel();
     let shared = Arc::new(SharedExecution {
-        read: InputRead::Frames,
+        read: OutputRead::Frames,
         running: Mutex::new(Running {
             receivers: vec![Some(receiver)],
             inputs: Arc::clone(&inputs),
@@ -7054,7 +7054,7 @@ async fn internal_stream_releases_each_chunk_charge_only_when_polled() {
         Arc::clone(&schema()),
         None,
         &context,
-        InputRead::Frames,
+        OutputRead::Frames,
     )
     .unwrap();
     let (receiver, lease) = SharedExecution::claim(&shared, 0).expect("claim output");
@@ -7361,7 +7361,7 @@ async fn histogram_chain_slices_fit_a_budget_below_the_full_table_charge() {
         Arc::clone(&schema()),
         None,
         &context,
-        InputRead::Frames,
+        OutputRead::Frames,
     )
     .unwrap();
     let (receiver, lease) = SharedExecution::claim(&shared, 0).expect("claim output");
