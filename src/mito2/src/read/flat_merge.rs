@@ -340,6 +340,14 @@ impl BatchBuilder {
         self.indices.push((cursor.batch_idx, row_idx));
     }
 
+    fn push_rows(&mut self, stream_idx: usize, count: usize) {
+        let cursor = &mut self.cursors[stream_idx];
+        let start = cursor.row_idx;
+        cursor.row_idx += count;
+        self.indices
+            .extend((start..cursor.row_idx).map(|row| (cursor.batch_idx, row)));
+    }
+
     /// Returns the number of in-progress rows in this [`BatchBuilder`]
     pub fn len(&self) -> usize {
         self.indices.len()
@@ -721,6 +729,36 @@ impl RowCursor {
         }
     }
 
+    /// Rows strictly before the next competing cursor, leaving the final row to
+    /// the existing path that fetches a replacement batch.
+    fn preceding_rows(&self, other: &Self, capacity: usize) -> usize {
+        const MIN_RUN: usize = 4;
+        let start = self.offset;
+        let end = (self.columns.num_rows() - 1).min(start.saturating_add(capacity));
+        let precedes = |row| {
+            self.columns
+                .primary_key_at(row)
+                .cmp(other.first_primary_key())
+                .then_with(|| self.columns.timestamp_at(row).cmp(&other.first_timestamp()))
+                .then_with(|| other.first_sequence().cmp(&self.columns.sequence_at(row)))
+                .is_lt()
+        };
+        if end - start < MIN_RUN || !precedes(start + MIN_RUN - 1) {
+            return 0;
+        }
+        let mut lower = start + MIN_RUN;
+        let mut upper = end;
+        while lower < upper {
+            let mid = lower + (upper - lower) / 2;
+            if precedes(mid) {
+                lower = mid + 1;
+            } else {
+                upper = mid;
+            }
+        }
+        lower - start
+    }
+
     fn first_primary_key(&self) -> &[u8] {
         &self.columns.primary_key_values.value_data()[self.primary_key_range.clone()]
     }
@@ -930,6 +968,7 @@ pub struct FlatMergeReader {
     /// This is not a hard limit, the iterator may return smaller batches to avoid concatenating
     /// rows.
     batch_size: usize,
+    merge_runs: bool,
     /// Local metrics.
     metrics: MergeMetrics,
     /// Optional metrics reporter.
@@ -968,6 +1007,8 @@ impl FlatMergeReader {
             in_progress,
             output_batch: None,
             batch_size,
+            merge_runs: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_FLAT_MERGE_RUNS").is_some(),
             metrics,
             metrics_reporter,
         };
@@ -1035,8 +1076,35 @@ impl FlatMergeReader {
         Ok(())
     }
 
+    fn try_buffer_run(&mut self) -> Result<bool> {
+        let (Some(winner), Some(second)) = self.algo.hot.winner_and_second_best() else {
+            return Ok(false);
+        };
+        let capacity = self.batch_size.saturating_sub(self.in_progress.len());
+        let rows = winner
+            .current_cursor()
+            .preceding_rows(second.current_cursor(), capacity);
+        if rows == 0 {
+            return Ok(false);
+        }
+        self.in_progress.push_rows(winner.node_index, rows);
+        let winner = self.algo.hottest_mut().unwrap().cursor.as_mut().unwrap();
+        winner.offset += rows;
+        winner.primary_key_range = winner.columns.primary_key_range_at(winner.offset);
+        self.algo.repair_hot_root();
+        if self.in_progress.len() >= self.batch_size
+            && let Some(batch) = self.in_progress.build_record_batch()?
+        {
+            Self::maybe_output_batch(batch, &mut self.output_batch);
+        }
+        Ok(true)
+    }
+
     /// Fetches a row from the hottest node.
     async fn fetch_row_from_hottest(&mut self) -> Result<()> {
+        if self.merge_runs && self.try_buffer_run()? {
+            return Ok(());
+        }
         let (node_index, at_batch_boundary) = {
             // Safety: next_batch() ensures the heap has more than 1 element.
             let hottest = self.algo.hottest_mut().unwrap();
@@ -2149,6 +2217,46 @@ mod tests {
         assert_eq!(pending, merge.next_batch().unwrap().unwrap());
         assert_eq!(second.slice(1, 2), merge.next_batch().unwrap().unwrap());
         assert!(merge.next_batch().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn test_merge_reader_buffers_runs_without_reordering_ties() {
+        let a = create_test_record_batch(
+            &[b"a"; 16],
+            &(0..16).collect::<Vec<_>>(),
+            &[10; 16],
+            &[OpType::Put; 16],
+            &[1; 16],
+        );
+        let b = create_test_record_batch(
+            &[b"a"; 16],
+            &(8..24).collect::<Vec<_>>(),
+            &[10; 16],
+            &[OpType::Put; 16],
+            &[2; 16],
+        );
+        let streams = || {
+            [a.clone(), b.clone()]
+                .into_iter()
+                .map(|batch| Box::pin(futures::stream::iter([Ok(batch)])) as BoxedRecordBatchStream)
+                .collect()
+        };
+        let mut baseline = FlatMergeReader::new(a.schema(), streams(), 9, None)
+            .await
+            .unwrap();
+        baseline.merge_runs = false;
+        let mut candidate = FlatMergeReader::new(a.schema(), streams(), 9, None)
+            .await
+            .unwrap();
+        candidate.merge_runs = true;
+        assert!(candidate.try_buffer_run().unwrap());
+        loop {
+            let expected = baseline.next_batch().await.unwrap();
+            assert_eq!(expected, candidate.next_batch().await.unwrap());
+            if expected.is_none() {
+                break;
+            }
+        }
     }
 
     #[tokio::test]
