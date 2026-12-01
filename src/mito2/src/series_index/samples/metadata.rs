@@ -17,8 +17,8 @@
 use crate::error::Result;
 use crate::series_index::samples::codec::{self, Cursor, put_u32, put_u64};
 use crate::series_index::samples::{
-    LINEAR_FLOAT64_ENCODING, Manifest, MetricSeriesId, PACKED_SEQUENCE_ENCODING, histogram,
-    invalid, require, unsupported, valid_rows,
+    LINEAR_FLOAT64_ENCODING, Manifest, MetricSeriesId, PACKED_SEQUENCE_ENCODING,
+    SHUFFLED_FLOAT64_ENCODING, histogram, invalid, require, unsupported, valid_rows,
 };
 
 pub(super) const MAGIC: &[u8; 8] = b"GTSAMPLE";
@@ -675,25 +675,30 @@ impl Block {
                 next_field = position + 1;
                 // A known value encoding must be the one its field's type is stored with, so a
                 // chunk is never decoded as another kind of value.
-                if payload.encoding <= PACKED_SEQUENCE_ENCODING {
+                if payload.encoding <= SHUFFLED_FLOAT64_ENCODING {
                     require(
                         payload.encoding == manifest.fields[position].encoding()?
                             || (payload.encoding == LINEAR_FLOAT64_ENCODING
                                 && !manifest.fields[position].is_histogram()
                                 && nulls == 0
-                                && payload.compression == 0),
+                                && payload.compression == 0)
+                            || (payload.encoding == SHUFFLED_FLOAT64_ENCODING
+                                && !manifest.fields[position].is_histogram()
+                                && nulls == 0),
                         "sample field codec does not match its field type",
                     )?;
                 }
             }
-            if payload.encoding <= PACKED_SEQUENCE_ENCODING {
+            if payload.encoding <= SHUFFLED_FLOAT64_ENCODING {
                 let valid = match role {
                     1 => matches!(payload.encoding, 1 | 2),
                     2 => matches!(payload.encoding, 3 | 4 | PACKED_SEQUENCE_ENCODING),
                     3 => matches!(payload.encoding, 6 | 7),
                     4 => matches!(
                         payload.encoding,
-                        5 | histogram::ENCODING | LINEAR_FLOAT64_ENCODING
+                        5 | histogram::ENCODING
+                            | LINEAR_FLOAT64_ENCODING
+                            | SHUFFLED_FLOAT64_ENCODING
                     ),
                     _ => false,
                 };

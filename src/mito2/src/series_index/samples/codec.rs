@@ -302,6 +302,29 @@ pub(super) fn decode_linear_float(bytes: &[u8], rows: usize) -> Result<Vec<u64>>
         .collect())
 }
 
+/// Appends non-null floats as eight consecutive byte planes in little-endian order.
+pub(super) fn append_shuffled_float(values: &[Option<u64>], out: &mut Vec<u8>) {
+    out.reserve(values.len() * 8);
+    for byte in 0..8 {
+        out.extend(
+            values
+                .iter()
+                .map(|value| value.unwrap().to_le_bytes()[byte]),
+        );
+    }
+}
+
+pub(super) fn decode_shuffled_float(bytes: &[u8], rows: usize) -> Result<Vec<u64>> {
+    require(
+        (1..=MAX_ROWS).contains(&rows) && bytes.len() == rows * 8,
+        "invalid shuffled samples float body",
+    )?;
+    let columns: [&[u8]; 8] = std::array::from_fn(|byte| &bytes[byte * rows..(byte + 1) * rows]);
+    Ok((0..rows)
+        .map(|row| u64::from_le_bytes(std::array::from_fn(|byte| columns[byte][row])))
+        .collect())
+}
+
 pub(super) fn encode_float(values: &[Option<u64>]) -> Vec<u8> {
     let mut out = Vec::new();
     append_float(values, &mut out);

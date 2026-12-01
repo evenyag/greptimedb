@@ -1373,6 +1373,29 @@ fn payload_limits_and_timestamp_envelopes() {
     assert!(reference.unpack(&bytes).is_err());
 }
 #[test]
+fn shuffled_float_codec_preserves_exact_bits() {
+    let expected = [
+        0,
+        (-0.0_f64).to_bits(),
+        f64::INFINITY.to_bits(),
+        f64::NEG_INFINITY.to_bits(),
+        0x7ff8_0000_0000_0042,
+        1,
+        u64::MAX,
+    ];
+    let values = expected.map(Some);
+    let mut output = vec![42];
+    codec::append_shuffled_float(&values, &mut output);
+    assert_eq!(output[0], 42);
+    assert_eq!(
+        codec::decode_shuffled_float(&output[1..], expected.len()).unwrap(),
+        expected
+    );
+    assert!(codec::decode_shuffled_float(&output[2..], expected.len()).is_err());
+    assert!(codec::decode_shuffled_float(&output, expected.len()).is_err());
+}
+
+#[test]
 fn linear_float_codec_preserves_exact_bits() {
     for (start, step) in [(1.0, 3.0), (-12.0, 3.0), (12.0, -3.0), (0.0, 0.0)] {
         let expected: Vec<_> = (0..16)

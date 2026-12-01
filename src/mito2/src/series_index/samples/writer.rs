@@ -181,6 +181,7 @@ pub(crate) struct SamplesWriter {
     contiguous_payload: bool,
     lz4_values: bool,
     linear_values: bool,
+    shuffle_values: bool,
     packed_sequences: bool,
     skip_block_id_scan: bool,
     descriptor_compressor: Option<zstd::bulk::Compressor<'static>>,
@@ -340,6 +341,8 @@ impl SamplesWriter {
                 && std::env::var_os("MITO_BENCH_LZ4_SAMPLE_VALUES").is_some(),
             linear_values: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_LINEAR_SAMPLE_VALUES").is_some(),
+            shuffle_values: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_SHUFFLED_SAMPLE_VALUES").is_some(),
             packed_sequences: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_PACKED_SAMPLE_SEQUENCES").is_some(),
             skip_block_id_scan: cfg!(feature = "test")
@@ -655,6 +658,7 @@ impl SamplesWriter {
             self.contiguous_payload,
             self.lz4_values,
             self.linear_values,
+            self.shuffle_values,
             self.packed_sequences,
             self.skip_block_id_scan,
             self.stage_timers,
@@ -1064,6 +1068,26 @@ struct EncodedChunks {
     bytes: Vec<u8>,
 }
 
+fn append_float_block(
+    values: &[Option<u64>],
+    out: &mut Vec<u8>,
+    nulls: usize,
+    linear_values: bool,
+    shuffle_values: bool,
+) -> u16 {
+    if nulls == 0 {
+        if linear_values && codec::try_append_linear_float(values, out) {
+            return super::LINEAR_FLOAT64_ENCODING;
+        }
+        if shuffle_values && values.len() >= 32 {
+            codec::append_shuffled_float(values, out);
+            return super::SHUFFLED_FLOAT64_ENCODING;
+        }
+    }
+    codec::append_float(values, out);
+    FLOAT64_ENCODING
+}
+
 fn encode_block(
     rows: &[Row],
     fields: &[PendingField],
@@ -1075,6 +1099,7 @@ fn encode_block(
     contiguous: bool,
     lz4_values: bool,
     linear_values: bool,
+    shuffle_values: bool,
     packed_sequences: bool,
     skip_block_id_scan: bool,
     stage_timers: bool,
@@ -1223,15 +1248,13 @@ fn encode_block(
                 if nulls != rows.len() {
                     if let Some(scratch) = scratch.as_deref_mut() {
                         let start = scratch.encoded.len();
-                        let encoding = if linear_values
-                            && nulls == 0
-                            && codec::try_append_linear_float(values, &mut scratch.encoded)
-                        {
-                            super::LINEAR_FLOAT64_ENCODING
-                        } else {
-                            codec::append_float(values, &mut scratch.encoded);
-                            FLOAT64_ENCODING
-                        };
+                        let encoding = append_float_block(
+                            values,
+                            &mut scratch.encoded,
+                            nulls,
+                            linear_values,
+                            shuffle_values,
+                        );
                         push(
                             4,
                             field.column_id,
@@ -1243,15 +1266,13 @@ fn encode_block(
                         )?;
                     } else {
                         let mut encoded = Vec::new();
-                        let encoding = if linear_values
-                            && nulls == 0
-                            && codec::try_append_linear_float(values, &mut encoded)
-                        {
-                            super::LINEAR_FLOAT64_ENCODING
-                        } else {
-                            codec::append_float(values, &mut encoded);
-                            FLOAT64_ENCODING
-                        };
+                        let encoding = append_float_block(
+                            values,
+                            &mut encoded,
+                            nulls,
+                            linear_values,
+                            shuffle_values,
+                        );
                         push(
                             4,
                             field.column_id,

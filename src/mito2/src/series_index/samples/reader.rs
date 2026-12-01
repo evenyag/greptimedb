@@ -1635,7 +1635,9 @@ fn load_column_chunk<'a>(
         3 => matches!(column.payload.encoding, 6 | 7),
         4 => matches!(
             column.payload.encoding,
-            5 | histogram::ENCODING | super::LINEAR_FLOAT64_ENCODING
+            5 | histogram::ENCODING
+                | super::LINEAR_FLOAT64_ENCODING
+                | super::SHUFFLED_FLOAT64_ENCODING
         ),
         _ => false,
     };
@@ -2117,12 +2119,14 @@ async fn read_block(
                                     )?;
                                     let _timer = crate::metrics::sample_substage_metrics()
                                         .then(|| metrics.timer("dense_float_numbers"));
-                                    let values = if column.payload.encoding
-                                        == super::LINEAR_FLOAT64_ENCODING
-                                    {
-                                        codec::decode_linear_float(payload, rows)?
-                                    } else {
-                                        codec::decode_nonnull_float(payload, rows)?
+                                    let values = match column.payload.encoding {
+                                        super::LINEAR_FLOAT64_ENCODING => {
+                                            codec::decode_linear_float(payload, rows)?
+                                        }
+                                        super::SHUFFLED_FLOAT64_ENCODING => {
+                                            codec::decode_shuffled_float(payload, rows)?
+                                        }
+                                        _ => codec::decode_nonnull_float(payload, rows)?,
                                     };
                                     Ok(ScalarBuffer::new(Buffer::from_vec(values), 0, rows))
                                 };
