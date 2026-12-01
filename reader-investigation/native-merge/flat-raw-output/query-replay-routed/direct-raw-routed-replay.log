@@ -1,0 +1,54 @@
+q05-cold-800 raw-merge counter deltas {PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-profile'): {}, PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-profile'): {'raw_merge_chunks': 5120.0, 'raw_merge_dense_input_rows': 3174400.0, 'raw_merge_rows': 3174400.0, 'raw_merge_series': 5120.0}}
+q11-cold-800 raw-merge counter deltas {PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-profile'): {}, PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-profile'): {'raw_merge_chunks': 5120.0, 'raw_merge_dense_input_rows': 3174400.0, 'raw_merge_rows': 3174400.0, 'raw_merge_series': 5120.0}}
+q05-cold-800 raw-merge counter deltas {PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-profile'): {}, PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-output-only-profile'): {'raw_merge_chunks': 5120.0, 'raw_merge_rows': 3174400.0, 'raw_merge_series': 5120.0}}
+q11-cold-800 raw-merge counter deltas {PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-profile'): {}, PosixPath('merge-disjoint-indexed-value-codecs-prefix-raw-routed-output-only-profile'): {'raw_merge_chunks': 5120.0, 'raw_merge_rows': 3174400.0, 'raw_merge_series': 5120.0}}
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 1 {'ms': 17.309497998212464, 'series': 1, 'points': 611} 5.562557603116147
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 2 {'ms': 129.88536999910139, 'series': 20, 'points': 12220} 92.41692470095586
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 3 {'ms': 232.46036199270748, 'series': 20, 'points': 12220} 190.44524309720146
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 4 {'ms': 116.31948300055228, 'series': 20, 'points': 12220} 96.0805219001486
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 5 {'ms': 397.21451299556065, 'series': 20, 'points': 12220} 327.90067389723845
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 6 {'ms': 44.946887996047735, 'series': 1, 'points': 611} 14.530093196663074
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 7 {'ms': 43.858183998963796, 'series': 1, 'points': 611} 14.43273259937996
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 8 {'ms': 37.99625000101514, 'series': 8, 'points': 4888} 16.107918102352414
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 9 {'ms': 183.38817299809307, 'series': 8, 'points': 4888} 90.73606239835499
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 10 {'ms': 219.73805800371338, 'series': 2, 'points': 1222} 182.16604629560607
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 11 {'ms': 381.8515900056809, 'series': 1, 'points': 611} 319.1762912014383
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control 12 {'ms': 23.068430004059337, 'series': 1, 'points': 611} 8.799021197773982
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 1 {'ms': 15.7616170035908, 'series': 1, 'points': 611} 5.164220700680744
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 2 {'ms': 96.89374300069176, 'series': 20, 'points': 12220} 66.85481740423711
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 3 {'ms': 174.85065299842972, 'series': 20, 'points': 12220} 134.70369939896045
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 4 {'ms': 97.25007900851779, 'series': 20, 'points': 12220} 71.2397590992623
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 5 {'ms': 268.1078570021782, 'series': 20, 'points': 12220} 226.23501280031633
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 6 {'ms': 43.68672499549575, 'series': 1, 'points': 611} 13.401905998762231
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 7 {'ms': 42.72325700731017, 'series': 1, 'points': 611} 12.503563502104953
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 8 {'ms': 37.090108991833404, 'series': 8, 'points': 4888} 14.226951202726923
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 9 {'ms': 168.27107800054364, 'series': 8, 'points': 4888} 73.1514694984071
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 10 {'ms': 193.33984299737494, 'series': 2, 'points': 1222} 159.71586520172423
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 11 {'ms': 285.48605300602503, 'series': 1, 'points': 611} 225.32536929938942
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate 12 {'ms': 23.743088997434825, 'series': 1, 'points': 611} 8.01316689903615
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 1 {'ms': 15.66794300742913, 'series': 1, 'points': 611} 5.233698298980016
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 2 {'ms': 94.21867900528014, 'series': 20, 'points': 12220} 67.22654740005964
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 3 {'ms': 175.91882699343842, 'series': 20, 'points': 12220} 134.12913579813903
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 4 {'ms': 94.65024499513675, 'series': 20, 'points': 12220} 70.5890251963865
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 5 {'ms': 269.3730090104509, 'series': 20, 'points': 12220} 227.4971420993097
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 6 {'ms': 44.065642010536976, 'series': 1, 'points': 611} 13.678945699939504
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 7 {'ms': 41.99954500654712, 'series': 1, 'points': 611} 13.608162800665013
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 8 {'ms': 43.15257800044492, 'series': 8, 'points': 4888} 15.726436898694374
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 9 {'ms': 176.04044299514499, 'series': 8, 'points': 4888} 75.88299220224144
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 10 {'ms': 209.75755499966908, 'series': 2, 'points': 1222} 169.39409490005346
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 11 {'ms': 295.37346299912315, 'series': 1, 'points': 611} 232.58089940063655
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-candidate-reverse 12 {'ms': 26.93930700479541, 'series': 1, 'points': 611} 8.712580797146074
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 1 {'ms': 16.90537200192921, 'series': 1, 'points': 611} 5.536090998793952
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 2 {'ms': 122.42379000235815, 'series': 20, 'points': 12220} 91.8492346041603
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 3 {'ms': 230.74116199859418, 'series': 20, 'points': 12220} 188.00677140097832
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 4 {'ms': 122.865744997398, 'series': 20, 'points': 12220} 96.76809049706208
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 5 {'ms': 397.12670000153594, 'series': 20, 'points': 12220} 346.8084723994252
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 6 {'ms': 50.087905998225324, 'series': 1, 'points': 611} 17.387980097555555
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 7 {'ms': 48.545386001933366, 'series': 1, 'points': 611} 16.627017299470026
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 8 {'ms': 42.859801003942266, 'series': 8, 'points': 4888} 17.183791803836357
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 9 {'ms': 204.9901640129974, 'series': 8, 'points': 4888} 96.49845210078638
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 10 {'ms': 232.84213501028717, 'series': 2, 'points': 1222} 191.7977952005458
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 11 {'ms': 415.2879169996595, 'series': 1, 'points': 611} 345.28234530007467
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-control-reverse 12 {'ms': 25.175735005177557, 'series': 1, 'points': 611} 9.191116296278778
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-output-only 5 {'ms': 304.9591599992709, 'series': 20, 'points': 12220} 256.5649147014483
+merge-disjoint-indexed-value-codecs-prefix-raw-routed-output-only 11 {'ms': 322.97109899809584, 'series': 1, 'points': 611} 259.268443097244

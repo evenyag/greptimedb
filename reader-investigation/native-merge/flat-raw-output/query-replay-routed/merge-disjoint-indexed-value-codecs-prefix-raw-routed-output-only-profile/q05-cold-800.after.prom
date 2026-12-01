@@ -1,0 +1,1554 @@
+# HELP greptime_app_version app version
+# TYPE greptime_app_version gauge
+greptime_app_version{app="greptime-standalone",short_version="0267fde",version="1.4.0-alpha.0"} 1
+# HELP greptime_cgroups_cpu_usage_microseconds the current cpu usage in microseconds that collected from cgroups filesystem
+# TYPE greptime_cgroups_cpu_usage_microseconds gauge
+greptime_cgroups_cpu_usage_microseconds 0
+# HELP greptime_cgroups_memory_usage_bytes the current memory usage that collected from cgroups filesystem
+# TYPE greptime_cgroups_memory_usage_bytes gauge
+greptime_cgroups_memory_usage_bytes 0
+# HELP greptime_cpu_limit_in_millicores cpu limit in millicores
+# TYPE greptime_cpu_limit_in_millicores gauge
+greptime_cpu_limit_in_millicores{app="greptime-standalone"} 4000
+# HELP greptime_gc_ref_file_count gc ref file count
+# TYPE greptime_gc_ref_file_count gauge
+greptime_gc_ref_file_count 16
+# HELP greptime_logstore_op_elapsed logstore operation elapsed
+# TYPE greptime_logstore_op_elapsed histogram
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.005"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.01"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.025"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.05"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.1"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.25"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="0.5"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="1"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="2.5"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="5"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="10"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="15"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="20"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="30"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="45"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="60"} 3
+greptime_logstore_op_elapsed_bucket{logstore="raft-engine",optype="read",le="+Inf"} 3
+greptime_logstore_op_elapsed_sum{logstore="raft-engine",optype="read"} 0.000036749
+greptime_logstore_op_elapsed_count{logstore="raft-engine",optype="read"} 3
+# HELP greptime_manifest_op_elapsed mito manifest operation elapsed
+# TYPE greptime_manifest_op_elapsed histogram
+greptime_manifest_op_elapsed_bucket{op="open",le="0.01"} 2
+greptime_manifest_op_elapsed_bucket{op="open",le="0.1"} 3
+greptime_manifest_op_elapsed_bucket{op="open",le="1"} 3
+greptime_manifest_op_elapsed_bucket{op="open",le="10"} 3
+greptime_manifest_op_elapsed_bucket{op="open",le="100"} 3
+greptime_manifest_op_elapsed_bucket{op="open",le="1000"} 3
+greptime_manifest_op_elapsed_bucket{op="open",le="+Inf"} 3
+greptime_manifest_op_elapsed_sum{op="open"} 0.025466988000000003
+greptime_manifest_op_elapsed_count{op="open"} 3
+# HELP greptime_memory_limit_in_bytes memory limit in bytes
+# TYPE greptime_memory_limit_in_bytes gauge
+greptime_memory_limit_in_bytes{app="greptime-standalone"} 7905038336
+# HELP greptime_meta_cache_container_cache_get cache container cache get
+# TYPE greptime_meta_cache_container_cache_get counter
+greptime_meta_cache_container_cache_get{name="table_cache"} 8
+greptime_meta_cache_container_cache_get{name="table_info_cache"} 6
+greptime_meta_cache_container_cache_get{name="table_name_cache"} 2
+greptime_meta_cache_container_cache_get{name="table_route_cache"} 16
+# HELP greptime_meta_cache_container_cache_miss cache container cache miss
+# TYPE greptime_meta_cache_container_cache_miss counter
+greptime_meta_cache_container_cache_miss{name="table_cache"} 2
+greptime_meta_cache_container_cache_miss{name="table_info_cache"} 2
+greptime_meta_cache_container_cache_miss{name="table_name_cache"} 2
+greptime_meta_cache_container_cache_miss{name="table_route_cache"} 2
+# HELP greptime_meta_cache_container_load_cache cache container load cache
+# TYPE greptime_meta_cache_container_load_cache histogram
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.005"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.01"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.025"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.05"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.25"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="0.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="2.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="10"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_cache",le="+Inf"} 2
+greptime_meta_cache_container_load_cache_sum{name="table_cache"} 0.00016868500000000002
+greptime_meta_cache_container_load_cache_count{name="table_cache"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.005"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.01"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.025"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.05"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.25"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="0.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="2.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="10"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_info_cache",le="+Inf"} 2
+greptime_meta_cache_container_load_cache_sum{name="table_info_cache"} 0.000200013
+greptime_meta_cache_container_load_cache_count{name="table_info_cache"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.005"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.01"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.025"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.05"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.25"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="0.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="2.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="10"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_name_cache",le="+Inf"} 2
+greptime_meta_cache_container_load_cache_sum{name="table_name_cache"} 0.000019405999999999997
+greptime_meta_cache_container_load_cache_count{name="table_name_cache"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.005"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.01"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.025"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.05"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.25"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="0.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="1"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="2.5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="5"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="10"} 2
+greptime_meta_cache_container_load_cache_bucket{name="table_route_cache",le="+Inf"} 2
+greptime_meta_cache_container_load_cache_sum{name="table_route_cache"} 0.000034063
+greptime_meta_cache_container_load_cache_count{name="table_route_cache"} 2
+# HELP greptime_meta_create_catalog meta create catalog
+# TYPE greptime_meta_create_catalog histogram
+greptime_meta_create_catalog_bucket{le="0.005"} 1
+greptime_meta_create_catalog_bucket{le="0.01"} 1
+greptime_meta_create_catalog_bucket{le="0.025"} 1
+greptime_meta_create_catalog_bucket{le="0.05"} 1
+greptime_meta_create_catalog_bucket{le="0.1"} 1
+greptime_meta_create_catalog_bucket{le="0.25"} 1
+greptime_meta_create_catalog_bucket{le="0.5"} 1
+greptime_meta_create_catalog_bucket{le="1"} 1
+greptime_meta_create_catalog_bucket{le="2.5"} 1
+greptime_meta_create_catalog_bucket{le="5"} 1
+greptime_meta_create_catalog_bucket{le="10"} 1
+greptime_meta_create_catalog_bucket{le="+Inf"} 1
+greptime_meta_create_catalog_sum 0.00001083
+greptime_meta_create_catalog_count 1
+# HELP greptime_meta_create_schema meta create schema
+# TYPE greptime_meta_create_schema histogram
+greptime_meta_create_schema_bucket{le="0.005"} 3
+greptime_meta_create_schema_bucket{le="0.01"} 3
+greptime_meta_create_schema_bucket{le="0.025"} 3
+greptime_meta_create_schema_bucket{le="0.05"} 3
+greptime_meta_create_schema_bucket{le="0.1"} 3
+greptime_meta_create_schema_bucket{le="0.25"} 3
+greptime_meta_create_schema_bucket{le="0.5"} 3
+greptime_meta_create_schema_bucket{le="1"} 3
+greptime_meta_create_schema_bucket{le="2.5"} 3
+greptime_meta_create_schema_bucket{le="5"} 3
+greptime_meta_create_schema_bucket{le="10"} 3
+greptime_meta_create_schema_bucket{le="+Inf"} 3
+greptime_meta_create_schema_sum 0.000019055
+greptime_meta_create_schema_count 3
+# HELP greptime_metric_engine_logical_region_count metric engine logical region count
+# TYPE greptime_metric_engine_logical_region_count gauge
+greptime_metric_engine_logical_region_count 109
+# HELP greptime_metric_engine_mito_op_elapsed metric engine's mito operation elapsed
+# TYPE greptime_metric_engine_mito_op_elapsed histogram
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="0.01"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="0.1"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="1"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="10"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="100"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="1000"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="10000"} 4
+greptime_metric_engine_mito_op_elapsed_bucket{operation="read_physical",le="+Inf"} 4
+greptime_metric_engine_mito_op_elapsed_sum{operation="read_physical"} 0.000868592
+greptime_metric_engine_mito_op_elapsed_count{operation="read_physical"} 4
+# HELP greptime_mito_cache_bytes mito cache bytes; backend cache weights are approximate
+# TYPE greptime_mito_cache_bytes gauge
+greptime_mito_cache_bytes{type="index_content"} 0
+greptime_mito_cache_bytes{type="index_metadata"} 0
+greptime_mito_cache_bytes{type="index_result"} 304
+greptime_mito_cache_bytes{type="index_staging"} 0
+greptime_mito_cache_bytes{type="page"} 18168303
+greptime_mito_cache_bytes{type="prefilter_result"} 8433
+greptime_mito_cache_bytes{type="puffin_metadata"} 0
+greptime_mito_cache_bytes{type="recycle_bin"} 0
+greptime_mito_cache_bytes{type="sst_meta"} 0
+greptime_mito_cache_bytes{type="sst_meta_decoded"} 9363950
+# HELP greptime_mito_cache_capacity_bytes Configured capacity of live page caches in bytes
+# TYPE greptime_mito_cache_capacity_bytes gauge
+greptime_mito_cache_capacity_bytes{type="index_content"} 268435456
+greptime_mito_cache_capacity_bytes{type="page"} 988129792
+# HELP greptime_mito_cache_eviction mito cache eviction
+# TYPE greptime_mito_cache_eviction counter
+greptime_mito_cache_eviction{cause="size",type="index_staging"} 0
+# HELP greptime_mito_cache_hit mito cache hit
+# TYPE greptime_mito_cache_hit counter
+greptime_mito_cache_hit{type="columnar_metadata"} 718
+greptime_mito_cache_hit{type="index_content"} 0
+greptime_mito_cache_hit{type="index_result"} 1
+greptime_mito_cache_hit{type="index_staging"} 0
+greptime_mito_cache_hit{type="page"} 2260
+greptime_mito_cache_hit{type="prefilter_result"} 18
+greptime_mito_cache_hit{type="sst_meta"} 2
+greptime_mito_cache_hit{type="sst_meta_decoded"} 1
+# HELP greptime_mito_cache_miss mito cache miss
+# TYPE greptime_mito_cache_miss counter
+greptime_mito_cache_miss{type="columnar_metadata"} 183
+greptime_mito_cache_miss{type="index_content"} 0
+greptime_mito_cache_miss{type="index_result"} 1
+greptime_mito_cache_miss{type="index_staging"} 0
+greptime_mito_cache_miss{type="page"} 151
+greptime_mito_cache_miss{type="prefilter_result"} 6
+greptime_mito_cache_miss{type="sst_meta_decoded"} 1
+# HELP greptime_mito_cache_native_load_active Active native cache requests or executed loaders, not waiting requests
+# TYPE greptime_mito_cache_native_load_active gauge
+greptime_mito_cache_native_load_active{stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="page"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_active{stage="loader",type="sst_meta_decoded"} 0
+greptime_mito_cache_native_load_active{stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_active{stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_active{stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_active{stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_active{stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_active{stage="request",type="page"} 0
+greptime_mito_cache_native_load_active{stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_active{stage="request",type="sst_meta_decoded"} 0
+# HELP greptime_mito_cache_native_load_events_total Native cache request and executed loader outcomes; requests include hits and shared loads
+# TYPE greptime_mito_cache_native_load_events_total counter
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="page"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="loader",type="sst_meta_decoded"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="page"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="cancelled",stage="request",type="sst_meta_decoded"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="page"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="loader",type="sst_meta_decoded"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="page"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="error",stage="request",type="sst_meta_decoded"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="columnar_metadata"} 167
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="page"} 283
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="loader",type="sst_meta_decoded"} 1
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="page"} 283
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="started",stage="request",type="sst_meta_decoded"} 1
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="columnar_metadata"} 167
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="page"} 283
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="loader",type="sst_meta_decoded"} 1
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="page"} 283
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_events_total{event="success",stage="request",type="sst_meta_decoded"} 1
+# HELP greptime_mito_cache_native_load_seconds Native cache request or executed loader wall time including suspension and cancellation, not CPU time
+# TYPE greptime_mito_cache_native_load_seconds histogram
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="bloom_filter_index_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="0.0001"} 19
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="0.001"} 142
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="0.01"} 167
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="0.1"} 167
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="1"} 167
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="10"} 167
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="columnar_metadata",le="+Inf"} 167
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="columnar_metadata"} 0.10783582600000002
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="columnar_metadata"} 167
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="inverted_index"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="inverted_index_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="0.0001"} 51
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="0.001"} 235
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="0.01"} 282
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="0.1"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="1"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="10"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="page",le="+Inf"} 283
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="page"} 0.1766167740000001
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="page"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="puffin_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="0.001"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="0.01"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="0.1"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="1"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="10"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="loader",type="sst_meta_decoded",le="+Inf"} 1
+greptime_mito_cache_native_load_seconds_sum{stage="loader",type="sst_meta_decoded"} 0.000237373
+greptime_mito_cache_native_load_seconds_count{stage="loader",type="sst_meta_decoded"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_seconds_count{stage="request",type="bloom_filter_index"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="bloom_filter_index_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="request",type="bloom_filter_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="columnar_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="request",type="columnar_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_seconds_count{stage="request",type="inverted_index"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="inverted_index_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="request",type="inverted_index_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="0.0001"} 43
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="0.001"} 235
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="0.01"} 282
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="0.1"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="1"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="10"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="page",le="+Inf"} 283
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="page"} 0.17877602400000012
+greptime_mito_cache_native_load_seconds_count{stage="request",type="page"} 283
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="0.001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="0.01"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="0.1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="1"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="10"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="puffin_metadata",le="+Inf"} 0
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_seconds_count{stage="request",type="puffin_metadata"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="0.0001"} 0
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="0.001"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="0.01"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="0.1"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="1"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="10"} 1
+greptime_mito_cache_native_load_seconds_bucket{stage="request",type="sst_meta_decoded",le="+Inf"} 1
+greptime_mito_cache_native_load_seconds_sum{stage="request",type="sst_meta_decoded"} 0.000264023
+greptime_mito_cache_native_load_seconds_count{stage="request",type="sst_meta_decoded"} 1
+# HELP greptime_mito_cache_page_bytes_total Logical page fetch bytes by kind; not physical backend bytes
+# TYPE greptime_mito_cache_page_bytes_total counter
+greptime_mito_cache_page_bytes_total{kind="aligned",type="page"} 207701184
+greptime_mito_cache_page_bytes_total{kind="cached",type="page"} 55347840
+greptime_mito_cache_page_bytes_total{kind="requested",type="page"} 66849870
+greptime_mito_cache_page_bytes_total{kind="unique_requested",type="page"} 66849870
+# HELP greptime_mito_cache_page_loaded_bytes_total Bytes produced by successful page loaders, excluding waiters
+# TYPE greptime_mito_cache_page_loaded_bytes_total counter
+greptime_mito_cache_page_loaded_bytes_total{type="bloom_filter_index"} 0
+greptime_mito_cache_page_loaded_bytes_total{type="inverted_index"} 0
+greptime_mito_cache_page_loaded_bytes_total{type="page"} 18143399
+# HELP greptime_mito_columnar_read_bytes Columnar payload bytes by kind
+# TYPE greptime_mito_columnar_read_bytes counter
+greptime_mito_columnar_read_bytes{type="fetched"} 18543893
+greptime_mito_columnar_read_bytes{type="ipc_group_read"} 1154972
+greptime_mito_columnar_read_bytes{type="ipc_storage_fetched"} 1154972
+greptime_mito_columnar_read_bytes{type="prepare_encoded_keys"} 30105600
+greptime_mito_columnar_read_bytes{type="requested"} 66232320
+greptime_mito_columnar_read_bytes{type="series_payload_fetched"} 393216
+# HELP greptime_mito_columnar_read_count Columnar read operations by kind
+# TYPE greptime_mito_columnar_read_count counter
+greptime_mito_columnar_read_count{type="batches"} 122880
+greptime_mito_columnar_read_count{type="blocks"} 122880
+greptime_mito_columnar_read_count{type="column_ranges"} 614400
+greptime_mito_columnar_read_count{type="decoded_rows"} 12738560
+greptime_mito_columnar_read_count{type="ipc_flat_batches"} 36
+greptime_mito_columnar_read_count{type="ipc_group_read"} 16
+greptime_mito_columnar_read_count{type="output_rows"} 12697600
+greptime_mito_columnar_read_count{type="payload_cache_hits"} 2556
+greptime_mito_columnar_read_count{type="payload_cache_misses"} 276
+greptime_mito_columnar_read_count{type="payload_reads"} 160
+greptime_mito_columnar_read_count{type="prepare_batch_series"} 20480
+greptime_mito_columnar_read_count{type="prepare_discovered_rows"} 61440
+greptime_mito_columnar_read_count{type="prepare_discovery_batches"} 24
+greptime_mito_columnar_read_count{type="prepare_duplicate_rows"} 40960
+greptime_mito_columnar_read_count{type="prepare_executions"} 4
+greptime_mito_columnar_read_count{type="prepare_retained_rows"} 20480
+greptime_mito_columnar_read_count{type="prepare_sample_readers"} 32
+greptime_mito_columnar_read_count{type="prepare_selected_rows"} 61440
+greptime_mito_columnar_read_count{type="prepare_series_indexes"} 12
+greptime_mito_columnar_read_count{type="prepare_tag_values"} 0
+greptime_mito_columnar_read_count{type="prepare_unique_series"} 20480
+greptime_mito_columnar_read_count{type="raw_merge_chunks"} 20480
+greptime_mito_columnar_read_count{type="raw_merge_rows"} 12697600
+greptime_mito_columnar_read_count{type="raw_merge_series"} 20480
+greptime_mito_columnar_read_count{type="sample_payload_rows"} 12738560
+greptime_mito_columnar_read_count{type="series_blocks_considered"} 444
+greptime_mito_columnar_read_count{type="series_blocks_read"} 24
+greptime_mito_columnar_read_count{type="series_column_reads"} 6
+greptime_mito_columnar_read_count{type="series_filter_columns"} 30
+greptime_mito_columnar_read_count{type="series_parts"} 12
+greptime_mito_columnar_read_count{type="series_projection_columns"} 1890
+greptime_mito_columnar_read_count{type="series_rows_examined"} 61440
+greptime_mito_columnar_read_count{type="series_rows_output"} 61440
+# HELP greptime_mito_compaction_memory_limit_bytes maximum bytes allowed for compaction tasks
+# TYPE greptime_mito_compaction_memory_limit_bytes gauge
+greptime_mito_compaction_memory_limit_bytes 0
+# HELP greptime_mito_handle_request_elapsed mito handle request elapsed
+# TYPE greptime_mito_handle_request_elapsed histogram
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="0.01"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="0.1"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="1"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="10"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="100"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="1000"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="10000"} 3
+greptime_mito_handle_request_elapsed_bucket{type="set_region_role_state_gracefully",le="+Inf"} 3
+greptime_mito_handle_request_elapsed_sum{type="set_region_role_state_gracefully"} 0.000472563
+greptime_mito_handle_request_elapsed_count{type="set_region_role_state_gracefully"} 3
+# HELP greptime_mito_in_progress_scan mito in progress scan per partition
+# TYPE greptime_mito_in_progress_scan gauge
+greptime_mito_in_progress_scan{partition="0",type="SeqScan"} 0
+greptime_mito_in_progress_scan{partition="0",type="SeriesScan"} 0
+# HELP greptime_mito_merge_filter_rows_total mito merge filter rows total
+# TYPE greptime_mito_merge_filter_rows_total counter
+greptime_mito_merge_filter_rows_total{type="dedup"} 0
+greptime_mito_merge_filter_rows_total{type="delete"} 0
+# HELP greptime_mito_precise_filter_rows_total mito precise filter rows total
+# TYPE greptime_mito_precise_filter_rows_total counter
+greptime_mito_precise_filter_rows_total{type="parquet"} 0
+# HELP greptime_mito_pruner_active_builders number of active file range builders in the pruner
+# TYPE greptime_mito_pruner_active_builders gauge
+greptime_mito_pruner_active_builders 0
+# HELP greptime_mito_read_batches_return Number of rows returned in a scan task
+# TYPE greptime_mito_read_batches_return histogram
+greptime_mito_read_batches_return_bucket{le="100"} 18
+greptime_mito_read_batches_return_bucket{le="1000"} 18
+greptime_mito_read_batches_return_bucket{le="10000"} 18
+greptime_mito_read_batches_return_bucket{le="100000"} 18
+greptime_mito_read_batches_return_bucket{le="1000000"} 18
+greptime_mito_read_batches_return_bucket{le="10000000"} 18
+greptime_mito_read_batches_return_bucket{le="100000000"} 18
+greptime_mito_read_batches_return_bucket{le="+Inf"} 18
+greptime_mito_read_batches_return_sum 2
+greptime_mito_read_batches_return_count 18
+# HELP greptime_mito_read_row_groups_total mito read row groups total
+# TYPE greptime_mito_read_row_groups_total counter
+greptime_mito_read_row_groups_total{type="before_filtering"} 2
+greptime_mito_read_row_groups_total{type="bloom_filter_index_filtered"} 0
+greptime_mito_read_row_groups_total{type="fulltext_index_filtered"} 0
+greptime_mito_read_row_groups_total{type="inverted_index_filtered"} 0
+greptime_mito_read_row_groups_total{type="minmax_index_filtered"} 0
+# HELP greptime_mito_read_rows_in_row_group_total mito read rows in row group total
+# TYPE greptime_mito_read_rows_in_row_group_total counter
+greptime_mito_read_rows_in_row_group_total{type="before_filtering"} 3532
+greptime_mito_read_rows_in_row_group_total{type="bloom_filter_index_filtered"} 0
+greptime_mito_read_rows_in_row_group_total{type="fulltext_index_filtered"} 0
+greptime_mito_read_rows_in_row_group_total{type="inverted_index_filtered"} 0
+# HELP greptime_mito_read_rows_return Number of rows returned in a scan task
+# TYPE greptime_mito_read_rows_return histogram
+greptime_mito_read_rows_return_bucket{le="100"} 16
+greptime_mito_read_rows_return_bucket{le="1000"} 16
+greptime_mito_read_rows_return_bucket{le="10000"} 18
+greptime_mito_read_rows_return_bucket{le="100000"} 18
+greptime_mito_read_rows_return_bucket{le="1000000"} 18
+greptime_mito_read_rows_return_bucket{le="10000000"} 18
+greptime_mito_read_rows_return_bucket{le="100000000"} 18
+greptime_mito_read_rows_return_bucket{le="1000000000"} 18
+greptime_mito_read_rows_return_bucket{le="+Inf"} 18
+greptime_mito_read_rows_return_sum 3532
+greptime_mito_read_rows_return_count 18
+# HELP greptime_mito_read_rows_total mito read rows total
+# TYPE greptime_mito_read_rows_total counter
+greptime_mito_read_rows_total{type="seq_scan_files"} 3532
+# HELP greptime_mito_read_sst_count Number of SSTs to scan in a scan task
+# TYPE greptime_mito_read_sst_count histogram
+greptime_mito_read_sst_count_bucket{le="1"} 2
+greptime_mito_read_sst_count_bucket{le="4"} 2
+greptime_mito_read_sst_count_bucket{le="8"} 6
+greptime_mito_read_sst_count_bucket{le="16"} 6
+greptime_mito_read_sst_count_bucket{le="32"} 6
+greptime_mito_read_sst_count_bucket{le="64"} 6
+greptime_mito_read_sst_count_bucket{le="256"} 6
+greptime_mito_read_sst_count_bucket{le="1024"} 6
+greptime_mito_read_sst_count_bucket{le="+Inf"} 6
+greptime_mito_read_sst_count_sum 34
+greptime_mito_read_sst_count_count 6
+# HELP greptime_mito_read_stage_elapsed mito read stage elapsed
+# TYPE greptime_mito_read_stage_elapsed histogram
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="0.01"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="0.1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_parts",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="build_parts"} 0.000592767
+greptime_mito_read_stage_elapsed_count{stage="build_parts"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="0.01"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="0.1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="build_reader",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="build_reader"} 0.000007614
+greptime_mito_read_stage_elapsed_count{stage="build_reader"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="0.01"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="0.1"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="1"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="10"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="100"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="1000"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="10000"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="cache_miss_read",le="+Inf"} 1
+greptime_mito_read_stage_elapsed_sum{stage="cache_miss_read"} 0.000351256
+greptime_mito_read_stage_elapsed_count{stage="cache_miss_read"} 1
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="0.01"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="0.1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="10"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="100"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="1000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="10000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_decode",le="+Inf"} 112
+greptime_mito_read_stage_elapsed_sum{stage="columnar_decode"} 0.2933991630000001
+greptime_mito_read_stage_elapsed_count{stage="columnar_decode"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="0.01"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="0.1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_ipc_key_and_batch",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="columnar_ipc_key_and_batch"} 0.007937573
+greptime_mito_read_stage_elapsed_count{stage="columnar_ipc_key_and_batch"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="0.01"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="0.1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_key_page_decode",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="columnar_key_page_decode"} 0.004067009
+greptime_mito_read_stage_elapsed_count{stage="columnar_key_page_decode"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="0.01"} 110
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="0.1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="10"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="100"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="1000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="10000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_metadata_wall",le="+Inf"} 112
+greptime_mito_read_stage_elapsed_sum{stage="columnar_metadata_wall"} 0.13553990700000015
+greptime_mito_read_stage_elapsed_count{stage="columnar_metadata_wall"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_copy",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="columnar_payload_cache_copy"} 0.029715465999999996
+greptime_mito_read_stage_elapsed_count{stage="columnar_payload_cache_copy"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="0.01"} 95
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_read",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="columnar_payload_cache_read"} 0.15848596800000006
+greptime_mito_read_stage_elapsed_count{stage="columnar_payload_cache_read"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_cache_reserve",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="columnar_payload_cache_reserve"} 0.008724989999999998
+greptime_mito_read_stage_elapsed_count{stage="columnar_payload_cache_reserve"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="0.01"} 111
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="0.1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="10"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="100"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="1000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="10000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_payload_fetch_wall",le="+Inf"} 112
+greptime_mito_read_stage_elapsed_sum{stage="columnar_payload_fetch_wall"} 0.20117817799999999
+greptime_mito_read_stage_elapsed_count{stage="columnar_payload_fetch_wall"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="0.01"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="0.1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_acquire_wall",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_acquire_wall"} 0.5430931759999998
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_acquire_wall"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="0.01"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_candidates",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_candidates"} 0.071110515
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_candidates"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_collect_candidates",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_collect_candidates"} 0.001282795
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_collect_candidates"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_compile",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_compile"} 0.000896925
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_compile"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_coverage",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_coverage"} 0.000935376
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_coverage"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="0.01"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_discovery_wall",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_discovery_wall"} 0.060359654
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_discovery_wall"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_samples",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_open_samples"} 0.000325708
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_open_samples"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_open_series",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_open_series"} 0.000586436
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_open_series"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_residual",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_residual"} 0.0000007289999999999999
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_residual"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="0.01"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_schema",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_schema"} 0.00003787
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_schema"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="0.01"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="0.1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="1"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="10"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="100"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="1000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="10000"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_prepare_wall",le="+Inf"} 4
+greptime_mito_read_stage_elapsed_sum{stage="columnar_prepare_wall"} 0.135567559
+greptime_mito_read_stage_elapsed_count{stage="columnar_prepare_wall"} 4
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="0.01"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="0.1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="10"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="100"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="1000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="10000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_sample_adapt",le="+Inf"} 112
+greptime_mito_read_stage_elapsed_sum{stage="columnar_sample_adapt"} 0.18083108
+greptime_mito_read_stage_elapsed_count{stage="columnar_sample_adapt"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="0.01"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="0.1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="10"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="100"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="1000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="10000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_decode",le="+Inf"} 12
+greptime_mito_read_stage_elapsed_sum{stage="columnar_series_decode"} 0.013434641
+greptime_mito_read_stage_elapsed_count{stage="columnar_series_decode"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="0.01"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="0.1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="10"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="100"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="1000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="10000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_fetch_wall",le="+Inf"} 12
+greptime_mito_read_stage_elapsed_sum{stage="columnar_series_fetch_wall"} 0.001306767
+greptime_mito_read_stage_elapsed_count{stage="columnar_series_fetch_wall"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="0.01"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="0.1"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="1"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="10"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="100"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="1000"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="10000"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_filter",le="+Inf"} 3
+greptime_mito_read_stage_elapsed_sum{stage="columnar_series_filter"} 0.000124066
+greptime_mito_read_stage_elapsed_count{stage="columnar_series_filter"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="0.01"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="0.1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="10"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="100"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="1000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="10000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_materialize",le="+Inf"} 12
+greptime_mito_read_stage_elapsed_sum{stage="columnar_series_materialize"} 0.041219625999999995
+greptime_mito_read_stage_elapsed_count{stage="columnar_series_materialize"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="0.01"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="0.1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="1"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="10"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="100"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="1000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="10000"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="columnar_series_metadata_wall",le="+Inf"} 12
+greptime_mito_read_stage_elapsed_sum{stage="columnar_series_metadata_wall"} 0.002000797
+greptime_mito_read_stage_elapsed_count{stage="columnar_series_metadata_wall"} 12
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="0.01"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="0.1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="convert",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="convert"} 0.000063298
+greptime_mito_read_stage_elapsed_count{stage="convert"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_arrow_batch",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="dense_arrow_batch"} 0.0225283
+greptime_mito_read_stage_elapsed_count{stage="dense_arrow_batch"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_float_numbers",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="dense_float_numbers"} 0.035898656000000015
+greptime_mito_read_stage_elapsed_count{stage="dense_float_numbers"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_operations",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="dense_operations"} 0.011176656000000002
+greptime_mito_read_stage_elapsed_count{stage="dense_operations"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_sequence_numbers",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="dense_sequence_numbers"} 0.014515953999999998
+greptime_mito_read_stage_elapsed_count{stage="dense_sequence_numbers"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="0.01"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="0.1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="1"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="10"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="100"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="1000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="10000"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="dense_timestamp_numbers",le="+Inf"} 96
+greptime_mito_read_stage_elapsed_sum{stage="dense_timestamp_numbers"} 0.03667323699999998
+greptime_mito_read_stage_elapsed_count{stage="dense_timestamp_numbers"} 96
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="0.01"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="0.1"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="1"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="10"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="100"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="1000"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="10000"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="fetch_pages",le="+Inf"} 2
+greptime_mito_read_stage_elapsed_sum{stage="fetch_pages"} 0.000410666
+greptime_mito_read_stage_elapsed_count{stage="fetch_pages"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="0.01"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="0.1"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="1"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="10"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="100"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="1000"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="10000"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="flat_dedup",le="+Inf"} 2
+greptime_mito_read_stage_elapsed_sum{stage="flat_dedup"} 0.000043721
+greptime_mito_read_stage_elapsed_count{stage="flat_dedup"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="0.01"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="0.1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_prune",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="ipc_directory_prune"} 0.002107978
+greptime_mito_read_stage_elapsed_count{stage="ipc_directory_prune"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="0.01"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="0.1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_directory_unpack",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="ipc_directory_unpack"} 0.001152041
+greptime_mito_read_stage_elapsed_count{stage="ipc_directory_unpack"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="0.01"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="0.1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="ipc_group_range_wall",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="ipc_group_range_wall"} 0.008357020999999996
+greptime_mito_read_stage_elapsed_count{stage="ipc_group_range_wall"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="0.01"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="0.1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="prepare_scan",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="prepare_scan"} 0.012767406
+greptime_mito_read_stage_elapsed_count{stage="prepare_scan"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="0.01"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="0.1"} 3
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="1"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="10"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="100"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="1000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="10000"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="raw_merge_pull",le="+Inf"} 16
+greptime_mito_read_stage_elapsed_sum{stage="raw_merge_pull"} 1.930705697
+greptime_mito_read_stage_elapsed_count{stage="raw_merge_pull"} 16
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="0.01"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="0.1"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="1"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="10"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="100"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="1000"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="10000"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="read_parquet_metadata",le="+Inf"} 2
+greptime_mito_read_stage_elapsed_sum{stage="read_parquet_metadata"} 0.000327081
+greptime_mito_read_stage_elapsed_count{stage="read_parquet_metadata"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="0.01"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="0.1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="10"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="100"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="1000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="10000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_to_flat",le="+Inf"} 112
+greptime_mito_read_stage_elapsed_sum{stage="sample_adapt_to_flat"} 0.11709663900000006
+greptime_mito_read_stage_elapsed_count{stage="sample_adapt_to_flat"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="0.01"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="0.1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="1"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="10"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="100"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="1000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="10000"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="sample_adapt_visibility",le="+Inf"} 112
+greptime_mito_read_stage_elapsed_sum{stage="sample_adapt_visibility"} 0.035942132000000016
+greptime_mito_read_stage_elapsed_count{stage="sample_adapt_visibility"} 112
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_decode",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_manifest_decode"} 0.000089638
+greptime_mito_read_stage_elapsed_count{stage="samples_manifest_decode"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_read",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_manifest_read"} 0.000973647
+greptime_mito_read_stage_elapsed_count{stage="samples_manifest_read"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_manifest_reader",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_manifest_reader"} 0.00004372199999999999
+greptime_mito_read_stage_elapsed_count{stage="samples_manifest_reader"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="0.01"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="0.1"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="1"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="10"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="100"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="1000"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="10000"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_footer_read",le="+Inf"} 10
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_footer_read"} 0.000662265
+greptime_mito_read_stage_elapsed_count{stage="samples_part_footer_read"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_header_read",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_header_read"} 0.000843715
+greptime_mito_read_stage_elapsed_count{stage="samples_part_header_read"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_checksum",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_index_checksum"} 0.000008514
+greptime_mito_read_stage_elapsed_count{stage="samples_part_index_checksum"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="0.01"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="0.1"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="1"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="10"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="100"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="1000"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="10000"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_decode",le="+Inf"} 10
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_index_decode"} 0.00008094000000000002
+greptime_mito_read_stage_elapsed_count{stage="samples_part_index_decode"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_entries",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_index_entries"} 0.000032471
+greptime_mito_read_stage_elapsed_count{stage="samples_part_index_entries"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_inventory",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_index_inventory"} 0.000002526
+greptime_mito_read_stage_elapsed_count{stage="samples_part_index_inventory"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="0.01"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="0.1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="1"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="10"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="100"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="1000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="10000"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_index_read",le="+Inf"} 6
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_index_read"} 0.00023006000000000003
+greptime_mito_read_stage_elapsed_count{stage="samples_part_index_read"} 6
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="0.01"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="0.1"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="1"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="10"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="100"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="1000"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="10000"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="samples_part_reader",le="+Inf"} 8
+greptime_mito_read_stage_elapsed_sum{stage="samples_part_reader"} 0.00005728600000000001
+greptime_mito_read_stage_elapsed_count{stage="samples_part_reader"} 8
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="0.01"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="0.1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="scan",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="scan"} 0.002119559
+greptime_mito_read_stage_elapsed_count{stage="scan"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="0.01"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="0.1"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="1"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="10"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="100"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="1000"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="10000"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="staging_miss_read",le="+Inf"} 0
+greptime_mito_read_stage_elapsed_sum{stage="staging_miss_read"} 0
+greptime_mito_read_stage_elapsed_count{stage="staging_miss_read"} 0
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="0.01"} 2
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="0.1"} 10
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="total",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="total"} 2.370927545
+greptime_mito_read_stage_elapsed_count{stage="total"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="0.01"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="0.1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="1"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="10"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="100"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="1000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="10000"} 18
+greptime_mito_read_stage_elapsed_bucket{stage="yield",le="+Inf"} 18
+greptime_mito_read_stage_elapsed_sum{stage="yield"} 0.000325007
+greptime_mito_read_stage_elapsed_count{stage="yield"} 18
+# HELP greptime_mito_region_count mito region count in each worker
+# TYPE greptime_mito_region_count gauge
+greptime_mito_region_count{worker="0"} 3
+greptime_mito_region_count{worker="1"} 0
+# HELP greptime_mito_request_wait_time mito request wait time before being handled by region worker
+# TYPE greptime_mito_request_wait_time histogram
+greptime_mito_request_wait_time_bucket{worker="0",le="0.001"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="0.01"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="0.1"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="1"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="10"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="100"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="1000"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="10000"} 12
+greptime_mito_request_wait_time_bucket{worker="0",le="+Inf"} 12
+greptime_mito_request_wait_time_sum{worker="0"} 0.000444772
+greptime_mito_request_wait_time_count{worker="0"} 12
+greptime_mito_request_wait_time_bucket{worker="1",le="0.001"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="0.01"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="0.1"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="1"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="10"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="100"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="1000"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="10000"} 0
+greptime_mito_request_wait_time_bucket{worker="1",le="+Inf"} 0
+greptime_mito_request_wait_time_sum{worker="1"} 0
+greptime_mito_request_wait_time_count{worker="1"} 0
+# HELP greptime_mito_scan_max_concurrent_files Estimated maximum concurrent files (including memtable sources) per query scan limit evaluation or compaction reader
+# TYPE greptime_mito_scan_max_concurrent_files histogram
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="0"} 0
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="1"} 0
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="2"} 0
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="4"} 0
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="8"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="16"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="32"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="64"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="128"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="256"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="384"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="512"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="1024"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="2048"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="4096"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="8192"} 20
+greptime_mito_scan_max_concurrent_files_bucket{type="query",le="+Inf"} 20
+greptime_mito_scan_max_concurrent_files_sum{type="query"} 160
+greptime_mito_scan_max_concurrent_files_count{type="query"} 20
+# HELP greptime_mito_scan_memory_usage_bytes current scan memory usage in bytes
+# TYPE greptime_mito_scan_memory_usage_bytes gauge
+greptime_mito_scan_memory_usage_bytes 0
+# HELP greptime_mito_sst_metadata_interner_entries Registered values in live SST metadata interners
+# TYPE greptime_mito_sst_metadata_interner_entries gauge
+greptime_mito_sst_metadata_interner_entries{type="file"} 16
+greptime_mito_sst_metadata_interner_entries{type="partition_expr"} 0
+# HELP greptime_mito_write_stalling_count mito stalled write request in each worker
+# TYPE greptime_mito_write_stalling_count gauge
+greptime_mito_write_stalling_count{worker="0"} 0
+greptime_mito_write_stalling_count{worker="1"} 0
+# HELP greptime_process_list_count Running process count per catalog
+# TYPE greptime_process_list_count gauge
+greptime_process_list_count{catalog="greptime"} 0
+# HELP greptime_query_duplicate_labelset_check_unproved_total native PromQL statements whose metadata drop its key columns could not prove, by reason
+# TYPE greptime_query_duplicate_labelset_check_unproved_total counter
+greptime_query_duplicate_labelset_check_unproved_total{reason="nullable_key"} 4
+# HELP greptime_query_merge_scan_regions query merge scan regions
+# TYPE greptime_query_merge_scan_regions histogram
+greptime_query_merge_scan_regions_bucket{le="0.005"} 0
+greptime_query_merge_scan_regions_bucket{le="0.01"} 0
+greptime_query_merge_scan_regions_bucket{le="0.025"} 0
+greptime_query_merge_scan_regions_bucket{le="0.05"} 0
+greptime_query_merge_scan_regions_bucket{le="0.1"} 0
+greptime_query_merge_scan_regions_bucket{le="0.25"} 0
+greptime_query_merge_scan_regions_bucket{le="0.5"} 0
+greptime_query_merge_scan_regions_bucket{le="1"} 4
+greptime_query_merge_scan_regions_bucket{le="2.5"} 4
+greptime_query_merge_scan_regions_bucket{le="5"} 4
+greptime_query_merge_scan_regions_bucket{le="10"} 4
+greptime_query_merge_scan_regions_bucket{le="+Inf"} 4
+greptime_query_merge_scan_regions_sum 4
+greptime_query_merge_scan_regions_count 4
+# HELP greptime_query_stage_elapsed query engine time elapsed during each stage
+# TYPE greptime_query_stage_elapsed histogram
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="0.005"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="0.01"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="0.05"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="0.1"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="0.5"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="1"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="5"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="10"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="60"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="300"} 8
+greptime_query_stage_elapsed_bucket{stage="create_physicalplan",le="+Inf"} 8
+greptime_query_stage_elapsed_sum{stage="create_physicalplan"} 0.011749656
+greptime_query_stage_elapsed_count{stage="create_physicalplan"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="0.005"} 0
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="0.01"} 0
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="0.05"} 0
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="0.1"} 0
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="0.5"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="1"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="5"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="10"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="60"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="300"} 8
+greptime_query_stage_elapsed_bucket{stage="execute_plan",le="+Inf"} 8
+greptime_query_stage_elapsed_sum{stage="execute_plan"} 2.15420721
+greptime_query_stage_elapsed_count{stage="execute_plan"} 8
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="0.005"} 0
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="0.01"} 0
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="0.05"} 0
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="0.1"} 1
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="0.5"} 4
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="1"} 4
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="5"} 4
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="10"} 4
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="60"} 4
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="300"} 4
+greptime_query_stage_elapsed_bucket{stage="merge_scan_poll",le="+Inf"} 4
+greptime_query_stage_elapsed_sum{stage="merge_scan_poll"} 0.46985437
+greptime_query_stage_elapsed_count{stage="merge_scan_poll"} 4
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="0.005"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="0.01"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="0.05"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="0.1"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="0.5"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="1"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="5"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="10"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="60"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="300"} 8
+greptime_query_stage_elapsed_bucket{stage="optimize_physicalplan",le="+Inf"} 8
+greptime_query_stage_elapsed_sum{stage="optimize_physicalplan"} 0.000001334
+greptime_query_stage_elapsed_count{stage="optimize_physicalplan"} 8
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="0.005"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="0.01"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="0.05"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="0.1"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="0.5"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="1"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="5"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="10"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="60"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="300"} 4
+greptime_query_stage_elapsed_bucket{stage="parse_promql",le="+Inf"} 4
+greptime_query_stage_elapsed_sum{stage="parse_promql"} 0.001336655
+greptime_query_stage_elapsed_count{stage="parse_promql"} 4
+# HELP greptime_runtime_threads_alive runtime threads alive
+# TYPE greptime_runtime_threads_alive gauge
+greptime_runtime_threads_alive{thread_name="compact-worker"} 2
+greptime_runtime_threads_alive{thread_name="global-worker"} 8
+greptime_runtime_threads_alive{thread_name="hb-worker"} 2
+# HELP greptime_runtime_threads_idle runtime threads idle
+# TYPE greptime_runtime_threads_idle gauge
+greptime_runtime_threads_idle{thread_name="compact-worker"} 2
+greptime_runtime_threads_idle{thread_name="global-worker"} 3
+greptime_runtime_threads_idle{thread_name="hb-worker"} 2
+# HELP greptime_servers_http_prometheus_promql_elapsed servers http prometheus promql elapsed
+# TYPE greptime_servers_http_prometheus_promql_elapsed histogram
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.005"} 0
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.01"} 0
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.025"} 0
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.05"} 0
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.1"} 0
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.25"} 0
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="0.5"} 4
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="1"} 4
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="2.5"} 4
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="5"} 4
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="10"} 4
+greptime_servers_http_prometheus_promql_elapsed_bucket{db="public",method="range_query",le="+Inf"} 4
+greptime_servers_http_prometheus_promql_elapsed_sum{db="public",method="range_query"} 1.124107961
+greptime_servers_http_prometheus_promql_elapsed_count{db="public",method="range_query"} 4
+# HELP greptime_servers_http_requests_elapsed servers http requests elapsed
+# TYPE greptime_servers_http_requests_elapsed histogram
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="0.005"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="0.01"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="0.05"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="0.1"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="0.5"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="1"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="5"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="10"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="60"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="300"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/health",le="+Inf"} 1
+greptime_servers_http_requests_elapsed_sum{code="200",db="public",method="GET",path="/health"} 0.000031399
+greptime_servers_http_requests_elapsed_count{code="200",db="public",method="GET",path="/health"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="0.005"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="0.01"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="0.05"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="0.1"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="0.5"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="1"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="5"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="10"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="60"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="300"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="GET",path="/metrics",le="+Inf"} 1
+greptime_servers_http_requests_elapsed_sum{code="200",db="public",method="GET",path="/metrics"} 0.001388502
+greptime_servers_http_requests_elapsed_count{code="200",db="public",method="GET",path="/metrics"} 1
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="0.005"} 0
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="0.01"} 0
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="0.05"} 0
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="0.1"} 0
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="0.5"} 4
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="1"} 4
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="5"} 4
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="10"} 4
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="60"} 4
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="300"} 4
+greptime_servers_http_requests_elapsed_bucket{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range",le="+Inf"} 4
+greptime_servers_http_requests_elapsed_sum{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range"} 1.129637072
+greptime_servers_http_requests_elapsed_count{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range"} 4
+# HELP greptime_servers_http_requests_total servers http requests total
+# TYPE greptime_servers_http_requests_total counter
+greptime_servers_http_requests_total{code="200",db="public",method="GET",path="/health"} 1
+greptime_servers_http_requests_total{code="200",db="public",method="GET",path="/metrics"} 1
+greptime_servers_http_requests_total{code="200",db="public",method="POST",path="/v1/prometheus/api/v1/query_range"} 4
+# HELP greptime_servers_request_memory_in_use_bytes bytes currently reserved for all concurrent request bodies and messages
+# TYPE greptime_servers_request_memory_in_use_bytes gauge
+greptime_servers_request_memory_in_use_bytes 0
+# HELP greptime_servers_request_memory_limit_bytes maximum bytes allowed for all concurrent request bodies and messages
+# TYPE greptime_servers_request_memory_limit_bytes gauge
+greptime_servers_request_memory_limit_bytes 0
+# HELP greptime_workload_scheduler_active_polls Task polls admitted to Tokio but not yet completed
+# TYPE greptime_workload_scheduler_active_polls gauge
+greptime_workload_scheduler_active_polls 0
+# HELP greptime_workload_scheduler_admission_wait_seconds_total Cumulative workload scheduler admission wait time in seconds
+# TYPE greptime_workload_scheduler_admission_wait_seconds_total counter
+greptime_workload_scheduler_admission_wait_seconds_total{workload="query"} 0
+greptime_workload_scheduler_admission_wait_seconds_total{workload="write"} 0
+# HELP greptime_workload_scheduler_enabled Whether the workload scheduler is enabled
+# TYPE greptime_workload_scheduler_enabled gauge
+greptime_workload_scheduler_enabled 0
+# HELP greptime_workload_scheduler_polls_total Cumulative task polls admitted by the workload scheduler
+# TYPE greptime_workload_scheduler_polls_total counter
+greptime_workload_scheduler_polls_total{workload="query"} 0
+greptime_workload_scheduler_polls_total{workload="write"} 0
+# HELP greptime_workload_scheduler_queued_tasks Tasks queued in the workload scheduler
+# TYPE greptime_workload_scheduler_queued_tasks gauge
+greptime_workload_scheduler_queued_tasks{workload="query"} 0
+greptime_workload_scheduler_queued_tasks{workload="write"} 0
+# HELP greptime_workload_scheduler_weight Configured workload scheduler weight
+# TYPE greptime_workload_scheduler_weight gauge
+greptime_workload_scheduler_weight{workload="query"} 2
+greptime_workload_scheduler_weight{workload="write"} 8
+# HELP opendal_operation_bytes Current operation size in bytes, represents the size of data being processed in the current operation
+# TYPE opendal_operation_bytes histogram
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="4096"} 77
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="65536"} 265
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="262144"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1048576"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="4194304"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="16777216"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="67108864"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="268435456"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1073741824"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="5368709120"} 369
+opendal_operation_bytes_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 369
+opendal_operation_bytes_sum{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 20174265
+opendal_operation_bytes_count{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 369
+# HELP opendal_operation_bytes_rate Histogram of data processing rates in bytes per second within individual operations
+# TYPE opendal_operation_bytes_rate histogram
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="8192"} 2
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="32768"} 3
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="131072"} 10
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1048576"} 36
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="8388608"} 70
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="33554432"} 122
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="134217728"} 174
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="536870912"} 255
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="2147483648"} 334
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="8589934592"} 369
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="34359738368"} 369
+opendal_operation_bytes_rate_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 369
+opendal_operation_bytes_rate_sum{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 222942381431.93643
+opendal_operation_bytes_rate_count{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 369
+# HELP opendal_operation_duration_seconds Duration of operations in seconds, measured from start to completion
+# TYPE opendal_operation_duration_seconds histogram
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.001"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.01"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.05"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.1"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.25"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.5"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="2.5"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="5"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="10"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="30"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="60"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 3
+opendal_operation_duration_seconds_sum{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 0.001725721
+opendal_operation_duration_seconds_count{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 3
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.001"} 325
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.01"} 362
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.05"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.1"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.25"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.5"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="2.5"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="5"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="10"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="30"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="60"} 369
+opendal_operation_duration_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 369
+opendal_operation_duration_seconds_sum{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 0.23323678599999992
+opendal_operation_duration_seconds_count{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 369
+# HELP opendal_operation_entries Current operation size in entries, represents the entries being processed in the current operation
+# TYPE opendal_operation_entries histogram
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1"} 0
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="5"} 1
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="10"} 2
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="50"} 3
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="100"} 3
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="500"} 3
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1000"} 3
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="5000"} 3
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="10000"} 3
+opendal_operation_entries_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 3
+opendal_operation_entries_sum{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 30
+opendal_operation_entries_count{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 3
+# HELP opendal_operation_entries_rate Histogram of entries processing rates in entries per second within individual operations
+# TYPE opendal_operation_entries_rate histogram
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="10"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="50"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="100"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="500"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1000"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="5000"} 0
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="10000"} 1
+opendal_operation_entries_rate_bucket{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 3
+opendal_operation_entries_rate_sum{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 56456.01225062845
+opendal_operation_entries_rate_count{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 3
+# HELP opendal_operation_errors_total Total number of failed operations
+# TYPE opendal_operation_errors_total counter
+opendal_operation_errors_total{error="NotFound",namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 2
+opendal_operation_errors_total{error="NotFound",namespace="",operation="stat",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 3
+# HELP opendal_operation_executing Number of operations currently being executed
+# TYPE opendal_operation_executing gauge
+opendal_operation_executing{namespace="",operation="list",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 0
+opendal_operation_executing{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 0
+opendal_operation_executing{namespace="",operation="stat",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 0
+# HELP opendal_operation_ttfb_seconds Time to first byte in seconds for operations
+# TYPE opendal_operation_ttfb_seconds histogram
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.001"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.01"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.025"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.05"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.1"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.2"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.4"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="0.8"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="1.6"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="3.2"} 21
+opendal_operation_ttfb_seconds_bucket{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs",le="+Inf"} 21
+opendal_operation_ttfb_seconds_sum{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 0.000054832999999999995
+opendal_operation_ttfb_seconds_count{namespace="",operation="read",root="/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/value-sequences-constant-fixture/db-data",scheme="fs"} 21
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 3
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 65535
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 41
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 460627968
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1796137454
+# HELP process_threads Number of OS threads in the process.
+# TYPE process_threads gauge
+process_threads 28
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 999677952
+# HELP sys_jemalloc_allocated Total number of bytes in physically resident data pages mapped by the allocator.
+# TYPE sys_jemalloc_allocated gauge
+sys_jemalloc_allocated 88718192
+# HELP sys_jemalloc_resident Total number of bytes allocated by the application.
+# TYPE sys_jemalloc_resident gauge
+sys_jemalloc_resident 237240320

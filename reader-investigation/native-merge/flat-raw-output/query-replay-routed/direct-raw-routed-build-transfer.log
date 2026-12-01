@@ -1,0 +1,6 @@
+greptime-flat-raw-routed.incoming: OK
+GreptimeDB 
+branch: 
+commit: 0267fdefecaf4b3bb3fd205ec16b3d61378c2d7e
+clean: true
+version: 1.4.0-alpha.0
