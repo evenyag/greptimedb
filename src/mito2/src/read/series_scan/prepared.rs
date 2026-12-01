@@ -1112,15 +1112,16 @@ fn sample_page_to_flat(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordB
 }
 
 fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
-    const SHARED_ROWS: usize = 4096;
-    // Every row in a dense sample batch belongs to one series. Validate the
-    // constant key indices once and share their buffer across sample batches.
-    static ZERO_KEYS: std::sync::LazyLock<DictionaryArray<UInt32Type>> =
+    const SHARED_SIZES: usize = 13;
+    const SHARED_ROWS: usize = 1 << (SHARED_SIZES - 1);
+    // Arrow accounts each slice's full capacity. A power-of-two bucket shares
+    // the validated indices while bounding the per-batch reservation.
+    static ZERO_KEYS: std::sync::LazyLock<[DictionaryArray<UInt32Type>; SHARED_SIZES]> =
         std::sync::LazyLock::new(|| {
-            DictionaryArray::new(
-                UInt32Array::from(vec![0; SHARED_ROWS]),
-                Arc::new(BinaryArray::from(vec![&[][..]])),
-            )
+            let empty: ArrayRef = Arc::new(BinaryArray::from(vec![&[][..]]));
+            std::array::from_fn(|index| {
+                DictionaryArray::new(UInt32Array::from(vec![0; 1 << index]), empty.clone())
+            })
         });
     let end =
         i32::try_from(key.len()).map_err(|_| invalid("series key exceeds Arrow offset limit"))?;
@@ -1130,7 +1131,8 @@ fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
         None,
     ));
     let array = if rows <= SHARED_ROWS {
-        ZERO_KEYS.slice(0, rows).with_values(values)
+        let index = rows.next_power_of_two().trailing_zeros() as usize;
+        ZERO_KEYS[index].slice(0, rows).with_values(values)
     } else {
         DictionaryArray::<UInt32Type>::try_new(UInt32Array::from(vec![0; rows]), values)
             .context(ComputeArrowSnafu)?
