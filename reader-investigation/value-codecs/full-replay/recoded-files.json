@@ -1,0 +1,149 @@
+[
+  {
+    "region_id": 4398046511104,
+    "file_id": "ff511f5a-3bcb-4a64-a270-5f8619fb95aa",
+    "time_range": [
+      {
+        "value": 1742559810000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742560710000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 1,
+    "file_size": 297675943,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 12000000,
+    "num_row_groups": 0,
+    "sequence": 141300000,
+    "partition_expr": null,
+    "num_series": 406610,
+    "format": {
+      "narthex_samples": {
+        "manifest_size": 629,
+        "parts": [
+          {
+            "file_size": 297675314
+          }
+        ]
+      }
+    }
+  },
+  {
+    "region_id": 4398046511104,
+    "file_id": "60179236-338b-4eb1-a551-812d47484a62",
+    "time_range": [
+      {
+        "value": 1742550300000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742554740000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 1,
+    "file_size": 557805878,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 60300000,
+    "num_row_groups": 0,
+    "sequence": 60300000,
+    "partition_expr": null,
+    "num_series": 406610,
+    "format": {
+      "narthex_samples": {
+        "manifest_size": 869,
+        "parts": [
+          {
+            "file_size": 536962278
+          },
+          {
+            "file_size": 20842731
+          }
+        ]
+      }
+    }
+  },
+  {
+    "region_id": 4398046511104,
+    "file_id": "bb9ba126-bf0b-490b-ba85-1a11137b90ae",
+    "time_range": [
+      {
+        "value": 1742560710000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742564700000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 1,
+    "file_size": 523903468,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 54000000,
+    "num_row_groups": 0,
+    "sequence": 195300000,
+    "partition_expr": null,
+    "num_series": 406610,
+    "format": {
+      "narthex_samples": {
+        "manifest_size": 629,
+        "parts": [
+          {
+            "file_size": 523902839
+          }
+        ]
+      }
+    }
+  },
+  {
+    "region_id": 4398046511104,
+    "file_id": "3cba787f-7b20-46c8-a214-b7dabab06774",
+    "time_range": [
+      {
+        "value": 1742565420000,
+        "unit": "Millisecond"
+      },
+      {
+        "value": 1742568930000,
+        "unit": "Millisecond"
+      }
+    ],
+    "level": 1,
+    "file_size": 488034170,
+    "max_row_group_uncompressed_size": 0,
+    "available_indexes": [],
+    "indexes": [],
+    "index_file_size": 0,
+    "index_version": 0,
+    "num_rows": 47300000,
+    "num_row_groups": 0,
+    "sequence": 252600000,
+    "partition_expr": null,
+    "num_series": 406610,
+    "format": {
+      "narthex_samples": {
+        "manifest_size": 629,
+        "parts": [
+          {
+            "file_size": 488033541
+          }
+        ]
+      }
+    }
+  }
+]
