@@ -171,6 +171,29 @@ pub(super) fn decode_float(bytes: &[u8], rows: usize, nulls: u32) -> Result<Vec<
     )?;
     decode_xor(bytes, rows, nulls as usize)
 }
+/// Decodes the null-free block representation into one Arrow-compatible value buffer.
+pub(super) fn decode_nonnull_float(bytes: &[u8], rows: usize) -> Result<Vec<u64>> {
+    require(
+        (1..=MAX_ROWS).contains(&rows),
+        "invalid samples float count",
+    )?;
+    let mut cursor = Cursor::new(bytes);
+    require(cursor.u8()? == 0, "invalid null-free samples validity kind")?;
+    let mut current = cursor.u64()?;
+    require(
+        rows - 1 <= cursor.remaining(),
+        "sample float count exceeds bytes",
+    )?;
+    let mut values = Vec::with_capacity(rows);
+    values.push(current);
+    for _ in 1..rows {
+        current ^= cursor.varint()?;
+        values.push(current);
+    }
+    cursor.end()?;
+    Ok(values)
+}
+
 /// Decodes an [`encode_float`] body of `rows` values without the block row cap.
 ///
 /// The caller bounds `rows`; allocation is still bounded by `bytes`, because every value takes

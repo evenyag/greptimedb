@@ -1808,16 +1808,24 @@ async fn read_block(
                             }
                         }
                     } else if let Some(column) = column {
-                        let values = codec::decode_float(
-                            load_column_chunk(&scratch.buffers, column, decoder)?,
-                            block.rows as usize,
-                            column.nulls,
-                        )?;
-                        Arc::new(Float64Array::from_iter(
-                            values[selected.clone()]
-                                .iter()
-                                .map(|value| value.map(f64::from_bits)),
-                        ))
+                        let payload = load_column_chunk(&scratch.buffers, column, decoder)?;
+                        let rows = block.rows as usize;
+                        if column.nulls == 0 {
+                            let values = codec::decode_nonnull_float(payload, rows)?;
+                            let values = ScalarBuffer::new(
+                                Buffer::from_vec(values),
+                                selected.start,
+                                selected.len(),
+                            );
+                            Arc::new(Float64Array::new(values, None))
+                        } else {
+                            let values = codec::decode_float(payload, rows, column.nulls)?;
+                            Arc::new(Float64Array::from_iter(
+                                values[selected.clone()]
+                                    .iter()
+                                    .map(|value| value.map(f64::from_bits)),
+                            ))
+                        }
                     } else {
                         Arc::new(Float64Array::from(vec![None::<f64>; selected.len()]))
                     }

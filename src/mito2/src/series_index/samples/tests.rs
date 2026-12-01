@@ -478,6 +478,13 @@ fn sample_codecs_preserve_bits_and_reject_corruption() {
         Some(1),
     ];
     let bytes = codec::encode_float(&bits);
+    let nonnull = [0, f64::NAN.to_bits(), (-0.0_f64).to_bits(), u64::MAX];
+    let nonnull_bytes = codec::encode_float(&nonnull.map(Some));
+    assert_eq!(
+        codec::decode_nonnull_float(&nonnull_bytes, nonnull.len()).unwrap(),
+        nonnull
+    );
+    assert!(codec::decode_nonnull_float(&bytes, bits.len()).is_err());
     assert_eq!(codec::decode_float(&bytes, bits.len(), 2).unwrap(), bits);
     let mut bad = bytes.clone();
     bad[1] |= 128;
