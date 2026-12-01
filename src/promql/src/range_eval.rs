@@ -352,6 +352,51 @@ fn accumulate(pending: &mut PendingBatch, index: usize, eval_ts: i64, fields: &[
     }
 }
 
+/// Add a batch of points for a complete, single-float series with no modifier.
+fn accumulate_complete_float_points(
+    pending: &mut PendingBatch,
+    cursor: &mut usize,
+    field: &mut FieldSamples,
+    grid: &[i64],
+    spec: datatypes::series::time::GridSpec,
+    range: i128,
+) {
+    let mut end = pending.ends[0];
+    let mut positioned = pending.positioned[0];
+    while *cursor < grid.len() && pending.indices.len() < EVALUATION_BATCH {
+        let eval_ts = grid[*cursor];
+        field.head +=
+            expired_float_samples(&field.timestamps[field.head..], i128::from(eval_ts) - range);
+        let Some(&earliest) = field.timestamps.get(field.head) else {
+            *cursor = grid.len();
+            break;
+        };
+        if earliest > eval_ts {
+            let step = i128::from(spec.step_ms);
+            let steps = (i128::from(earliest) - i128::from(spec.start_ms) + step - 1) / step;
+            *cursor = usize::try_from(steps).map_or(grid.len(), |i| i.min(grid.len()));
+            continue;
+        }
+        end = end.max(field.head);
+        if positioned {
+            while end < field.timestamps.len() && timestamp_le(field.timestamps[end], eval_ts) {
+                end += 1;
+            }
+        } else {
+            end = field.head
+                + field.timestamps[field.head..]
+                    .partition_point(|&timestamp| timestamp_le(timestamp, eval_ts));
+            positioned = true;
+        }
+        pending.indices.push(*cursor);
+        pending.eval_ts.push(eval_ts);
+        pending.spans[0].push(field.head..end);
+        *cursor += 1;
+    }
+    pending.ends[0] = end;
+    pending.positioned[0] = positioned;
+}
+
 /// Runs the batch kernel over the accumulated points and appends its columns.
 fn flush_batch(
     kernel: &mut BatchKernel,
@@ -1435,6 +1480,35 @@ impl RangeEvaluator {
             (ready, _) => ready,
         };
         let range = i128::from(self.window.range_ms) + before;
+        if ready.is_none()
+            && self.window.modifier.is_none()
+            && self.window_error.is_none()
+            && matches!(self.replay, Replay::PerPoint)
+            && let Some(kernel) = self.batch.as_mut()
+            && let [field] = self.fields.as_mut_slice()
+            && field.histograms.is_empty()
+        {
+            while state.cursor < points_read {
+                accumulate_complete_float_points(
+                    &mut self.pending,
+                    &mut state.cursor,
+                    field,
+                    grid,
+                    spec,
+                    range,
+                );
+                flush_batch(
+                    kernel,
+                    &mut self.pending,
+                    std::slice::from_ref(field),
+                    self.window.range_ms,
+                    &mut self.row,
+                    &mut self.output,
+                    #[cfg(test)]
+                    &mut self.batch_calls,
+                )?;
+            }
+        }
         let mut empty_tail = false;
         while state.cursor < points_read {
             let eval_ts = grid[state.cursor];
