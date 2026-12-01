@@ -360,7 +360,6 @@ pub(crate) fn decode_dictionary(bytes: &[u8], count: usize) -> Result<Dictionary
         "dictionary code count exceeds payload",
     )?;
     let mut values = Vec::new();
-    let mut unique = std::collections::HashSet::new();
     for index in 0..entries {
         let present = dictionary.u8()?;
         if index == 0 {
@@ -368,12 +367,19 @@ pub(crate) fn decode_dictionary(bytes: &[u8], count: usize) -> Result<Dictionary
             values.push(None);
         } else {
             require(present == 1, "nonzero dictionary slot must be present")?;
-            let value = dictionary.string()?;
-            require(unique.insert(value.clone()), "duplicate dictionary value")?;
-            values.push(Some(value));
+            values.push(Some(dictionary.string()?));
         }
     }
     dictionary.end()?;
+    let mut unique = std::collections::HashSet::with_capacity(values.len().saturating_sub(1));
+    require(
+        values
+            .iter()
+            .flatten()
+            .all(|value| unique.insert(value.as_str())),
+        "duplicate dictionary value",
+    )?;
+    drop(unique);
     let mut codes = Vec::with_capacity(count);
     for _ in 0..count {
         let code = cursor.varint()?;

@@ -552,6 +552,28 @@ impl Decoded {
     }
     fn filter(&self, filter: &SimpleFilterEvaluator, selected: &mut Vec<usize>) -> Result<()> {
         if let Self::Strings(dict) = self {
+            if (filter.is_eq() || filter.is_not_eq())
+                && let Some(Value::String(value)) = filter.literal_value()
+            {
+                // The decoder verifies dictionary uniqueness and reserves zero for NULL.
+                // Resolve the literal once, then test integer codes for selected rows.
+                let code = dict
+                    .values
+                    .iter()
+                    .position(|entry| entry.as_deref() == Some(value.as_utf8()));
+                if filter.is_eq() {
+                    match code {
+                        Some(code) => selected.retain(|&row| dict.codes[row] as usize == code),
+                        None => selected.clear(),
+                    }
+                } else {
+                    selected.retain(|&row| {
+                        let row_code = dict.codes[row] as usize;
+                        row_code != 0 && Some(row_code) != code
+                    });
+                }
+                return Ok(());
+            }
             let values: ArrayRef = Arc::new(StringArray::from_iter(
                 dict.values.iter().map(|v| v.as_deref()),
             ));
@@ -658,21 +680,24 @@ fn decode_column_bytes(
         Ok(Decoded::Integers(values))
     } else {
         let dictionary = codec::decode_dictionary(&bytes, rows)?;
+        let mut used: smallvec::SmallVec<[bool; 32]> =
+            smallvec::smallvec![false; dictionary.values.len()];
+        let mut nulls = 0;
+        for &code in &dictionary.codes {
+            used[code as usize] = true;
+            nulls += usize::from(code == 0);
+        }
         require(
-            dictionary.codes.iter().filter(|&&code| code == 0).count()
-                == column.null_count as usize,
+            nulls == column.null_count as usize,
             "series dictionary null count mismatch",
         )?;
-        let min = dictionary
-            .codes
+        let referenced = dictionary
+            .values
             .iter()
-            .filter_map(|&code| dictionary.values[code as usize].as_ref())
-            .min();
-        let max = dictionary
-            .codes
-            .iter()
-            .filter_map(|&code| dictionary.values[code as usize].as_ref())
-            .max();
+            .zip(used.iter())
+            .filter_map(|(value, &used)| if used { value.as_ref() } else { None });
+        let min = referenced.clone().min();
+        let max = referenced.max();
         require(
             column.bounds.as_ref().map(|(a, b)| (a, b)) == min.zip(max),
             "series dictionary bounds mismatch",
@@ -1026,5 +1051,31 @@ impl ProjectedBlock {
             )
             .context(NewRecordBatchSnafu)?,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use datafusion_expr::Operator;
+
+    use super::*;
+
+    #[test]
+    fn dictionary_equality_obeys_null_semantics() {
+        let dictionary = Decoded::Strings(Dictionary {
+            values: vec![None, Some("pod-0".to_string()), Some("pod-1".to_string())],
+            codes: vec![0, 1, 2, 1],
+        });
+        for (op, literal, expected) in [
+            (Operator::Eq, "pod-0", vec![1, 3]),
+            (Operator::Eq, "missing", vec![]),
+            (Operator::NotEq, "pod-0", vec![2]),
+            (Operator::NotEq, "missing", vec![1, 2, 3]),
+        ] {
+            let filter = SimpleFilterEvaluator::new("pod".to_string(), literal, op).unwrap();
+            let mut selected = vec![0, 1, 2, 3];
+            dictionary.filter(&filter, &mut selected).unwrap();
+            assert_eq!(selected, expected);
+        }
     }
 }
