@@ -75,9 +75,23 @@ pub(crate) struct SamplesReadRequest {
     pub(crate) ids: Option<BTreeSet<MetricSeriesId>>,
     /// Exact selection. A block whose key is absent here is never read, even when its
     /// coarse `(table_id, tsid)` is present. When IDs are also provided, both filters apply.
-    pub(crate) keys: Option<Arc<BTreeSet<ExactSeriesKey>>>,
+    pub(crate) keys: Option<Arc<ExactSeriesSelection>>,
     pub(crate) start: Option<i64>,
     pub(crate) end: Option<i64>,
+}
+
+/// The exact and coarse forms of one shared sample selection.
+#[derive(Debug)]
+pub(crate) struct ExactSeriesSelection {
+    pub(crate) keys: BTreeSet<ExactSeriesKey>,
+    pub(crate) ids: Arc<BTreeSet<MetricSeriesId>>,
+}
+
+impl From<BTreeSet<ExactSeriesKey>> for ExactSeriesSelection {
+    fn from(keys: BTreeSet<ExactSeriesKey>) -> Self {
+        let ids = Arc::new(keys.iter().map(ExactSeriesKey::id).collect());
+        Self { keys, ids }
+    }
 }
 
 /// Series blocks carry a key once. Page batches carry keys in the Arrow dictionary.

@@ -526,6 +526,7 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
                 .keys
                 .as_ref()
                 .unwrap()
+                .keys
                 .iter()
                 .map(|key| key.bytes().to_vec())
                 .collect::<BTreeSet<_>>();
@@ -558,7 +559,7 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
             .lock()
             .unwrap()
             .iter()
-            .all(|r| r.keys.as_ref().unwrap().len() == 2)
+            .all(|r| r.keys.as_ref().unwrap().keys.len() == 2)
     );
     engine.stop().await.unwrap();
 }
