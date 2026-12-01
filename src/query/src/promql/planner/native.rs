@@ -1273,6 +1273,24 @@ impl PromPlanner {
             // The selector that refused recorded its own cause; this pass only carries it up.
             return Ok(None);
         };
+        // Keep the original selectors for identity, label reporting, and native compilation.
+        // The additional predicates belong only to the corresponding table scans.
+        if selectors.len() == 2
+            && matches!(prepared[0].0, LogicalPlan::TableScan(_))
+            && matches!(prepared[1].0, LogicalPlan::TableScan(_))
+            && let Some(matchers) = super::matching_filters::native_scan_matchers(
+                effective_expr,
+                &prepared[0].4,
+                &prepared[1].4,
+            )
+        {
+            for ((scan, ..), matchers) in prepared.iter_mut().zip(matchers) {
+                let mut filters = Self::matchers_to_expr(matchers, scan.schema())?;
+                if let LogicalPlan::TableScan(table_scan) = scan {
+                    table_scan.filters.append(&mut filters);
+                }
+            }
+        }
         // `absent_over_time` reads its window through a fold that keeps the metric name, which the fused
         // node hands over in a frame's labels. Only the bare-scan arm of that node needs the binding's own
         // name: it asks a region scan for the series of one metric, and that is exactly the shape with a
