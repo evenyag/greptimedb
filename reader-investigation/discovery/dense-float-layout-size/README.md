@@ -1,0 +1,9 @@
+# Dense float layout size on captured XOR frames
+
+Body sizes in bytes. Both compressed alternatives and the XOR control are re-encoded with the same system Zstd library at level 3. The totals cover only captured null-free XOR bodies. They exclude descriptors, other codecs, and complete SST size. The probe compares sizes only.
+
+| Fixture | Frames | Rows | XOR + Zstd | Raw | Raw + Zstd | Byte shuffle + Zstd |
+|---|---:|---:|---:|---:|---:|---:|
+| q05-all-dense-value-frames | 30,720 | 3,184,640 | 5,063,680 | 25,477,120 | 5,611,520 | 4,280,320 |
+| table-1037-value-frames | 2,245 | 379,405 | 2,979,936 | 3,035,240 | 2,970,870 | 2,709,888 |
+| table-1040-value-frames | 5,120 | 865,280 | 1,013,760 | 6,922,240 | 1,280,000 | 906,240 |
