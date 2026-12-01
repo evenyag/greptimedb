@@ -1,0 +1,48 @@
+{
+  "output": [
+    {
+      "records": {
+        "schema": {
+          "column_schemas": [
+            {
+              "name": "stage",
+              "data_type": "UInt32"
+            },
+            {
+              "name": "node",
+              "data_type": "UInt32"
+            },
+            {
+              "name": "plan",
+              "data_type": "String"
+            }
+          ]
+        },
+        "rows": [
+          [
+            0,
+            0,
+            " FusedSeriesExec metrics=[]\n native_tree=[\n Binary: / ignoring [] one-to-one, metrics=[input_batches: 2, output_batches: 1, input_samples: 1222, evaluated_grid_points: 611, output_values: 611, completed_series: 1, self_compute_time_ns: 128us, peak_reserved_bytes: 131.4KiB]\n   Aggregate: sum by [container] complete, metrics=[input_batches: 16, output_batches: 1, input_samples: 9776, evaluated_grid_points: 611, output_values: 611, completed_series: 1, self_compute_time_ns: 174us, peak_reserved_bytes: 88.5KiB]\n     Input: evaluated samples source=0, contiguous, metrics=[input_batches: 16, output_batches: 16, input_samples: 9776, evaluated_grid_points: 9776, output_values: 9776, completed_series: 16, self_compute_time_ns: 943ns, peak_reserved_bytes: 67.2KiB]\n   Aggregate: sum by [container] complete, metrics=[input_batches: 16, output_batches: 1, input_samples: 9776, evaluated_grid_points: 611, output_values: 611, completed_series: 1, self_compute_time_ns: 133us, peak_reserved_bytes: 88.5KiB]\n     Input: evaluated samples source=1, contiguous, metrics=[input_batches: 16, output_batches: 16, input_samples: 9776, evaluated_grid_points: 9776, output_values: 9776, completed_series: 16, self_compute_time_ns: 1.0us, peak_reserved_bytes: 67.2KiB]\n ]\n  CooperativeExec metrics=[]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], metrics={\"partition_0\":{\"regions\":1,\"total_poll_duration\":\"37.601399ms\",\"total_do_get_cost\":\"4.212114ms\",\"ready_time\":\"4.249163ms\",\"first_consume_time\":\"39.032482ms\",\"finish_time\":\"42.182242ms\",\"region_metrics\":[{\"region_id\":\"4398046511104(1024, 0)\",\"poll_duration\":\"37.601399ms\",\"do_get_cost\":\"4.212114ms\",\"total_cost\":\"42.109676ms\"}]}} metrics=[output_rows: 16, greptime_exec_read_cost: 0ns, finish_time: 42ms, first_consume_time: 39ms, ready_time: 4.2ms, ]\n  CooperativeExec metrics=[]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], metrics={\"partition_0\":{\"regions\":1,\"total_poll_duration\":\"40.230718ms\",\"total_do_get_cost\":\"2.430939ms\",\"ready_time\":\"2.456727ms\",\"first_consume_time\":\"39.806907ms\",\"finish_time\":\"42.942501ms\",\"region_metrics\":[{\"region_id\":\"4398046511104(1024, 0)\",\"poll_duration\":\"40.230718ms\",\"do_get_cost\":\"2.430939ms\",\"total_cost\":\"42.898409ms\"}]}} metrics=[output_rows: 16, greptime_exec_read_cost: 0ns, finish_time: 43ms, first_consume_time: 40ms, ready_time: 2.5ms, ]\n"
+          ],
+          [
+            1,
+            0,
+            " SeriesRepartitionExec metrics=[]\n  FusedSeriesExec: (output: series_frame) metrics=[]\n  native_tree=[\n  Window: increase [300000ms] offset 0 anchor - on grid 1742550600000/30000x611, metrics=[input_batches: 16, output_batches: 16, input_samples: 9920, evaluated_grid_points: 9776, output_values: 9776, completed_series: 16, self_compute_time_ns: 495us, peak_reserved_bytes: 130.5KiB]\n    Input: raw samples source=0, contiguous, metrics=[input_batches: 16, output_batches: 16, input_samples: 9920, output_values: 9920, completed_series: 16, self_compute_time_ns: 1.6us, peak_reserved_bytes: 42.0KiB]\n  ]\n    CooperativeExec metrics=[]\n      SeriesScanExec: source=primary_key, fields=1, partitions=4 metrics=[output_rows: 16, elapsed_compute: 4ns, output_bytes: 172.2KiB, build_parts_cost: 4ns, build_reader_cost: 4ns, convert_cost: 4ns, dynamic_filter_cost: 4ns, elapsed_await: 126ms, elapsed_poll: 12ms, scan_cost: 4ns, yield_cost: 4ns, ]\n"
+          ],
+          [
+            1,
+            0,
+            " SeriesRepartitionExec metrics=[]\n  FusedSeriesExec: (output: series_frame) metrics=[]\n  native_tree=[\n  Window: increase [300000ms] offset 0 anchor - on grid 1742550600000/30000x611, metrics=[input_batches: 16, output_batches: 16, input_samples: 9920, evaluated_grid_points: 9776, output_values: 9776, completed_series: 16, self_compute_time_ns: 521us, peak_reserved_bytes: 130.5KiB]\n    Input: raw samples source=0, contiguous, metrics=[input_batches: 16, output_batches: 16, input_samples: 9920, output_values: 9920, completed_series: 16, self_compute_time_ns: 1.6us, peak_reserved_bytes: 42.0KiB]\n  ]\n    CooperativeExec metrics=[]\n      SeriesScanExec: source=primary_key, fields=1, partitions=4 metrics=[output_rows: 16, elapsed_compute: 4ns, output_bytes: 172.1KiB, build_parts_cost: 4ns, build_reader_cost: 4ns, convert_cost: 4ns, dynamic_filter_cost: 4ns, elapsed_await: 138ms, elapsed_poll: 12ms, scan_cost: 4ns, yield_cost: 4ns, ]\n"
+          ],
+          [
+            null,
+            null,
+            "Total rows: 611"
+          ]
+        ],
+        "total_rows": 4
+      }
+    }
+  ],
+  "execution_time_ms": 47
+}
