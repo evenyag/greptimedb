@@ -23,7 +23,7 @@ use datatypes::arrow::compute::filter_record_batch;
 use datatypes::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datatypes::arrow::record_batch::RecordBatch;
 use datatypes::value::Value;
-use futures::{TryStreamExt, stream::BoxStream};
+use futures::{StreamExt, TryStreamExt, stream::BoxStream};
 use mito_codec::row_converter::sparse::SparsePrimaryKeyView;
 use mito_codec::row_converter::{
     CompositeValues, PrimaryKeyCodec, SparseOffsetsCache, SparsePrimaryKeyCodec,
@@ -115,33 +115,44 @@ pub(crate) async fn open_sources(
     let indices = file_indices(context, ranges)?;
     let mut windows = BTreeMap::new();
     let mut unavailable = BTreeSet::new();
-    for file in &context.input.narthex_series_indexes {
-        let FileFormat::NarthexSeriesIndex(index) = &file.meta_ref().format else {
-            continue;
-        };
-        let window = index.window;
-        if file.region_id() != context.input.region_metadata().region_id
-            || !indices
-                .iter()
-                .any(|i| window.intersects(context.input.files[*i].time_range()))
-        {
-            continue;
-        }
-        let opened = async {
-            let mut reader = crate::series_index::columnar::reader::ColumnarReader::open_cached(
-                context.input.access_layer.object_store().clone(),
-                file.clone(),
-                &context
-                    .input
-                    .access_layer
-                    .build_region_dir(file.region_id()),
-                context.input.cache_strategy.columnar_metadata(),
-            )
-            .await?;
-            reader.adapt_tags(context.input.region_metadata())?;
-            Ok::<_, crate::error::Error>(reader)
-        }
-        .await;
+    const OPEN_CONCURRENCY: usize = 4;
+    let indexes = context
+        .input
+        .narthex_series_indexes
+        .iter()
+        .filter_map(|file| {
+            let FileFormat::NarthexSeriesIndex(index) = &file.meta_ref().format else {
+                return None;
+            };
+            let window = index.window;
+            (file.region_id() == context.input.region_metadata().region_id
+                && indices
+                    .iter()
+                    .any(|i| window.intersects(context.input.files[*i].time_range())))
+            .then(|| (file.clone(), window))
+        });
+    let index_opens =
+        futures::stream::iter(indexes.collect::<Vec<_>>()).map(|(file, window)| async move {
+            let opened = async {
+                let mut reader =
+                    crate::series_index::columnar::reader::ColumnarReader::open_cached(
+                        context.input.access_layer.object_store().clone(),
+                        file.clone(),
+                        &context
+                            .input
+                            .access_layer
+                            .build_region_dir(file.region_id()),
+                        context.input.cache_strategy.columnar_metadata(),
+                    )
+                    .await?;
+                reader.adapt_tags(context.input.region_metadata())?;
+                Ok::<_, crate::error::Error>(reader)
+            }
+            .await;
+            (window, opened)
+        });
+    let mut index_opens = std::pin::pin!(index_opens.buffered(OPEN_CONCURRENCY));
+    while let Some((window, opened)) = index_opens.next().await {
         let reader = match opened {
             Ok(reader) => reader,
             Err(error) => {
@@ -162,9 +173,13 @@ pub(crate) async fn open_sources(
         .readers
         .retain(|(_, window)| window.is_none_or(|w| !unavailable.contains(&w.start)));
     windows.retain(|start, _| !unavailable.contains(start));
-    for i in indices {
+    let sample_opens = futures::stream::iter(indices).map(|i| async move {
         let file = &context.input.files[i];
-        let reader = open_sample_file(context, file).await?;
+        (file, open_sample_file(context, file).await)
+    });
+    let mut sample_opens = std::pin::pin!(sample_opens.buffered(OPEN_CONCURRENCY));
+    while let Some((file, reader)) = sample_opens.next().await {
+        let reader = reader?;
         if !crate::sst::file::series_windows_cover(&windows, file.meta_ref()) {
             series.readers.push_back((
                 Box::new(NarthexSeriesReader::new(
@@ -229,14 +244,16 @@ pub(super) async fn open_sample_file(
     } else {
         None
     };
-    let reader: Arc<dyn SamplesFormatReader> = Arc::new(NarthexSamplesReader { reader, sequence });
-    Ok(reader)
+    match sequence {
+        Some(sequence) => Ok(Arc::new(NarthexSamplesReader { reader, sequence })),
+        None => Ok(Arc::new(reader)),
+    }
 }
 
 /// Applies COPY admission sequences before snapshot visibility and deduplication.
 struct NarthexSamplesReader {
     reader: SamplesReader,
-    sequence: Option<u64>,
+    sequence: u64,
 }
 
 impl SamplesFormatReader for NarthexSamplesReader {
@@ -252,8 +269,7 @@ impl SamplesFormatReader for NarthexSamplesReader {
         let sequence = self.sequence;
         Ok(Box::pin(async_stream::try_stream! {
             while let Some(mut samples) = stream.try_next().await? {
-                if let Some(sequence) = sequence
-                    && let Ok(index) = samples.schema().index_of(SEQUENCE_COLUMN_NAME)
+                if let Ok(index) = samples.schema().index_of(SEQUENCE_COLUMN_NAME)
                 {
                     let mut columns = samples.columns().to_vec();
                     columns[index] = Arc::new(UInt64Array::from(vec![sequence; samples.num_rows()]));
