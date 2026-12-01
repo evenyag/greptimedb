@@ -561,6 +561,14 @@ impl<T: NodeCmp> MergeAlgo<T> {
         self.hot.len() == 1
     }
 
+    /// A source can remain hot after the winner changed. A whole winner batch
+    /// is still ready if both heaps' next competing rows follow its last row.
+    fn can_fetch_disjoint_batch(&mut self) -> bool {
+        let (Some(winner), Some(second)) = self.hot.winner_and_second_best() else {
+            return false;
+        };
+        second.is_behind(winner) && self.cold.peek().is_none_or(|next| next.is_behind(winner))
+    }
 }
 
 // TODO(yingwen): Further downcast and store arrays in this struct.
@@ -961,6 +969,7 @@ pub struct FlatMergeReader {
     /// rows.
     batch_size: usize,
     merge_runs: bool,
+    merge_disjoint_batches: bool,
     buffered_run_rows: usize,
     /// Local metrics.
     metrics: MergeMetrics,
@@ -1003,6 +1012,8 @@ impl FlatMergeReader {
             batch_size,
             merge_runs: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_FLAT_MERGE_RUNS").is_some(),
+            merge_disjoint_batches: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_FLAT_MERGE_DISJOINT_BATCHES").is_some(),
             buffered_run_rows: 0,
             metrics,
             reported_metrics: MergeMetrics::default(),
@@ -1019,11 +1030,13 @@ impl FlatMergeReader {
     pub async fn next_batch(&mut self) -> Result<Option<RecordBatch>> {
         let start = Instant::now();
         while self.algo.has_rows() && self.output_batch.is_none() {
-            if self.algo.can_fetch_batch() && !self.in_progress.is_empty() {
-                // Only one batch in the hot heap, but we have pending rows, output the pending rows first.
+            let whole_batch = self.algo.can_fetch_batch()
+                || self.merge_disjoint_batches && self.algo.can_fetch_disjoint_batch();
+            if whole_batch && !self.in_progress.is_empty() {
+                // Flush pending rows before passing through the next sorted batch.
                 self.output_batch = self.in_progress.build_record_batch()?;
                 debug_assert!(self.output_batch.is_some());
-            } else if self.algo.can_fetch_batch() {
+            } else if whole_batch {
                 self.fetch_batch_from_hottest().await?;
                 self.metrics.num_fetch_by_batches += 1;
             } else {
@@ -1436,6 +1449,27 @@ mod tests {
         assert_eq!(0, algo.hot.peek().unwrap().id);
         assert_eq!((1, 1), (algo.hot.len(), algo.cold.len()));
         assert!(algo.can_fetch_batch());
+    }
+
+    #[test]
+    fn test_merge_algo_disjoint_batch_after_hot_winner_changes() {
+        let mut algo = MergeAlgo::new(vec![
+            TestNode::new(0, 0, 20),
+            TestNode::new(1, 5, 7),
+            TestNode::new(2, 8, 9),
+        ]);
+        assert!(!algo.can_fetch_disjoint_batch());
+
+        algo.hottest_mut().unwrap().current_rank = Some(8);
+        algo.repair_hot_root();
+
+        assert_eq!(1, algo.hot.peek().unwrap().id);
+        assert!(!algo.can_fetch_batch());
+        assert!(algo.can_fetch_disjoint_batch());
+
+        // Equal primary key and timestamp need the row merge.
+        let mut tied = MergeAlgo::new(vec![TestNode::new(0, 0, 5), TestNode::new(1, 5, 7)]);
+        assert!(!tied.can_fetch_disjoint_batch());
     }
 
     /// A merge node that counts its `Ord::cmp` invocations, to assert how many
