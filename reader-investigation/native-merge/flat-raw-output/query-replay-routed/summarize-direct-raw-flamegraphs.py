@@ -34,7 +34,7 @@ CATEGORIES = [
 ]
 CATEGORIES = [(k, re.compile(p)) for k, p in CATEGORIES]
 
-def profile(path):
+def profile(path, *, by_symbol=False):
     root = ET.parse(path)
     group = next(e for e in root.iter() if e.attrib.get("id") == "frames")
     depths = defaultdict(list)
@@ -63,7 +63,7 @@ def profile(path):
             )
             category = next((tag for tag, pattern in eligible if pattern.search(name)), inherited)
             key = (height, x)
-            weights[key] = (end - x, category)
+            weights[key] = (end - x, (category, name) if by_symbol else category)
             if parent and parent[1] >= end:
                 n, tag = weights[parent[2]]
                 weights[parent[2]] = (n - (end - x), tag)
@@ -75,9 +75,10 @@ def profile(path):
     assert sum(counts.values()) == int(group.attrib["total_samples"])
     return counts
 
-files = list(map(Path, sys.argv[1:]))
-stats = [profile(path) for path in files]
-print("| Profile share | " + " | ".join(f"{p.parent.name.removeprefix('merge-disjoint-indexed-storage-')} {p.stem.upper()}" for p in files) + " |")
-print("|---|" + "---:|" * len(files))
-for tag in [k for k, _ in CATEGORIES] + ["Other"]:
-    print(f"| {tag} | " + " | ".join(f"{c[tag]/sum(c.values()):.1%}" for c in stats) + " |")
+if __name__ == "__main__":
+    files = list(map(Path, sys.argv[1:]))
+    stats = [profile(path) for path in files]
+    print("| Profile share | " + " | ".join(f"{p.parent.name.removeprefix('merge-disjoint-indexed-storage-')} {p.stem.upper()}" for p in files) + " |")
+    print("|---|" + "---:|" * len(files))
+    for tag in [k for k, _ in CATEGORIES] + ["Other"]:
+        print(f"| {tag} | " + " | ".join(f"{c[tag]/sum(c.values()):.1%}" for c in stats) + " |")
