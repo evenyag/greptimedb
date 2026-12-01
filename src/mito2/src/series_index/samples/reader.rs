@@ -2007,13 +2007,6 @@ async fn read_block(
         }
     }
     let decode_started = Instant::now();
-    let column_bytes = |offset| {
-        if borrow_prefetched {
-            prefetched.get(offset)
-        } else {
-            scratch.buffers.get(&offset)
-        }
-    };
     if allow_scalar_put
         && matches!(manifest.timestamp.unit, TimestampUnit::Millisecond)
         && block.columns[0].payload.encoding == 1
@@ -2030,6 +2023,13 @@ async fn read_block(
             .iter()
             .find(|c| c.role == 4 && c.id == field.column_id && c.nulls == 0)
     {
+        let column_bytes = |offset| {
+            if borrow_prefetched {
+                prefetched.get(offset)
+            } else {
+                scratch.buffers.get(&offset)
+            }
+        };
         let operation = &block.columns[2];
         let operation = load_column_chunk(
             column_bytes(operation.payload.offset),
@@ -2082,6 +2082,13 @@ async fn read_block(
 
     let mut output = Vec::with_capacity(projection.len());
     for (output_index, &index) in projection.iter().enumerate() {
+        let column_bytes = |offset| {
+            if borrow_prefetched {
+                prefetched.get(offset)
+            } else {
+                scratch.buffers.get(&offset)
+            }
+        };
         let array: ArrayRef = if index == 0 {
             Arc::new(UInt32Array::from(vec![block.id.table_id; selected.len()]))
         } else if index == 1 {
