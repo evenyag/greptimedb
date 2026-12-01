@@ -27,6 +27,7 @@ use datatypes::arrow::array::{
 use datatypes::arrow::buffer::{Buffer, ScalarBuffer};
 use datatypes::arrow::datatypes::SchemaRef;
 use datatypes::arrow::record_batch::{RecordBatch, RecordBatchOptions};
+use futures::StreamExt;
 use futures::stream::BoxStream;
 use object_store::ObjectStore;
 use snafu::ResultExt;
@@ -39,7 +40,8 @@ use crate::error::{NewRecordBatchSnafu, OpenDalSnafu, Result};
 use crate::metrics::ColumnarReadMetrics;
 use crate::series_index::artifact::ArtifactFormat;
 use crate::series_index::format::{
-    ExactSeriesSelection, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
+    ExactSeriesSelection, MergeSamples, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
+    ScalarPutBlock,
 };
 use crate::series_index::identity::{ExactSeriesKey, IdentityEncoding};
 use crate::series_index::samples::metadata::{
@@ -475,6 +477,18 @@ impl SamplesFormatReader for SamplesReader {
         &self,
         request: SamplesReadRequest,
     ) -> Result<BoxStream<'static, Result<SamplesBatch>>> {
+        let batches = self.read_for_merge(request, false)?;
+        Ok(Box::pin(batches.map(|samples| match samples? {
+            MergeSamples::Batch(batch) => Ok(batch),
+            MergeSamples::ScalarPut { .. } => Err(invalid("unexpected scalar sample output")),
+        })))
+    }
+
+    fn read_for_merge(
+        &self,
+        request: SamplesReadRequest,
+        allow_scalar_put: bool,
+    ) -> Result<BoxStream<'static, Result<MergeSamples>>> {
         let schema = self.schema();
         let mut projection = Vec::new();
         let mut seen = HashSet::new();
@@ -671,7 +685,7 @@ impl SamplesFormatReader for SamplesReader {
                             None
                         };
                         for batch in decoder.read_group(reader, ipc_cache.as_ref(), group, prefetched, &request, ids.as_deref(), &projection, projected.clone(), disk_schema.clone(), page_schema.as_ref(), &mut metrics).await? {
-                            yield batch;
+                            yield MergeSamples::Batch(batch);
                         }
                     }
                 }
@@ -912,7 +926,7 @@ impl SamplesFormatReader for SamplesReader {
                                     *metrics.counts.entry("sample_payload_rows").or_default() += u64::from(block.rows);
                                 }
                                 *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
-                                read_block(&payload, block, &manifest, &request, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
+                                read_block(&payload, block, &manifest, &request, allow_scalar_put, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
                                     .map(|(batch, reservation)| (batch, reservation, key))
                             } else { None };
                             // Release scratch buffers before yielding the block. The selected
@@ -921,9 +935,18 @@ impl SamplesFormatReader for SamplesReader {
                             if let Some((batch, _reservation, key)) = batch {
                                 let key = key.clone();
                                 *metrics.counts.entry("batches").or_default() += 1;
-                                *metrics.counts.entry("output_rows").or_default() += batch.num_rows() as u64;
-                                // The block's key is emitted once, not once per row.
-                                yield SamplesBatch::Series { batch, key };
+                                let (samples, rows) = match batch {
+                                    DecodedBlock::Arrow(batch) => {
+                                        let rows = batch.num_rows();
+                                        (MergeSamples::Batch(SamplesBatch::Series { batch, key }), rows)
+                                    }
+                                    DecodedBlock::ScalarPut(block) => {
+                                        let rows = block.time.len();
+                                        (MergeSamples::ScalarPut { key, block }, rows)
+                                    }
+                                };
+                                *metrics.counts.entry("output_rows").or_default() += rows as u64;
+                                yield samples;
                             }
                             previous = Some(order); adjacent = true;
                         }
@@ -1787,12 +1810,18 @@ fn timestamp_array(values: ScalarBuffer<i64>, unit: TimestampUnit) -> ArrayRef {
         TimestampUnit::Nanosecond => Arc::new(TimestampNanosecondArray::new(values, None)),
     }
 }
+enum DecodedBlock {
+    Arrow(RecordBatch),
+    ScalarPut(ScalarPutBlock),
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn read_block(
     reader: &PartArea,
     block: &Block,
     manifest: &Manifest,
     request: &SamplesReadRequest,
+    allow_scalar_put: bool,
     buffers_consumer: Option<&MemoryConsumer>,
     projection: &[usize],
     field_ids: &HashSet<u32>,
@@ -1801,7 +1830,7 @@ async fn read_block(
     scratch: &mut ReadScratch,
     decoder: &mut codec::PayloadDecoder,
     metrics: &mut ColumnarReadMetrics,
-) -> Result<Option<(RecordBatch, Option<MemoryReservation>)>> {
+) -> Result<Option<(DecodedBlock, Option<MemoryReservation>)>> {
     let boundary = request.start.is_some_and(|start| start > block.min)
         || request.end.is_some_and(|end| end <= block.max);
     let needs_time = boundary || projection.contains(&2);
@@ -1819,7 +1848,7 @@ async fn read_block(
         let options = RecordBatchOptions::new().with_row_count(Some(block.rows as usize));
         let batch = RecordBatch::try_new_with_options(schema, Vec::new(), &options)
             .context(NewRecordBatchSnafu)?;
-        return Ok(Some((batch, reservation)));
+        return Ok(Some((DecodedBlock::Arrow(batch), reservation)));
     }
     let columns: smallvec::SmallVec<[&Column; 8]> = block
         .columns
@@ -1978,17 +2007,81 @@ async fn read_block(
         }
     }
     let decode_started = Instant::now();
+    let column_bytes = |offset| {
+        if borrow_prefetched {
+            prefetched.get(offset)
+        } else {
+            scratch.buffers.get(&offset)
+        }
+    };
+    if allow_scalar_put
+        && matches!(manifest.timestamp.unit, TimestampUnit::Millisecond)
+        && block.columns[0].payload.encoding == 1
+        && (block.max > block.min || block.rows == 1)
+        && block.columns[1].payload.encoding == 3
+        && block.columns[2].payload.encoding == 6
+        && let [2, 3, 4, field] | [0, 1, 2, 3, 4, field] = *projection
+        && let Some(field) = field
+            .checked_sub(5)
+            .and_then(|index| manifest.fields.get(index))
+        && !field.is_histogram()
+        && let Some(value) = block
+            .columns
+            .iter()
+            .find(|c| c.role == 4 && c.id == field.column_id && c.nulls == 0)
+    {
+        let operation = &block.columns[2];
+        let operation = load_column_chunk(
+            column_bytes(operation.payload.offset),
+            operation,
+            decoder,
+            metrics,
+        )?;
+        require(
+            operation.len() == 1 && operation[0] <= 1,
+            "invalid constant sample operation",
+        )?;
+        if operation[0] == api::v1::OpType::Put as u8 {
+            let sequence = &block.columns[1];
+            let sequence = load_column_chunk(
+                column_bytes(sequence.payload.offset),
+                sequence,
+                decoder,
+                metrics,
+            )?;
+            let sequence = u64::from_le_bytes(
+                sequence
+                    .try_into()
+                    .map_err(|_| invalid("invalid constant sample sequence"))?,
+            );
+            let rows = block.rows as usize;
+            let values = decode_nonnull_float_column(
+                reader,
+                value,
+                column_bytes(value.payload.offset),
+                decoder,
+                metrics,
+                rows,
+            )?;
+            let time = times
+                .as_ref()
+                .ok_or_else(|| invalid("missing decoded sample time"))?;
+            let block = ScalarPutBlock {
+                time: time.slice(selected.start, selected.len()),
+                values: values.slice(selected.start, selected.len()),
+                sequence,
+            };
+            metrics.add_elapsed("columnar_decode", decode_started.elapsed());
+            *metrics
+                .counts
+                .entry("sample_scalar_put_blocks")
+                .or_default() += 1;
+            return Ok(Some((DecodedBlock::ScalarPut(block), reservation)));
+        }
+    }
+
     let mut output = Vec::with_capacity(projection.len());
-    // Timestamp decode and I/O are already complete. Build arrays in output
-    // order so no per-block sorting or column map is needed.
     for (output_index, &index) in projection.iter().enumerate() {
-        let column_bytes = |offset| {
-            if borrow_prefetched {
-                prefetched.get(offset)
-            } else {
-                scratch.buffers.get(&offset)
-            }
-        };
         let array: ArrayRef = if index == 0 {
             Arc::new(UInt32Array::from(vec![block.id.table_id; selected.len()]))
         } else if index == 1 {
@@ -2109,28 +2202,14 @@ async fn read_block(
                     } else if let Some(column) = column {
                         let rows = block.rows as usize;
                         if column.nulls == 0 {
-                            let decode =
-                                |metrics: &mut ColumnarReadMetrics| -> Result<ScalarBuffer<f64>> {
-                                    let payload = load_column_chunk(
-                                        column_bytes(column.payload.offset),
-                                        column,
-                                        decoder,
-                                        metrics,
-                                    )?;
-                                    let _timer = crate::metrics::sample_substage_metrics()
-                                        .then(|| metrics.timer("dense_float_numbers"));
-                                    let values = match column.payload.encoding {
-                                        super::LINEAR_FLOAT64_ENCODING => {
-                                            codec::decode_linear_float(payload, rows)?
-                                        }
-                                        super::SHUFFLED_FLOAT64_ENCODING => {
-                                            codec::decode_shuffled_float(payload, rows)?
-                                        }
-                                        _ => codec::decode_nonnull_float(payload, rows)?,
-                                    };
-                                    Ok(ScalarBuffer::new(Buffer::from_vec(values), 0, rows))
-                                };
-                            let values = decoded_float_values(reader, column, metrics, decode)?;
+                            let values = decode_nonnull_float_column(
+                                reader,
+                                column,
+                                column_bytes(column.payload.offset),
+                                decoder,
+                                metrics,
+                                rows,
+                            )?;
                             Arc::new(Float64Array::new(
                                 values.slice(selected.start, selected.len()),
                                 None,
@@ -2172,7 +2251,28 @@ async fn read_block(
         .context(NewRecordBatchSnafu)
     }?;
     metrics.add_elapsed("columnar_decode", decode_started.elapsed());
-    Ok(Some((batch, reservation)))
+    Ok(Some((DecodedBlock::Arrow(batch), reservation)))
+}
+
+fn decode_nonnull_float_column(
+    reader: &PartArea,
+    column: &Column,
+    bytes: Option<&bytes::Bytes>,
+    decoder: &mut codec::PayloadDecoder,
+    metrics: &mut ColumnarReadMetrics,
+    rows: usize,
+) -> Result<ScalarBuffer<f64>> {
+    decoded_float_values(reader, column, metrics, |metrics| {
+        let payload = load_column_chunk(bytes, column, decoder, metrics)?;
+        let _timer =
+            crate::metrics::sample_substage_metrics().then(|| metrics.timer("dense_float_numbers"));
+        let values = match column.payload.encoding {
+            super::LINEAR_FLOAT64_ENCODING => codec::decode_linear_float(payload, rows)?,
+            super::SHUFFLED_FLOAT64_ENCODING => codec::decode_shuffled_float(payload, rows)?,
+            _ => codec::decode_nonnull_float(payload, rows)?,
+        };
+        Ok(ScalarBuffer::new(Buffer::from_vec(values), 0, rows))
+    })
 }
 
 /// Fetch selected ranges with bounded gap coalescing and shared-buffer slices.
