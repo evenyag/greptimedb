@@ -30,3 +30,8 @@ per run with Arrow's checked MutableArrayData API. This probe excludes
 keys, other columns, dedup, and downstream processing. The next candidate
 would retain runs through batch assembly while preserving the existing
 output batch size and generic fallback.
+
+Preparing Arrow ArrayData views on every candidate call changes the median
+to 9.54 µs versus 14.13 µs for row interleave, a 32% reduction for this
+column. The arrays still match exactly. The earlier 4.93 µs result reuses
+the prepared views.
