@@ -443,6 +443,25 @@ fn collect_rows(batches: &[SamplesBatch]) -> Vec<Sample> {
 }
 
 #[test]
+fn sequence_three_byte_stride_handles_signed_and_mixed_width_deltas() {
+    for values in [
+        [1_000_000, 1_020_000, 1_000_000],
+        [1_000_000, 1_000_512, 6_000_512],
+    ] {
+        let (encoding, bytes) = codec::encode_sequence(&values);
+        assert_eq!(encoding, 4);
+        assert_eq!(bytes.len(), 8 + 3 * (values.len() - 1));
+        assert_eq!(
+            codec::decode_numbers(&bytes, encoding, values.len()).unwrap(),
+            values
+        );
+        for end in 0..bytes.len() {
+            assert!(codec::decode_numbers(&bytes[..end], encoding, values.len()).is_err());
+        }
+    }
+}
+
+#[test]
 fn sample_codecs_preserve_bits_and_reject_corruption() {
     for times in [
         vec![0],

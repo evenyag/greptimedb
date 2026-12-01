@@ -108,6 +108,12 @@ pub(super) fn decode_numbers(bytes: &[u8], encoding: u16, rows: usize) -> Result
         values.extend((1..rows).map(|row| first.wrapping_add(step.wrapping_mul(row as u64))));
     } else if encoding == 3 {
         values.resize(rows, first);
+    } else if encoding == 4
+        && c.remaining() == (rows - 1) * 3
+        && append_three_byte_deltas(&bytes[8..], first, &mut values)
+    {
+        // The typed stride consumed the body and validated every terminator.
+        return Ok(values);
     } else {
         require(
             rows - 1 <= c.remaining(),
@@ -134,6 +140,22 @@ pub(super) fn decode_numbers(bytes: &[u8], encoding: u16, rows: usize) -> Result
         )?;
     }
     Ok(values)
+}
+
+fn append_three_byte_deltas(bytes: &[u8], first: u64, values: &mut Vec<u64>) -> bool {
+    let (chunks, rest) = bytes.as_chunks::<3>();
+    debug_assert!(rest.is_empty());
+    let mut previous = first;
+    for &[lo, mid, hi] in chunks {
+        if (lo & mid) < 128 || hi >= 128 {
+            values.truncate(1);
+            return false;
+        }
+        let raw = u64::from(lo & 127) | (u64::from(mid & 127) << 7) | (u64::from(hi) << 14);
+        previous = previous.wrapping_add(unzig(raw));
+        values.push(previous);
+    }
+    true
 }
 
 pub(super) fn encode_float(values: &[Option<u64>]) -> Vec<u8> {
