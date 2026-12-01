@@ -17,3 +17,10 @@ rate kernel, storage and the rest of the query. The extracted helper from
 `3031353` matched the existing cursor spans across 134 boundary, gap and
 regular cases, including timestamp overflow boundaries. The integrated
 crate and server results are pending.
+
+A further 20,000 generated cases varied the resume position, retained
+sample head, positive step, range, phase, sample count and timestamps
+near both i64 limits. All 15,456 eligible states matched an independent
+binary-search reference across batch boundaries. Every injected gap
+bypassed the fast path. This uses the extracted production helper and
+does not exercise the rest of the native evaluator.
