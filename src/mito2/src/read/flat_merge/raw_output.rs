@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryPool};
+use datatypes::arrow::array::{Float64Array, Int64Array, TimestampMillisecondArray, UInt8Array};
 
 use super::{Arc, Array, MergeAlgo, Result, ResultExt, TryStreamExt, try_stream};
 use crate::error::ScanMemoryExhaustedSnafu;
@@ -27,29 +28,73 @@ pub(crate) enum RawInput {
         /// Sample value, time, sequence and operation slots in the projection.
         columns: [usize; 4],
     },
+    ScalarPut {
+        key: Buffer,
+        time: ScalarBuffer<i64>,
+        values: ScalarBuffer<f64>,
+        sequence: u64,
+    },
+}
+
+struct FloatRows<'a> {
+    time: &'a [i64],
+    values: &'a [f64],
+    nullable_values: Option<&'a Float64Array>,
+    operations: Option<&'a [u8]>,
 }
 
 impl RawInput {
     pub(crate) fn into_flat(self) -> Result<super::RecordBatch> {
         match self {
             Self::Flat(batch) => Ok(batch),
-            Self::Dense { .. } => super::InvalidRecordBatchSnafu {
+            Self::Dense { .. } | Self::ScalarPut { .. } => super::InvalidRecordBatchSnafu {
                 reason: "typed samples require raw merge output".to_string(),
             }
             .fail(),
         }
     }
 
-    fn batch(&self) -> &super::RecordBatch {
+    fn num_rows(&self) -> usize {
         match self {
-            Self::Flat(batch) | Self::Dense { batch, .. } => batch,
+            Self::Flat(batch) | Self::Dense { batch, .. } => batch.num_rows(),
+            Self::ScalarPut { time, .. } => time.len(),
         }
     }
 
-    fn columns(&self) -> [usize; 4] {
-        match self {
-            Self::Flat(_) => [0, 1, 3, 4],
-            Self::Dense { columns, .. } => *columns,
+    fn float_rows(&self) -> FloatRows<'_> {
+        let (batch, columns) = match self {
+            Self::Flat(batch) => (batch, [0, 1, 3, 4]),
+            Self::Dense { batch, columns, .. } => (batch, *columns),
+            Self::ScalarPut { time, values, .. } => {
+                return FloatRows {
+                    time,
+                    values,
+                    nullable_values: None,
+                    operations: None,
+                };
+            }
+        };
+        let [value, time, _, operation] = columns;
+        let values = batch
+            .column(value)
+            .as_any()
+            .downcast_ref::<Float64Array>()
+            .unwrap();
+        let time = batch
+            .column(time)
+            .as_any()
+            .downcast_ref::<TimestampMillisecondArray>()
+            .unwrap();
+        let operations = batch
+            .column(operation)
+            .as_any()
+            .downcast_ref::<UInt8Array>()
+            .unwrap();
+        FloatRows {
+            time: time.values(),
+            values: values.values(),
+            nullable_values: (values.null_count() != 0).then_some(values),
+            operations: Some(operations.values()),
         }
     }
 
@@ -82,11 +127,23 @@ impl RawInput {
                 Ok(super::SortColumns {
                     keys: super::SortKeys::Uniform(key.clone()),
                     timestamp,
-                    sequence,
+                    sequence: super::SortSequence::Array(sequence),
                     #[cfg(test)]
                     primary_key_lookups: super::Cell::new(0),
                 })
             }
+            Self::ScalarPut {
+                key,
+                time,
+                sequence,
+                ..
+            } => Ok(super::SortColumns {
+                keys: super::SortKeys::Uniform(key.clone()),
+                timestamp: Int64Array::new(time.clone(), None),
+                sequence: super::SortSequence::Constant(*sequence),
+                #[cfg(test)]
+                primary_key_lookups: super::Cell::new(0),
+            }),
         }
     }
 }
@@ -96,7 +153,7 @@ type RawNode = super::GenericNode<RawInputStream>;
 async fn advance(node: &mut RawNode) -> Result<Option<RawInput>> {
     node.cursor = None;
     while let Some(page) = node.iter.try_next().await? {
-        if page.batch().num_rows() != 0 {
+        if page.num_rows() != 0 {
             node.cursor = Some(super::RowCursor::new(page.sort_columns()?));
             return Ok(Some(page));
         }
@@ -111,8 +168,6 @@ pub(crate) fn merge_raw_float(
     batch_size: usize,
     pool: Arc<dyn MemoryPool>,
 ) -> futures::stream::BoxStream<'static, Result<datatypes::series::raw::RawSeriesChunk>> {
-    use datatypes::arrow::array::{Float64Array, TimestampMillisecondArray, UInt8Array};
-
     Box::pin(try_stream! {
         let chunks = MemoryConsumer::new("PreparedRawMergeOutput").register(&pool);
         let output_bytes = batch_size.saturating_mul(
@@ -155,14 +210,8 @@ pub(crate) fn merge_raw_float(
                 };
                 (winner.node_index, cursor.offset, count, remain, retry_at, &cursor.columns.keys)
             };
-            let page = pages[source_id].as_ref().unwrap();
-            let [value_column, time_column, _, operation_column] = page.columns();
-            let batch = page.batch();
-            let value = batch.column(value_column).as_any().downcast_ref::<Float64Array>().unwrap();
-            let time = batch.column(time_column).as_any()
-                .downcast_ref::<TimestampMillisecondArray>().unwrap();
-            let operation = batch.column(operation_column).as_any()
-                .downcast_ref::<UInt8Array>().unwrap();
+            let FloatRows { time, values, nullable_values, operations } =
+                pages[source_id].as_ref().unwrap().float_rows();
             let mut row = start;
             while row < start + count {
                 let (key, end) = keys.run(row, start + count);
@@ -178,14 +227,14 @@ pub(crate) fn merge_raw_float(
                     output.key = Some(key);
                     output.last_timestamp = None;
                 }
-                let run_times = &time.values()[row..end];
+                let run_times = &time[row..end];
                 if run_times.len() >= 8
                     && output.last_timestamp != Some(run_times[0])
-                    && value.null_count() == 0
-                    && operation.values()[row..end]
+                    && nullable_values.is_none()
+                    && operations.is_none_or(|rows| rows[row..end]
                         .iter()
-                        .all(|&op| op == api::v1::OpType::Put as u8)
-                    && run_times.windows(2).all(|pair| pair[0] < pair[1])
+                        .all(|&op| op == api::v1::OpType::Put as u8))
+                    && (operations.is_none() || run_times.windows(2).all(|pair| pair[0] < pair[1]))
                 {
                     // The winner tree already proved that this run precedes
                     // the next source. Its rows need no scalar dedup or filtering.
@@ -198,21 +247,21 @@ pub(crate) fn merge_raw_float(
                         }
                         let len = (end - next).min(batch_size - output.timestamps.len());
                         let last = next + len;
-                        output.timestamps.extend_from_slice(&time.values()[next..last]);
-                        output.values.append_slice(&value.values()[next..last]);
-                        output.last_timestamp = Some(time.value(last - 1));
+                        output.timestamps.extend_from_slice(&time[next..last]);
+                        output.values.append_slice(&values[next..last]);
+                        output.last_timestamp = Some(time[last - 1]);
                         next = last;
                     }
                     row = end;
                     continue;
                 }
                 for current in row..end {
-                    let timestamp = time.value(current);
+                    let timestamp = time[current];
                     if output.last_timestamp == Some(timestamp) {
                         continue;
                     }
                     output.last_timestamp = Some(timestamp);
-                    if operation.value(current) != api::v1::OpType::Put as u8 {
+                    if operations.is_some_and(|rows| rows[current] != api::v1::OpType::Put as u8) {
                         continue;
                     }
                     if output.timestamps.len() == batch_size {
@@ -221,7 +270,9 @@ pub(crate) fn merge_raw_float(
                         }
                     }
                     output.timestamps.push(timestamp);
-                    output.values.append_option(value.is_valid(current).then(|| value.value(current)));
+                    output.values.append_option(nullable_values
+                        .is_none_or(|array| array.is_valid(current))
+                        .then(|| values[current]));
                 }
                 row = end;
             }
@@ -302,6 +353,38 @@ mod tests {
     use datatypes::arrow::record_batch::RecordBatch;
 
     use super::*;
+
+    #[tokio::test]
+    async fn scalar_put_wins_timestamp_ties_by_sequence() {
+        use futures::stream;
+
+        let block = |time, values, sequence| RawInput::ScalarPut {
+            key: Buffer::from(b"series".to_vec()),
+            time: ScalarBuffer::from(time),
+            values: ScalarBuffer::from(values),
+            sequence,
+        };
+        let inputs: Vec<RawInputStream> = [
+            block(vec![1, 2], vec![10.0, 20.0], 4),
+            block(vec![2, 3], vec![21.0, 30.0], 6),
+        ]
+        .into_iter()
+        .map(|page| Box::pin(stream::iter([Ok(page)])) as RawInputStream)
+        .collect();
+        let output = merge_raw_float(inputs, 1024, Arc::new(GreedyMemoryPool::new(1 << 20)))
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+
+        assert_eq!(output.len(), 1);
+        assert_eq!(output[0].time.as_buffer().as_ref(), &[1, 2, 3]);
+        use datatypes::series::samples::DenseSamplesRef;
+        let Some(DenseSamplesRef::Float(values)) = output[0].fields.get(0).unwrap().dense() else {
+            panic!("expected float values");
+        };
+        assert_eq!(values.values().as_ref(), &[10.0, 21.0, 30.0]);
+        assert!(output[0].is_last);
+    }
 
     #[tokio::test]
     async fn bulk_put_run_keeps_chunk_boundaries_and_values() {

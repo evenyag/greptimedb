@@ -69,7 +69,7 @@ use crate::read::series_scan::{RawScanPreparation, raw};
 use crate::read::stream::ScanBatch;
 use crate::region::options::MergeMode;
 use crate::series_index::format::{
-    self, ExactSeriesSelection, FormatReader, SamplesBatch, SamplesFormatReader,
+    self, ExactSeriesSelection, FormatReader, MergeSamples, SamplesBatch, SamplesFormatReader,
     SamplesReadRequest, SeriesReadRequest,
 };
 use crate::series_index::identity::ExactSeriesKey;
@@ -1056,7 +1056,10 @@ impl ColumnarPreparedSource {
                     } else {
                         None
                     };
-                    let mut batches = reader.read(SamplesReadRequest {
+                    let scalar_put = direct_columns.is_some()
+                        && cfg!(feature = "test")
+                        && std::env::var_os("MITO_BENCH_SCALAR_PUT_MERGE").is_some();
+                    let mut batches = reader.read_for_merge(SamplesReadRequest {
                         projection,
                         page_batches,
                         memory_pool: Some(scan_pool.clone()),
@@ -1064,11 +1067,33 @@ impl ColumnarPreparedSource {
                         start,
                         end,
                         ..Default::default()
-                    })?;
+                    }, scalar_put)?;
                     let substages = crate::metrics::sample_substage_metrics();
                     while let Some(samples) = batches.try_next().await? {
                         let started = std::time::Instant::now();
                         let adapt_timer = substages.then(|| stage_metrics.timer("sample_adapt_to_flat"));
+                        let samples = match samples {
+                            MergeSamples::Batch(samples) => samples,
+                            MergeSamples::ScalarPut { key, block } => {
+                                let rows = block.time.len();
+                                let key = Buffer::from(key.shared_bytes());
+                                let bytes = block.time.inner().capacity()
+                                    .saturating_add(block.values.inner().capacity())
+                                    .saturating_add(key.capacity());
+                                let page = RawInput::ScalarPut {
+                                    key,
+                                    time: block.time,
+                                    values: block.values,
+                                    sequence: block.sequence,
+                                };
+                                drop(adapt_timer);
+                                *stage_metrics.counts.entry("raw_merge_dense_input_rows").or_default() += rows as u64;
+                                reservation.try_grow(bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
+                                yield page;
+                                reservation.shrink(bytes);
+                                continue;
+                            }
+                        };
                         let flat = match samples {
                             SamplesBatch::Series { batch, key }
                                 if direct_columns.is_some_and(|columns| {

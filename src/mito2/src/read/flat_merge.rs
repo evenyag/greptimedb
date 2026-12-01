@@ -732,10 +732,15 @@ impl SortKeys {
     }
 }
 
+enum SortSequence {
+    Array(UInt64Array),
+    Constant(SequenceNumber),
+}
+
 struct SortColumns {
     keys: SortKeys,
     timestamp: Int64Array,
-    sequence: UInt64Array,
+    sequence: SortSequence,
     #[cfg(test)]
     primary_key_lookups: Cell<usize>,
 }
@@ -810,7 +815,7 @@ impl SortColumns {
                 values: primary_key_values,
             },
             timestamp,
-            sequence,
+            sequence: SortSequence::Array(sequence),
             #[cfg(test)]
             primary_key_lookups: Cell::new(0),
         })
@@ -838,7 +843,10 @@ impl SortColumns {
     }
 
     fn sequence_at(&self, index: usize) -> SequenceNumber {
-        self.sequence.value(index)
+        match &self.sequence {
+            SortSequence::Array(sequence) => sequence.value(index),
+            SortSequence::Constant(sequence) => *sequence,
+        }
     }
 
     fn num_rows(&self) -> usize {
