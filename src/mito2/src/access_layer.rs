@@ -236,17 +236,18 @@ impl AccessLayer {
         );
     }
 
-    pub(crate) fn ipc_samples(&self) -> Option<bool> {
+    pub(crate) fn ipc_samples_override(&self) -> Option<Option<bool>> {
         #[cfg(feature = "test")]
         return match self
             .benchmark_samples_layout
             .load(std::sync::atomic::Ordering::Relaxed)
         {
-            1 => None,
-            2 => Some(false),
-            3 => Some(true),
+            1 => Some(None),
+            2 => Some(Some(false)),
+            3 => Some(Some(true)),
+            _ if std::env::var_os("MITO_BENCH_BLOCK_SAMPLES").is_some() => Some(None),
             _ => std::env::var_os("MITO_BENCH_IPC_SAMPLES")
-                .map(|_| std::env::var_os("MITO_BENCH_COMPRESS_IPC_SAMPLES").is_some()),
+                .map(|_| Some(std::env::var_os("MITO_BENCH_COMPRESS_IPC_SAMPLES").is_some())),
         };
         #[cfg(not(feature = "test"))]
         None

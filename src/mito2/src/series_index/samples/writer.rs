@@ -241,8 +241,8 @@ impl SamplesWriter {
         let no_key_checksum =
             cfg!(feature = "test") && std::env::var_os("MITO_BENCH_NO_KEY_CHECKSUM").is_some();
         let inline_tail = options.ipc_samples.is_some()
-            && cfg!(feature = "test")
-            && std::env::var_os("MITO_BENCH_IPC_TAIL").is_some();
+            && (options.inline_ipc_tail
+                || (cfg!(feature = "test") && std::env::var_os("MITO_BENCH_IPC_TAIL").is_some()));
         let ipc = options
             .ipc_samples
             .map(|compress| ipc_pages::Encoder::new(compress, !inline_tail))

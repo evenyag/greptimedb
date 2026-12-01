@@ -226,6 +226,7 @@ pub(crate) struct ColumnarSamplesFormat {
     pub(crate) compress_keys: bool,
     // Some(compress_samples) selects IPC pages. None selects per-series blocks.
     pub(crate) ipc_samples: Option<bool>,
+    pub(crate) inline_ipc_tail: bool,
 }
 impl Default for ColumnarSamplesFormat {
     fn default() -> Self {
@@ -237,6 +238,7 @@ impl Default for ColumnarSamplesFormat {
             root_capacity: metadata::ROOT_CAPACITY,
             compress_keys: false,
             ipc_samples: None,
+            inline_ipc_tail: false,
         }
     }
 }

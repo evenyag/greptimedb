@@ -15,13 +15,14 @@
 //! Narthex sample and series-index writers.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 
 use datatypes::arrow::array::{Array, BinaryArray, DictionaryArray};
 use datatypes::arrow::compute::{cast, max, min};
 use datatypes::arrow::datatypes::{DataType, UInt32Type};
+use datatypes::arrow::record_batch::RecordBatch;
 use futures::stream::BoxStream;
 use futures::{StreamExt, TryStreamExt};
 use snafu::ResultExt;
@@ -94,6 +95,38 @@ fn count_series(keys: &dyn Array, previous_key: &mut Vec<u8>) -> Result<u64> {
     Ok(count)
 }
 
+const LAYOUT_SAMPLE_ROWS: usize = 4096;
+const IPC_MAX_POINTS_PER_SERIES: u64 = 8;
+
+async fn next_samples_batch(
+    request: &mut SstWriteRequest,
+    metrics: &mut Metrics,
+    cancellation: Option<&tokio_util::sync::CancellationToken>,
+) -> Result<Option<RecordBatch>> {
+    let start = Instant::now();
+    let next = request.source.next_batch();
+    let batch = if let Some(signal) = cancellation {
+        tokio::select! {
+            biased;
+            _ = signal.cancelled() => return crate::error::CompactionCancelledSnafu.fail(),
+            batch = next => batch?,
+        }
+    } else {
+        next.await?
+    };
+    if batch.is_some() {
+        metrics.iter_source += start.elapsed();
+    }
+    Ok(batch)
+}
+
+fn sample_primary_keys(batch: &RecordBatch) -> Result<&dyn Array> {
+    batch
+        .column_by_name("__primary_key")
+        .map(|keys| keys.as_ref())
+        .ok_or_else(|| invalid("narthex samples lack primary key"))
+}
+
 /// Reuses the narthex codec and the caller's merged, sequence-normalized source.
 pub(crate) async fn write_samples(
     layer: &AccessLayer,
@@ -102,6 +135,38 @@ pub(crate) async fn write_samples(
     guard: Option<Arc<dyn SstWriteGuard>>,
     cancellation: Option<tokio_util::sync::CancellationToken>,
 ) -> Result<SstInfoArray> {
+    let override_layout = layer.ipc_samples_override();
+    let mut buffered = VecDeque::new();
+    let mut exhausted = false;
+    let ipc_samples = if let Some(layout) = override_layout {
+        layout
+    } else {
+        let mut rows = 0;
+        let mut series = 0;
+        let mut previous_key = Vec::new();
+        while rows < LAYOUT_SAMPLE_ROWS {
+            let Some(batch) =
+                next_samples_batch(&mut request, metrics, cancellation.as_ref()).await?
+            else {
+                exhausted = true;
+                break;
+            };
+            if batch.num_rows() == 0 {
+                continue;
+            }
+            let start = Instant::now();
+            let take = batch.num_rows().min(LAYOUT_SAMPLE_ROWS - rows);
+            let keys = sample_primary_keys(&batch)?.slice(0, take);
+            series += count_series(keys.as_ref(), &mut previous_key)?;
+            rows += take;
+            metrics.narthex_key_statistics += start.elapsed();
+            buffered.push_back(batch);
+        }
+        if buffered.is_empty() {
+            return Ok(Default::default());
+        }
+        (rows as u64 <= series * IPC_MAX_POINTS_PER_SERIES).then_some(true)
+    };
     let id = FileId::random();
     let region_id = request.metadata.region_id;
     if let Some(guard) = guard {
@@ -118,7 +183,8 @@ pub(crate) async fn write_samples(
     let mut writer = Box::new(crate::series_index::samples::writer::SamplesWriter::new(
         ColumnarSamplesFormat {
             compress_keys: layer.compress_narthex_keys(),
-            ipc_samples: layer.ipc_samples(),
+            ipc_samples,
+            inline_ipc_tail: override_layout.is_none(),
             ..Default::default()
         },
         request.metadata.clone(),
@@ -146,22 +212,18 @@ pub(crate) async fn write_samples(
     let timestamp = &request.metadata.time_index_column().column_schema.name;
     let write_result: Result<()> = async {
         loop {
-            let source_start = Instant::now();
-            let next = request.source.next_batch();
-            let batch = if let Some(signal) = &cancellation {
-                tokio::select! {
-                    biased;
-                    _ = signal.cancelled() => return crate::error::CompactionCancelledSnafu.fail(),
-                    batch = next => batch?,
-                }
-            } else {
-                next.await?
+            let batch = match buffered.pop_front() {
+                Some(batch) => Some(batch),
+                None if exhausted => None,
+                None => next_samples_batch(&mut request, metrics, cancellation.as_ref()).await?,
             };
-            let Some(batch) = batch else {
-                break;
-            };
-
-            metrics.iter_source += source_start.elapsed();
+            let Some(batch) = batch else { break };
+            if cancellation
+                .as_ref()
+                .is_some_and(|signal| signal.is_cancelled())
+            {
+                return crate::error::CompactionCancelledSnafu.fail();
+            }
             if batch.num_rows() == 0 {
                 continue;
             }
@@ -182,13 +244,7 @@ pub(crate) async fn write_samples(
             lower = lower.min(min(&values).unwrap_or(lower));
             upper = upper.max(max(&values).unwrap_or(upper));
             let key_statistics_start = Instant::now();
-            let keys = batch.column_by_name("__primary_key").ok_or_else(|| {
-                InvalidRecordBatchSnafu {
-                    reason: "narthex samples lack primary key".to_string(),
-                }
-                .build()
-            })?;
-            series += count_series(keys.as_ref(), &mut previous_key)?;
+            series += count_series(sample_primary_keys(&batch)?, &mut previous_key)?;
             metrics.narthex_key_statistics += key_statistics_start.elapsed();
             rows += batch.num_rows();
             // Narthex files always retain row sequences; import barriers are applied by readers.
@@ -216,6 +272,7 @@ pub(crate) async fn write_samples(
     metrics.write_batch += codec_finish;
     common_telemetry::info!(
         rows,
+        ipc_samples,
         codec_write = ?codec_write,
         codec_finish = ?codec_finish,
         descriptors = ?timings.descriptors,
