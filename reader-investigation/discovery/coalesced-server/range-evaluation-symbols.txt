@@ -1,0 +1,17 @@
+
+q11 (all samples 3882)
+ 10.0% promql::range_eval::function::extrapolated_rate_batch::<true, true>
+  6.7% <promql::range_eval::RangeEvaluator>::evaluate
+  3.9% <promql::grid_series::GridSeriesBuilder>::push_single_float_rows
+  1.2% <promql::range_eval::FieldSamples>::push_bulk
+  1.2% <promql::range_eval::FloatWindows>::resets_of
+  0.9% <promql::range_eval::RangeEvaluator>::emit
+  0.9% promql::grid_series::spans_of
+  0.8% <promql::range_eval::RangeEvaluator>::ingest
+  0.7% <promql::grid_series::GridSeriesBuilder>::collect
+  0.2% promql::range_eval::flush_batch
+  0.1% <promql::range_eval::RangeEvaluator>::output_rows_bound
+  0.1% <promql::range_eval::RangeEvaluator>::retained_bytes
+  0.1% <promql::range_eval::RangeEvaluator>::push
+  0.0% <alloc::raw_vec::RawVec<promql::grid_series::FieldBuilder>>::grow_one
+  0.0% <alloc::vec::Vec<promql::grid_series::FieldBuilder>>::push_mut
