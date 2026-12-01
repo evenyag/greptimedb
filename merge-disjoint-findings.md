@@ -10,12 +10,4 @@ Same nightly binary, same indexed mixed-layout database, selector and range-resu
 
 Batch passthrough cuts merge and dedup work, increases batch fetch frequency, and regresses end-to-end latency in all three measured queries. Decoded rows are unchanged. Keep the flag experimental and compare the final candidate with buffered merge runs enabled in both arms.
 
-A separate warm TQL ANALYZE comparison found identical SeriesScan output counts, raw PromQL input batches, and input samples on each query. This rules out increased batch counts at the PromQL boundary for these runs. The measured extra calls are inside Mito's merge stage. The single SQL ANALYZE wall-clock sample did not reproduce the larger Q10 HTTP gap, so it does not isolate the full cause.
-
-| Query | SeriesScan output counter, both arms | Raw PromQL batches, both arms | SeriesScan conversion (ms) | TQL ANALYZE elapsed (ms) |
-|---|---:|---:|---:|---:|
-| Q05 | 10,285 | 5,120 | 18 → 20 | 739 → 753 |
-| Q10 | 4,221 | 3,840 | 6.8 → 7.1 | 439 → 444 |
-| Q11 | 10,300 | 5,120 | 22 → 18 | 745 → 711 |
-
-Two 15-second warm HTTP CPU profiles on Q10 each completed 33 requests and captured 4,186 versus 4,182 samples. Server-reported mean PromQL latency in these profile windows was 464.3 versus 458.4 ms. The stage regressions in earlier trials therefore varied by run. The [Q10 profile comparison](merge-disjoint-q10-cpu-shares.md) shows comparable CPU shares for merge/dedup (26.0% versus 26.9%) and range evaluation (19.9% versus 18.8%).
+The HTTP timing and stage trials finished before a later diagnostic replay left a process listening on the shared port. The later TQL and CPU profile comparisons were discarded because they reached that process. The harness now checks port availability and child liveness on startup and stops the systemd scope before reusing the endpoint.
