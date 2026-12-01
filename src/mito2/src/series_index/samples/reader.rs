@@ -21,7 +21,7 @@ use std::time::Instant;
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
 use datatypes::arrow::array::{
     ArrayRef, BinaryArray, Float64Array, TimestampMicrosecondArray, TimestampMillisecondArray,
-    TimestampNanosecondArray, TimestampSecondArray, UInt8Array, UInt32Array, UInt64Array,
+    TimestampNanosecondArray, TimestampSecondArray, UInt32Array, UInt64Array,
 };
 use datatypes::arrow::buffer::{Buffer, ScalarBuffer};
 use datatypes::arrow::datatypes::SchemaRef;
@@ -1986,16 +1986,13 @@ async fn read_block(
                     let values = {
                         let _timer = crate::metrics::sample_substage_metrics()
                             .then(|| metrics.timer("dense_operations"));
-                        codec::decode_operations(
+                        codec::decode_operation_array(
                             payload,
                             column.payload.encoding,
                             block.rows as usize,
                         )
                     }?;
-                    Arc::new(UInt8Array::new(
-                        ScalarBuffer::from(values).slice(selected.start, selected.len()),
-                        None,
-                    ))
+                    Arc::new(values.slice(selected.start, selected.len()))
                 }
                 field => {
                     let field = manifest

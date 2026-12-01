@@ -14,6 +14,10 @@
 
 //! Lossless, bounded sample column encodings. Nulls never become NaNs.
 
+use std::sync::LazyLock;
+
+use datatypes::arrow::array::UInt8Array;
+
 use crate::error::Result;
 pub(super) use crate::series_index::columnar::codec::{
     Cursor, PayloadDecoder, SAMPLE_LZ4, checksum, decompress, put_u32, put_u64, put_varint,
@@ -345,6 +349,36 @@ pub(super) fn append_operations(values: &[u8], out: &mut Vec<u8>) -> u16 {
         7
     }
 }
+/// Shares immutable buffers for uniform Put and Delete blocks.
+pub(super) fn decode_operation_array(
+    bytes: &[u8],
+    encoding: u16,
+    rows: usize,
+) -> Result<UInt8Array> {
+    if encoding != 6 {
+        return Ok(UInt8Array::from(decode_operations(bytes, encoding, rows)?));
+    }
+
+    require(
+        (1..=MAX_ROWS).contains(&rows),
+        "invalid samples operation count",
+    )?;
+    require(bytes.len() == 1, "invalid constant sample operation")?;
+    let operation = usize::from(bytes[0]);
+    require(operation <= 1, "unknown sample operation")?;
+
+    // A power-of-two buffer bounds Arrow's capacity charge to less than twice the
+    // decoded block size, even though many blocks reuse the same immutable bytes.
+    const BUCKETS: usize = MAX_ROWS.ilog2() as usize + 1;
+    static CONSTANT: LazyLock<[[UInt8Array; BUCKETS]; 2]> = LazyLock::new(|| {
+        std::array::from_fn(|operation| {
+            std::array::from_fn(|bucket| UInt8Array::from_value(operation as u8, 1 << bucket))
+        })
+    });
+    let bucket = rows.next_power_of_two().trailing_zeros() as usize;
+    Ok(CONSTANT[operation][bucket].slice(0, rows))
+}
+
 pub(super) fn decode_operations(bytes: &[u8], encoding: u16, rows: usize) -> Result<Vec<u8>> {
     require(
         (1..=MAX_ROWS).contains(&rows),
