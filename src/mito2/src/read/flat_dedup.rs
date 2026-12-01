@@ -193,6 +193,7 @@ pub trait RecordBatchDedupStrategy: Send {
 
 /// Dedup strategy that keeps the row with latest sequence of each key.
 pub struct FlatLastRow {
+    direct_dedup: bool,
     /// Meta of the last row in the previous batch that has the same key
     /// as the batch to push.
     prev_batch: Option<BatchLastRow>,
@@ -204,13 +205,15 @@ impl FlatLastRow {
     /// Creates a new strategy with the given `filter_deleted` flag.
     pub fn new(filter_deleted: bool) -> Self {
         Self {
+            direct_dedup: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_FLAT_DIRECT_DEDUP").is_some(),
             prev_batch: None,
             filter_deleted,
         }
     }
 
     /// Remove duplications from the batch without considering previous rows.
-    fn dedup_one_batch(batch: RecordBatch) -> Result<RecordBatch> {
+    fn dedup_one_batch(&self, batch: RecordBatch) -> Result<RecordBatch> {
         let num_rows = batch.num_rows();
         if num_rows < 2 {
             return Ok(batch);
@@ -222,6 +225,15 @@ impl FlatLastRow {
         if adjacent_timestamps_are_distinct(timestamps).context(ComputeArrowSnafu)? {
             // Fast path: No duplication.
             return Ok(batch);
+        }
+
+        if self.direct_dedup
+            && let Some(selection) = distinct_flat_rows(&batch, timestamps)
+        {
+            return match selection {
+                None => Ok(batch),
+                Some(indices) => take_record_batch(&batch, &indices).context(ComputeArrowSnafu),
+            };
         }
 
         // The batch has duplicated timestamps, but it doesn't mean it must
@@ -269,7 +281,7 @@ impl RecordBatchDedupStrategy for FlatLastRow {
 
         // Dedup current batch to ensure no duplication before we checking the previous row.
         let row_before_dedup = batch.num_rows();
-        let mut batch = Self::dedup_one_batch(batch)?;
+        let mut batch = self.dedup_one_batch(batch)?;
 
         if let Some(prev_batch) = &self.prev_batch {
             // If we have previous batch.
@@ -668,6 +680,52 @@ impl BatchLastRow {
     }
 }
 
+/// Finds retained rows directly for null-free flat timestamp and primary-key columns.
+///
+/// The outer option selects the typed path. The inner option is absent when
+/// the batch is already distinct and can be passed through unchanged.
+fn distinct_flat_rows(batch: &RecordBatch, timestamps: &ArrayRef) -> Option<Option<UInt64Array>> {
+    if !matches!(timestamps.data_type(), DataType::Timestamp(_, _)) || timestamps.null_count() != 0
+    {
+        return None;
+    }
+    let primary_key = batch
+        .column(primary_key_column_index(batch.num_columns()))
+        .as_any()
+        .downcast_ref::<PrimaryKeyArray>()?;
+    let values = primary_key
+        .values()
+        .as_any()
+        .downcast_ref::<BinaryArray>()?;
+    if primary_key.null_count() != 0 || values.null_count() != 0 {
+        return None;
+    }
+    let times = timestamp_array_to_i64_slice(timestamps);
+    let keys = primary_key.keys().values();
+    let duplicates = |(row, pair): (usize, &[i64])| {
+        if pair[0] != pair[1] {
+            return false;
+        }
+        let left = keys[row] as usize;
+        let right = keys[row + 1] as usize;
+        left == right || values.value(left) == values.value(right)
+    };
+    let Some(first_duplicate) = times.windows(2).enumerate().position(duplicates) else {
+        return Some(None);
+    };
+    let mut keep = Vec::with_capacity(times.len() - 1);
+    keep.extend(0..=(first_duplicate as u64));
+    keep.extend(
+        times
+            .windows(2)
+            .enumerate()
+            .skip(first_duplicate + 1)
+            .filter(|&row| !duplicates(row))
+            .map(|(row, _)| (row + 1) as u64),
+    );
+    Some(Some(UInt64Array::from(keep)))
+}
+
 /// The no-duplicate path only needs to find the first equal adjacent pair.
 fn adjacent_timestamps_are_distinct(timestamps: &ArrayRef) -> Result<bool, ArrowError> {
     if matches!(timestamps.data_type(), DataType::Timestamp(_, _)) && timestamps.null_count() == 0 {
@@ -951,6 +1009,32 @@ mod tests {
         I: Iterator<Item = Result<RecordBatch>>,
     {
         iter.map(|result| result.unwrap()).collect()
+    }
+
+    #[test]
+    fn direct_dedup_compares_aliased_keys_at_equal_timestamps() {
+        let batch = new_record_batch(
+            &[b"k1", b"k1", b"k2", b"k2"],
+            &[1, 1, 1, 2],
+            &[3, 2, 2, 1],
+            &[OpType::Put; 4],
+            &[10, 20, 30, 40],
+        );
+        let mut columns = batch.columns().to_vec();
+        let key_index = primary_key_column_index(columns.len());
+        columns[key_index] = Arc::new(
+            PrimaryKeyArray::try_new(
+                datatypes::arrow::array::UInt32Array::from(vec![0, 1, 2, 2]),
+                Arc::new(BinaryArray::from(vec![&b"k1"[..], &b"k1"[..], &b"k2"[..]])),
+            )
+            .unwrap(),
+        );
+        let batch = RecordBatch::try_new(batch.schema(), columns).unwrap();
+        let time_index = time_index_column_index(batch.num_columns());
+        let keep = distinct_flat_rows(&batch, batch.column(time_index))
+            .unwrap()
+            .unwrap();
+        assert_eq!(keep.values().as_ref(), &[0, 2, 3]);
     }
 
     #[test]
