@@ -537,6 +537,9 @@ impl SamplesFormatReader for SamplesReader {
             return Ok(Box::pin(async_stream::try_stream! {
                 if empty { return; }
                 let mut decoder = ipc_pages::Decoder::new(manifest.version != super::IPC_TAIL_VERSION);
+                let cache_ipc = cfg!(feature = "test")
+                    && manifest.version == super::IPC_TAIL_VERSION
+                    && std::env::var_os("MITO_BENCH_IPC_PAGE_CACHE").is_some();
                 let mut metrics = ColumnarReadMetrics::default();
                 for part in &manifest.files {
                     let bounds = Bounds { first: part.first, last: part.last, min: part.min_timestamp, max: part.max_timestamp };
@@ -549,6 +552,9 @@ impl SamplesFormatReader for SamplesReader {
                         metrics.add_elapsed("samples_part_reader", part_open_started.elapsed());
                         result
                     }).await?;
+                    let ipc_cache = cache_ipc.then(|| PartArea::new(
+                        reader.clone(), cache.clone(), manifest.generation, part.part_id, 0..part.file_size,
+                    ));
                     let object = MetadataPart { generation: manifest.generation, part_id: part.part_id };
                     let framing = reader.clone();
                     let descriptor = part.clone();
@@ -630,7 +636,7 @@ impl SamplesFormatReader for SamplesReader {
                                 }
                                 if limit > index + 1 {
                                     let started = Instant::now();
-                                    let bytes = reader.read(start..end).await.context(OpenDalSnafu)?;
+                                    let bytes = ipc_pages::read_range(reader, ipc_cache.as_ref(), start..end, &mut metrics).await?;
                                     require(bytes.len() as u64 == end - start, "truncated IPC group window")?;
                                     ipc_pages::record_group_io(&mut metrics, bytes.len(), started);
                                     *metrics.counts.entry("payload_reads").or_default() += 1;
@@ -647,7 +653,7 @@ impl SamplesFormatReader for SamplesReader {
                             )),
                             None => None,
                         };
-                        for batch in decoder.read_group(reader, group, prefetched, &request, ids.as_deref(), &projection, projected.clone(), disk_schema.clone(), page_schema.as_ref(), &mut metrics).await? {
+                        for batch in decoder.read_group(reader, ipc_cache.as_ref(), group, prefetched, &request, ids.as_deref(), &projection, projected.clone(), disk_schema.clone(), page_schema.as_ref(), &mut metrics).await? {
                             yield batch;
                         }
                     }

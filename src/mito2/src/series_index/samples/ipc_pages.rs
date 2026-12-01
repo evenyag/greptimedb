@@ -36,7 +36,7 @@ use store_api::storage::consts::PRIMARY_KEY_COLUMN_NAME;
 
 use super::metadata::{self, Bounds, Group, PageReference};
 use super::{Manifest, MetricSeriesId, codec, invalid, require};
-use crate::cache::columnar::ObjectReader;
+use crate::cache::columnar::{ObjectReader, PartArea};
 use crate::error::{OpenDalSnafu, Result};
 use crate::metrics::ColumnarReadMetrics;
 use crate::series_index::format::{SamplesBatch, SamplesReadRequest};
@@ -343,6 +343,29 @@ pub(super) fn separate_ranges() -> bool {
     }
 }
 
+/// Reuse immutable bytes for the IPC range, retaining the same directory pruning.
+pub(super) async fn read_range(
+    reader: &ObjectReader,
+    cache: Option<&PartArea>,
+    range: Range<u64>,
+    metrics: &mut ColumnarReadMetrics,
+) -> Result<Bytes> {
+    if let Some(cache) = cache
+        && let Some((mut pieces, stats)) = cache
+            .cached_ranges(std::slice::from_ref(&range), None)
+            .await?
+    {
+        require(pieces.len() == 1, "unexpected IPC cache range count")?;
+        *metrics.counts.entry("ipc_page_cache_hits").or_default() += stats.cache_hit as u64;
+        *metrics.counts.entry("ipc_page_cache_misses").or_default() += stats.cache_miss as u64;
+        *metrics.bytes.entry("ipc_storage_fetched").or_default() += stats.loaded_bytes;
+        return Ok(pieces.remove(0));
+    }
+    let bytes = reader.read(range).await.context(OpenDalSnafu)?;
+    *metrics.bytes.entry("ipc_storage_fetched").or_default() += bytes.len() as u64;
+    Ok(bytes)
+}
+
 pub(super) fn record_group_io(metrics: &mut ColumnarReadMetrics, bytes: usize, started: Instant) {
     *metrics.bytes.entry("ipc_group_read").or_default() += bytes as u64;
     *metrics.counts.entry("ipc_group_read").or_default() += 1;
@@ -385,6 +408,7 @@ impl Decoder {
     pub(super) async fn read_group(
         &mut self,
         reader: &ObjectReader,
+        cache: Option<&PartArea>,
         group: &Group,
         prefetched: Option<Bytes>,
         request: &SamplesReadRequest,
@@ -434,7 +458,7 @@ impl Decoder {
             bytes
         } else {
             let read_started = Instant::now();
-            let window = reader.read(window_start..end).await.context(OpenDalSnafu)?;
+            let window = read_range(reader, cache, window_start..end, metrics).await?;
             record_group_io(metrics, window.len(), read_started);
             if whole {
                 *metrics.counts.entry("payload_reads").or_default() += 1;
@@ -533,10 +557,7 @@ impl Decoder {
             && group.key_end - start <= MAX_COALESCED_GROUP
         {
             let started = Instant::now();
-            let bytes = reader
-                .read(start..group.key_end)
-                .await
-                .context(OpenDalSnafu)?;
+            let bytes = read_range(reader, cache, start..group.key_end, metrics).await?;
             require(
                 bytes.len() as u64 == group.key_end - start,
                 "truncated IPC payload window",
@@ -566,10 +587,8 @@ impl Decoder {
             let payload = if let Some(bytes) = payload_window {
                 bytes.slice(..len as usize)
             } else {
-                let payload = reader
-                    .read(group.start..group.payload_end)
-                    .await
-                    .context(OpenDalSnafu)?;
+                let payload =
+                    read_range(reader, cache, group.start..group.payload_end, metrics).await?;
                 *metrics.bytes.entry("fetched").or_default() += payload.len() as u64;
                 *metrics.counts.entry("payload_reads").or_default() += 1;
                 record_group_io(metrics, payload.len(), sample_started);
@@ -688,7 +707,7 @@ impl Decoder {
                         }
                     }
                     key_range = range.start..end;
-                    key_window = reader.read(key_range.clone()).await.context(OpenDalSnafu)?;
+                    key_window = read_range(reader, cache, key_range.clone(), metrics).await?;
                     require(
                         key_window.len() as u64 == key_range.end - key_range.start,
                         "truncated IPC key window",
