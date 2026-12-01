@@ -674,6 +674,7 @@ impl SamplesFormatReader for SamplesReader {
             // `QueryScanContext`), so a charge here would report rather than enforce.
             let mut decoder = codec::PayloadDecoder::default();
             let mut scratch = ReadScratch::for_stream();
+            let mut selected_blocks = Vec::new();
             let borrow_pages = cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_DENSE_BORROW_PAGES").is_some();
             // Only the consumer identity is hoisted: a reservation still belongs to one block's
@@ -758,6 +759,7 @@ impl SamplesFormatReader for SamplesReader {
                             page
                         };
                         let blocks = match page.as_ref() { Page::Leaf(blocks) => blocks, Page::Internal(_) => Err(unsupported("internal child in sample depth-two tree"))? };
+                        select_leaf_blocks(blocks, &request, ids.as_deref(), &mut selected_blocks);
                         // One merged read for the keys of this page's selected blocks: a page can
                         // hold hundreds of short series, and one read per series would multiply
                         // this scan's I/O by the number of series it touches.
@@ -766,8 +768,7 @@ impl SamplesFormatReader for SamplesReader {
                                 &keys,
                                 areas,
                                 blocks,
-                                &request,
-                                ids.as_deref(),
+                                &selected_blocks,
                                 &mut group_keys,
                                 keys_reservation.as_ref(),
                                 &mut key_offsets,
@@ -799,7 +800,7 @@ impl SamplesFormatReader for SamplesReader {
                             // page selects was already fetched in one merged read.
                             let key_id = (block.key.offset, block.key.length);
                             let mut owner = false;
-                            if matches(block.bounds(), &request, ids.as_deref()) {
+                            if selected_blocks[block_index] {
                                 if let std::collections::hash_map::Entry::Vacant(slot) =
                                     group_keys.entry(key_id)
                                 {
@@ -872,7 +873,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if !keys_only && block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
-                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_deref(), &projection, areas, borrow_pages, &mut metrics).await?;
+                                    prefetched = prefetch_blocks(&payload, blocks, &selected_blocks, block_index, &field_ids, &request, &projection, areas, borrow_pages, &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
                                 let key_only_block = projection.is_empty()
@@ -1335,8 +1336,7 @@ async fn load_page_keys(
     reader: &PartArea,
     areas: Areas,
     blocks: &[Block],
-    request: &SamplesReadRequest,
-    ids: Option<&BTreeSet<MetricSeriesId>>,
+    selected: &[bool],
     keys: &mut HashMap<(u64, u32), ExactSeriesKey>,
     reservation: Option<&MemoryReservation>,
     offsets: &mut mito_codec::row_converter::SparseOffsetsCache,
@@ -1345,10 +1345,8 @@ async fn load_page_keys(
     // Selected blocks whose key is not cached yet, one per reference: blocks of one series
     // share a copy, and blocks are ordered by series, so the references increase.
     let mut wanted: Vec<&Block> = Vec::new();
-    for block in blocks {
-        if !matches(block.bounds(), request, ids)
-            || keys.contains_key(&(block.key.offset, block.key.length))
-        {
+    for (block, selected) in blocks.iter().zip(selected) {
+        if !selected || keys.contains_key(&(block.key.offset, block.key.length)) {
             continue;
         }
         block.key.validate(areas.keys)?;
@@ -1396,15 +1394,48 @@ async fn load_page_keys(
     Ok(())
 }
 
+/// Compute coarse selection once for key fetch, payload prefetch, and scan.
+fn select_leaf_blocks(
+    blocks: &[Block],
+    request: &SamplesReadRequest,
+    ids: Option<&BTreeSet<MetricSeriesId>>,
+    selected: &mut Vec<bool>,
+) {
+    selected.clear();
+    let Some((first, last)) = blocks.first().zip(blocks.last()) else {
+        return;
+    };
+    // Leaf descriptors are sorted by coarse ID. One seek to the first ID is
+    // enough, and repeated IDs keep matching until the next series starts.
+    let mut ids = ids.map(|ids| ids.range(first.id..=last.id).peekable());
+    selected.extend(blocks.iter().map(|block| {
+        if request
+            .table_id
+            .is_some_and(|table| block.id.table_id != table)
+            || !matches_time(block.min, block.max, request)
+        {
+            return false;
+        }
+        ids.as_mut().is_none_or(|ids| {
+            while ids.peek().is_some_and(|next| **next < block.id) {
+                ids.next();
+            }
+            ids.peek().is_some_and(|next| **next == block.id)
+        })
+    }));
+}
+
+fn matches_time(min: i64, max: i64, request: &SamplesReadRequest) -> bool {
+    request.start.is_none_or(|start| max >= start) && request.end.is_none_or(|end| min < end)
+}
+
 /// Bounds-only pruning. Selection itself is exact and decided by [`owns`].
 fn matches(
     bounds: Bounds,
     request: &SamplesReadRequest,
     ids: Option<&BTreeSet<MetricSeriesId>>,
 ) -> bool {
-    if request.start.is_some_and(|start| bounds.max < start)
-        || request.end.is_some_and(|end| bounds.min >= end)
-    {
+    if !matches_time(bounds.min, bounds.max, request) {
         return false;
     }
     let mut first = bounds.first;
@@ -2071,10 +2102,10 @@ struct PrefetchedBlocks {
 async fn prefetch_blocks(
     reader: &PartArea,
     blocks: &[Block],
+    selected: &[bool],
     start: usize,
     field_ids: &HashSet<u32>,
     request: &SamplesReadRequest,
-    ids: Option<&BTreeSet<MetricSeriesId>>,
     projection: &[usize],
     areas: Areas,
     borrow_pages: bool,
@@ -2086,8 +2117,8 @@ async fn prefetch_blocks(
     let mut last_range: Option<std::ops::Range<u64>> = None;
 
     let mut end = start;
-    for block in blocks.iter().skip(start).take(MAX_BLOCKS) {
-        if !matches(block.bounds(), request, ids) {
+    for (block, selected) in blocks.iter().zip(selected).skip(start).take(MAX_BLOCKS) {
+        if !selected {
             end += 1;
             continue;
         }
