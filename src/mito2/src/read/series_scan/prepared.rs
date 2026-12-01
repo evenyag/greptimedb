@@ -767,6 +767,15 @@ impl ColumnarPreparedSource {
         let stream = async_stream::try_stream! {
             let _reservation = reservation;
             if range.is_empty() { return; }
+            // The candidate reservation pins the canonical key bytes. Charge the
+            // exact selection tree once and share it among the partition's SSTs.
+            let selection = MemoryConsumer::new("ColumnarSamplesSelection").register(&scan_pool);
+            let keys_bytes = range.len() * (std::mem::size_of::<ExactSeriesKey>() + 32);
+            selection.try_grow(keys_bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
+            let keys = Arc::new(candidates[range.clone()]
+                .iter()
+                .map(|candidate| candidate.key.clone())
+                .collect::<BTreeSet<_>>());
             let mut sources = Vec::<BoxedRecordBatchStream>::new();
             for reader in samples.iter() {
                 let candidates = candidates.clone();
@@ -777,28 +786,12 @@ impl ColumnarPreparedSource {
                 let scan_pool = scan_pool.clone();
                 let sample_partition = sample_partition.clone();
                 let time_filters = time_filters.clone();
+                let keys = keys.clone();
                 sources.push(Box::pin(async_stream::try_stream! {
                     let reservation = MemoryConsumer::new("ColumnarSamplesRead").register(&scan_pool);
-                    // Account for the selection retained by the samples reader, including
-                    // B-tree node overhead, before allocating it. The exact-key selection and
-                    // the coarse identifiers the reader derives from it both live for the
-                    // lifetime of the sample stream.
-                    let selection_bytes = candidates[range.clone()]
-                        .iter()
-                        .map(|candidate| {
-                            std::mem::size_of::<ExactSeriesKey>()
-                                + candidate.key.bytes().len()
-                                + std::mem::size_of::<MetricSeriesId>()
-                                + 64
-                        })
-                        .sum::<usize>();
-                    reservation.try_grow(selection_bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
-                    // Discovery already validated the canonical key. Share it across
-                    // each SST's selection while retaining exact-key collision handling.
-                    let keys = candidates[range.clone()]
-                        .iter()
-                        .map(|candidate| candidate.key.clone())
-                        .collect::<BTreeSet<_>>();
+                    // The coarse selection is still constructed independently by each reader.
+                    let ids_bytes = range.len() * (std::mem::size_of::<MetricSeriesId>() + 32);
+                    reservation.try_grow(ids_bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
                     let mut stage_metrics = crate::metrics::ColumnarReadMetrics::default();
                     let schema = reader.schema();
                     let metadata = context.input.region_metadata();

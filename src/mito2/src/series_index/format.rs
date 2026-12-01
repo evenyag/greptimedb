@@ -75,7 +75,7 @@ pub(crate) struct SamplesReadRequest {
     pub(crate) ids: Option<BTreeSet<MetricSeriesId>>,
     /// Exact selection. A block whose key is absent here is never read, even when its
     /// coarse `(table_id, tsid)` is present. When IDs are also provided, both filters apply.
-    pub(crate) keys: Option<BTreeSet<ExactSeriesKey>>,
+    pub(crate) keys: Option<Arc<BTreeSet<ExactSeriesKey>>>,
     pub(crate) start: Option<i64>,
     pub(crate) end: Option<i64>,
 }

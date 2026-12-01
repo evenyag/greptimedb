@@ -431,6 +431,7 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
 
     let (_env, engine, region) = fixture().await;
     write(&engine, &region, 1, 1500, Some(2.0)).await;
+    flush_region(&engine, region.region_id, None).await;
     write(&engine, &region, 2, 1600, Some(3.0)).await;
     write(&engine, &region, 0, 1000, Some(4.0)).await;
     write(&engine, &region, 0, 2000, None).await;
@@ -507,6 +508,13 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
     {
         let requests = requests.lock().unwrap();
         assert_eq!(source.samples.len(), requests.len());
+        assert!(requests.len() > 1);
+        let shared = requests[0].keys.as_ref().unwrap();
+        assert!(
+            requests
+                .iter()
+                .all(|request| { Arc::ptr_eq(shared, request.keys.as_ref().unwrap()) })
+        );
         // Selection is exact and key-only: the reader derives its coarse bounds from it.
         let keys = source
             .candidates

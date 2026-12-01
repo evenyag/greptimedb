@@ -2074,13 +2074,13 @@ pub async fn read_narthex_sst_fixture(
 
 /// Pre-resolved exact keys for a fixture series selection.
 pub struct BenchSeriesSelection(
-    std::collections::BTreeSet<crate::series_index::identity::ExactSeriesKey>,
+    Arc<std::collections::BTreeSet<crate::series_index::identity::ExactSeriesKey>>,
 );
 
 impl BenchSeriesSelection {
     pub fn from_keys(keys: &[Vec<u8>]) -> Self {
         let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
-        Self(
+        Self(Arc::new(
             keys.iter()
                 .map(|key| {
                     crate::series_index::identity::ExactSeriesKey::from_sparse_key(
@@ -2090,7 +2090,7 @@ impl BenchSeriesSelection {
                     .unwrap()
                 })
                 .collect(),
-        )
+        ))
     }
 }
 
@@ -2149,9 +2149,9 @@ impl BenchSamples {
             .collect();
         let keys = key.map(|key| {
             let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
-            std::collections::BTreeSet::from([
-                ExactSeriesKey::from_sparse_key(key, &mut offsets).unwrap()
-            ])
+            Arc::new(std::collections::BTreeSet::from([
+                ExactSeriesKey::from_sparse_key(key, &mut offsets).unwrap(),
+            ]))
         });
         self.reader
             .read(SamplesReadRequest {
