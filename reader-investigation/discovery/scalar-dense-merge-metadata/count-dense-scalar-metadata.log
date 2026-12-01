@@ -1,0 +1,26 @@
+{
+  "1036": {
+    "blocks": 30720,
+    "blocks_rows": 3184640,
+    "constant_put": 30720,
+    "constant_put_rows": 3184640,
+    "constant_sequence": 30720,
+    "constant_sequence_rows": 3184640,
+    "eligible": 30720,
+    "eligible_rows": 3184640,
+    "null_free": 30720,
+    "null_free_rows": 3184640
+  },
+  "1126": {
+    "blocks": 61440,
+    "blocks_rows": 6359040,
+    "constant_put": 61440,
+    "constant_put_rows": 6359040,
+    "constant_sequence": 61440,
+    "constant_sequence_rows": 6359040,
+    "eligible": 61440,
+    "eligible_rows": 6359040,
+    "null_free": 61440,
+    "null_free_rows": 6359040
+  }
+}

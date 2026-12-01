@@ -27,3 +27,21 @@ codec work, Arrow output construction, memory reservation, and the production
 merge's contiguous-run copy. It supports a production prototype for
 nonoverlapping and lightly overlapping constant put blocks. The heavily
 overlapping case needs a fallback or a measured implementation.
+
+## Eligibility on retained SSTs
+
+The descriptor audit checked dense blocks from the six retained rewritten L1
+SSTs in the original constant-sequence fixture, before the shuffled float
+rewrite. It decoded metadata pages and inspected the stored operation byte.
+Both tables qualified under a conservative gate requiring a constant sequence,
+uniform Put, a null-free float, and linear strictly increasing timestamps
+(or one point).
+
+| Metric table | Eligible blocks / examined | Eligible rows |
+|---|---:|---:|
+| 1036 | 30,720 / 30,720 | 3,184,640 |
+| 1126 | 61,440 / 61,440 | 6,359,040 |
+
+This is a descriptor count. It says how often a reader could take the path on
+these tables, independent of cross-SST overlaps, reader correctness, and
+end-to-end timings.
