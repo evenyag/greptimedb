@@ -24,10 +24,13 @@ use std::time::{Duration, Instant};
 use async_stream::try_stream;
 use common_telemetry::debug;
 use datatypes::arrow::array::{
-    Array, ArrayRef, AsArray, BinaryBuilder, Int64Array, UInt32Array, UInt64Array,
+    Array, ArrayRef, AsArray, BinaryBuilder, Int64Array, PrimitiveArray, UInt32Array, UInt64Array,
 };
 use datatypes::arrow::compute::interleave;
-use datatypes::arrow::datatypes::{ArrowNativeType, BinaryType, DataType, SchemaRef, Utf8Type};
+use datatypes::arrow::datatypes::{
+    ArrowNativeType, ArrowPrimitiveType, BinaryType, DataType, Float64Type, Int64Type, SchemaRef,
+    TimeUnit, TimestampMillisecondType, UInt8Type, UInt64Type, Utf8Type,
+};
 use datatypes::arrow::error::ArrowError;
 use datatypes::arrow::record_batch::RecordBatch;
 use datatypes::arrow_array::BinaryArray;
@@ -194,6 +197,59 @@ fn interleave_primary_key(
     Ok(Arc::new(dictionary))
 }
 
+/// Copies known contiguous selections from null-free primitive arrays.
+fn gather_primitive_runs<T: ArrowPrimitiveType>(
+    arrays: &[&dyn Array],
+    indices: &[(usize, usize)],
+    runs: &[(usize, usize)],
+) -> Option<ArrayRef> {
+    let primitive = arrays
+        .iter()
+        .map(|array| {
+            let array = array.as_primitive_opt::<T>()?;
+            (array.null_count() == 0).then_some(array)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let mut values = Vec::with_capacity(indices.len());
+    let mut consumed = 0;
+    for &(start, count) in runs {
+        values.extend(
+            indices[consumed..start]
+                .iter()
+                .map(|&(batch, row)| primitive[batch].value(row)),
+        );
+        let (batch, row) = indices[start];
+        values.extend_from_slice(&primitive[batch].values()[row..row + count]);
+        consumed = start + count;
+    }
+    values.extend(
+        indices[consumed..]
+            .iter()
+            .map(|&(batch, row)| primitive[batch].value(row)),
+    );
+    let output =
+        PrimitiveArray::<T>::new(values.into(), None).with_data_type(arrays[0].data_type().clone());
+    Some(Arc::new(output))
+}
+
+fn gather_null_free_runs(
+    data_type: &DataType,
+    arrays: &[&dyn Array],
+    indices: &[(usize, usize)],
+    runs: &[(usize, usize)],
+) -> Option<ArrayRef> {
+    match data_type {
+        DataType::Float64 => gather_primitive_runs::<Float64Type>(arrays, indices, runs),
+        DataType::Int64 => gather_primitive_runs::<Int64Type>(arrays, indices, runs),
+        DataType::UInt64 => gather_primitive_runs::<UInt64Type>(arrays, indices, runs),
+        DataType::UInt8 => gather_primitive_runs::<UInt8Type>(arrays, indices, runs),
+        DataType::Timestamp(TimeUnit::Millisecond, _) => {
+            gather_primitive_runs::<TimestampMillisecondType>(arrays, indices, runs)
+        }
+        _ => None,
+    }
+}
+
 /// Keeps track of the current position in a batch
 #[derive(Debug, Copy, Clone, Default)]
 struct BatchCursor {
@@ -292,6 +348,9 @@ pub struct BatchBuilder {
     /// The accumulated stream indexes from which to pull rows
     /// Consists of a tuple of `(batch_idx, row_idx)`
     indices: Vec<(usize, usize)>,
+    gather_runs: bool,
+    /// Start and length of larger contiguous runs in `indices`.
+    runs: Vec<(usize, usize)>,
 }
 
 impl BatchBuilder {
@@ -310,6 +369,9 @@ impl BatchBuilder {
             batches: Vec::with_capacity(stream_count * 2),
             cursors: vec![BatchCursor::default(); stream_count],
             indices: Vec::with_capacity(batch_size),
+            gather_runs: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_FLAT_MERGE_TYPED_GATHER").is_some(),
+            runs: Vec::new(),
         }
     }
 
@@ -335,6 +397,9 @@ impl BatchBuilder {
         let cursor = &mut self.cursors[stream_idx];
         let start = cursor.row_idx;
         cursor.row_idx += count;
+        if self.gather_runs && count >= 8 {
+            self.runs.push((self.indices.len(), count));
+        }
         self.indices
             .extend((start..cursor.row_idx).map(|row| (cursor.batch_idx, row)));
     }
@@ -366,6 +431,8 @@ impl BatchBuilder {
 
         check_interleave_overflow(&self.batches, &self.schema, &self.indices)?;
 
+        let use_runs =
+            self.runs.iter().map(|&(_, len)| len).sum::<usize>() > self.indices.len() / 2;
         let columns = (0..self.schema.fields.len())
             .map(|column_idx| {
                 let arrays: Vec<_> = self
@@ -376,12 +443,23 @@ impl BatchBuilder {
                 if Some(column_idx) == self.primary_key_column_idx {
                     interleave_primary_key(&arrays, &self.indices).context(ComputeArrowSnafu)
                 } else {
+                    if use_runs
+                        && let Some(array) = gather_null_free_runs(
+                            self.schema.field(column_idx).data_type(),
+                            &arrays,
+                            &self.indices,
+                            &self.runs,
+                        )
+                    {
+                        return Ok(array);
+                    }
                     interleave(&arrays, &self.indices).context(ComputeArrowSnafu)
                 }
             })
             .collect::<Result<Vec<_>>>()?;
 
         self.indices.clear();
+        self.runs.clear();
 
         // New cursors are only created once the previous cursor for the stream
         // is finished. This means all remaining rows from all but the last batch
