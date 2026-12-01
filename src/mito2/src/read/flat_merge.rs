@@ -270,15 +270,6 @@ impl MergeMetrics {
         self.num_fetch_by_rows += *num_fetch_by_rows;
         self.fetch_cost += *fetch_cost;
     }
-
-    /// Reports the metrics if scan_cost exceeds 10ms and resets them.
-    pub(crate) fn maybe_report(&mut self, reporter: &Option<Arc<dyn MergeMetricsReport>>) {
-        if self.scan_cost.as_millis() > 10
-            && let Some(r) = reporter
-        {
-            r.report(self);
-        }
-    }
 }
 
 /// Provides an API to incrementally build a [`RecordBatch`] from partitioned [`RecordBatch`]
@@ -569,6 +560,7 @@ impl<T: NodeCmp> MergeAlgo<T> {
     fn can_fetch_batch(&self) -> bool {
         self.hot.len() == 1
     }
+
 }
 
 // TODO(yingwen): Further downcast and store arrays in this struct.
@@ -972,6 +964,7 @@ pub struct FlatMergeReader {
     buffered_run_rows: usize,
     /// Local metrics.
     metrics: MergeMetrics,
+    reported_metrics: MergeMetrics,
     /// Optional metrics reporter.
     metrics_reporter: Option<Arc<dyn MergeMetricsReport>>,
 }
@@ -1012,6 +1005,7 @@ impl FlatMergeReader {
                 && std::env::var_os("MITO_BENCH_FLAT_MERGE_RUNS").is_some(),
             buffered_run_rows: 0,
             metrics,
+            reported_metrics: MergeMetrics::default(),
             metrics_reporter,
         };
         let elapsed = start.elapsed();
@@ -1038,16 +1032,15 @@ impl FlatMergeReader {
             }
         }
 
-        if let Some(batch) = self.output_batch.take() {
-            self.metrics.scan_cost += start.elapsed();
-            self.metrics.maybe_report(&self.metrics_reporter);
-            Ok(Some(batch))
-        } else {
-            // No more batches.
-            self.metrics.scan_cost += start.elapsed();
-            self.metrics.maybe_report(&self.metrics_reporter);
-            Ok(None)
+        self.metrics.scan_cost += start.elapsed();
+        if self.metrics.scan_cost.as_millis() > 10
+            && let Some(reporter) = &self.metrics_reporter
+        {
+            // The reporter drains the interval. Keep it for the per-reader totals.
+            self.reported_metrics.merge(&self.metrics);
+            reporter.report(&mut self.metrics);
         }
+        Ok(self.output_batch.take())
     }
 
     /// Converts the reader into a stream.
@@ -1163,12 +1156,23 @@ impl Drop for FlatMergeReader {
                 .inc_by(self.buffered_run_rows as u64);
         }
 
+        self.reported_metrics.merge(&self.metrics);
         READ_STAGE_ELAPSED
             .with_label_values(&["flat_merge"])
-            .observe(self.metrics.scan_cost.as_secs_f64());
+            .observe(self.reported_metrics.scan_cost.as_secs_f64());
         READ_STAGE_ELAPSED
             .with_label_values(&["flat_merge_fetch"])
-            .observe(self.metrics.fetch_cost.as_secs_f64());
+            .observe(self.reported_metrics.fetch_cost.as_secs_f64());
+        READ_STAGE_ELAPSED
+            .with_label_values(&["flat_merge_init"])
+            .observe(self.reported_metrics.init_cost.as_secs_f64());
+        let calls = &crate::metrics::COLUMNAR_READ_COUNT;
+        calls
+            .with_label_values(&["flat_merge_fetch_by_batch_calls"])
+            .inc_by(self.reported_metrics.num_fetch_by_batches as u64);
+        calls
+            .with_label_values(&["flat_merge_fetch_by_row_calls"])
+            .inc_by(self.reported_metrics.num_fetch_by_rows as u64);
 
         // Report any remaining metrics.
         if let Some(reporter) = &self.metrics_reporter {

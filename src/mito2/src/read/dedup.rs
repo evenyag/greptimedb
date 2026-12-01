@@ -15,7 +15,6 @@
 //! Utilities to remove duplicate rows from a sorted batch.
 
 use std::fmt;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use api::v1::OpType;
@@ -101,15 +100,6 @@ impl DedupMetrics {
         self.num_unselected_rows += *num_unselected_rows;
         self.num_deleted_rows += *num_deleted_rows;
         self.dedup_cost += *dedup_cost;
-    }
-
-    /// Reports the metrics if dedup_cost exceeds 10ms and resets them.
-    pub(crate) fn maybe_report(&mut self, reporter: &Option<Arc<dyn DedupMetricsReport>>) {
-        if self.dedup_cost.as_millis() > 10
-            && let Some(r) = reporter
-        {
-            r.report(self);
-        }
     }
 }
 

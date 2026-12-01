@@ -93,6 +93,7 @@ pub struct FlatDedupReader<I, S> {
     stream: I,
     strategy: S,
     metrics: DedupMetrics,
+    reported_metrics: DedupMetrics,
     /// Optional metrics reporter.
     metrics_reporter: Option<Arc<dyn DedupMetricsReport>>,
 }
@@ -108,6 +109,7 @@ impl<I, S> FlatDedupReader<I, S> {
             stream,
             strategy,
             metrics: DedupMetrics::default(),
+            reported_metrics: DedupMetrics::default(),
             metrics_reporter,
         }
     }
@@ -120,14 +122,23 @@ impl<I: Stream<Item = Result<RecordBatch>> + Unpin, S: RecordBatchDedupStrategy>
     async fn fetch_next_batch(&mut self) -> Result<Option<RecordBatch>> {
         while let Some(batch) = self.stream.try_next().await? {
             if let Some(batch) = self.strategy.push_batch(batch, &mut self.metrics)? {
-                self.metrics.maybe_report(&self.metrics_reporter);
+                self.report_metrics();
                 return Ok(Some(batch));
             }
         }
 
         let result = self.strategy.finish(&mut self.metrics)?;
-        self.metrics.maybe_report(&self.metrics_reporter);
+        self.report_metrics();
         Ok(result)
+    }
+
+    fn report_metrics(&mut self) {
+        if self.metrics.dedup_cost.as_millis() > 10
+            && let Some(reporter) = &self.metrics_reporter
+        {
+            self.reported_metrics.merge(&self.metrics);
+            reporter.report(&mut self.metrics);
+        }
     }
 
     /// Converts the reader into a stream.
@@ -144,12 +155,16 @@ impl<I, S> Drop for FlatDedupReader<I, S> {
     fn drop(&mut self) {
         debug!("Flat dedup reader finished, metrics: {:?}", self.metrics);
 
+        self.reported_metrics.merge(&self.metrics);
+        crate::metrics::READ_STAGE_ELAPSED
+            .with_label_values(&["flat_dedup"])
+            .observe(self.reported_metrics.dedup_cost.as_secs_f64());
         MERGE_FILTER_ROWS_TOTAL
             .with_label_values(&["dedup"])
-            .inc_by(self.metrics.num_unselected_rows as u64);
+            .inc_by(self.reported_metrics.num_unselected_rows as u64);
         MERGE_FILTER_ROWS_TOTAL
             .with_label_values(&["delete"])
-            .inc_by(self.metrics.num_deleted_rows as u64);
+            .inc_by(self.reported_metrics.num_deleted_rows as u64);
 
         // Report any remaining metrics.
         if let Some(reporter) = &self.metrics_reporter {
