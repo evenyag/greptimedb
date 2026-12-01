@@ -1,0 +1,10 @@
+greptime_query_stage_elapsed_sum{stage="create_physicalplan"} 6.2424781409999985
+greptime_query_stage_elapsed_count{stage="create_physicalplan"} 4146
+greptime_query_stage_elapsed_sum{stage="execute_plan"} 25.4430347779999
+greptime_query_stage_elapsed_count{stage="execute_plan"} 4146
+greptime_query_stage_elapsed_sum{stage="merge_scan_poll"} 13.304655505999975
+greptime_query_stage_elapsed_count{stage="merge_scan_poll"} 2764
+greptime_query_stage_elapsed_sum{stage="optimize_physicalplan"} 0.0005127209999999971
+greptime_query_stage_elapsed_count{stage="optimize_physicalplan"} 4146
+greptime_query_stage_elapsed_sum{stage="parse_promql"} 0.15075527399999986
+greptime_query_stage_elapsed_count{stage="parse_promql"} 1382
