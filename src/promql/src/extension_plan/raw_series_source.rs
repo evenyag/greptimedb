@@ -1301,6 +1301,27 @@ pub(crate) mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_cooperative_scan_hands_over_the_original_timestamp_buffer() {
+        let input = series_chunk("a", &[1000, 2000], true);
+        let timestamps = input.time.as_buffer().clone();
+        let scan = per_series_scan_with(1, vec![input], true, SeriesOrdering::KeyThenTime);
+        let root = raw_source(Arc::new(CooperativeExec::new(scan)));
+        let raw_source = root.downcast_ref::<RawSeriesSourceExec>().unwrap();
+        let mut chunks = raw_source
+            .execute_series(0, SessionContext::new().task_ctx())
+            .unwrap();
+
+        let first = chunks.next().await.unwrap().unwrap();
+        let SeriesChunk::Raw(raw) = first.chunk() else {
+            panic!("expected raw series");
+        };
+        assert_eq!(raw.time.as_buffer().as_ptr(), timestamps.as_ptr());
+        assert_eq!(raw.time.as_buffer(), &timestamps);
+        assert!(raw.is_last);
+        assert!(chunks.next().await.is_none());
+    }
+
     /// A child whose frame is this node's own is still decoded when nothing vouches for it.
     ///
     /// This is the case the shortcut must refuse: byte-identical declaration, unverified payload.
