@@ -1079,7 +1079,7 @@ fn append_float_block(
         if linear_values && codec::try_append_linear_float(values, out) {
             return super::LINEAR_FLOAT64_ENCODING;
         }
-        if shuffle_values && values.len() >= 32 {
+        if shuffle_values && values.len() >= 16 {
             codec::append_shuffled_float(values, out);
             return super::SHUFFLED_FLOAT64_ENCODING;
         }
