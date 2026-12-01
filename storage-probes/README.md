@@ -77,3 +77,18 @@ reducing first read **1.75 → 0.87 ms** and warm mean **1.15 → 0.43 ms**.
 The 32-ID case exceeded the group window cap and stayed near **1.9 ms** in
 both arms. Each arm ran twice in ABBA order. Query-level gains depend on
 group sizes and the number and distribution of selected IDs per partition.
+
+## Sequence delta decoding and compact merge selection
+
+On 5,120 retained dense sequence frames, the fixed-stride decoder took
+**1.74–1.84 ms** versus **2.75–2.93 ms** for generic varints. Every decoded
+sequence matched. Three-byte strides validate both continuation bytes
+and the terminator, and mixed-width bodies with the same total length
+fall back to ordinary varints. The reader will test this
+[codec change](https://github.com/evenyag/greptimedb/commit/a009a95)
+against the full query suite.
+
+Keeping every merge selection as a run through Arrow assembly was slower:
+**96.76 → 101.49 ms** ordered and **546.45 → 559.04 ms** overlapping.
+Output digests and batch counts matched. The server candidate keeps the
+previous typed gather and singleton dictionary optimizations.
