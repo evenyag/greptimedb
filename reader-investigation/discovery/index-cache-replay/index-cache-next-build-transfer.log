@@ -1,0 +1,6 @@
+greptime-index-cache-next.incoming: OK
+GreptimeDB
+branch:
+commit: 9c171c15df30866972014a6069a03a64101ba439
+clean: true
+version: 1.4.0-alpha.0
