@@ -16,6 +16,12 @@ use lazy_static::lazy_static;
 use prometheus::*;
 
 lazy_static! {
+    pub static ref PROMQL_TYPED_SCAN_PARTITIONS: IntCounter = register_int_counter!(
+        "greptime_promql_typed_scan_partitions_total",
+        "Storage scan partitions read as typed chunks by native PromQL"
+    )
+    .unwrap();
+
     /// Counter for the number of series processed per query.
     pub static ref PROMQL_SERIES_COUNT: Histogram = register_histogram!(
         "greptime_promql_series_count",

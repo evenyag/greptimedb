@@ -345,6 +345,7 @@ pub(super) fn typed_scan_chunks(
     let Some(raw) = scan.execute_raw_series(partition, context)? else {
         return Ok(None);
     };
+    crate::metrics::PROMQL_TYPED_SCAN_PARTITIONS.inc();
     let raw =
         materialize_raw_labels(raw).map_err(|error| DataFusionError::External(Box::new(error)))?;
     Ok(Some(
