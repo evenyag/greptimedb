@@ -703,18 +703,18 @@ impl ColumnarPreparedSource {
     }
 }
 
-async fn prefetch_sample_head(
-    mut source: BoxedRecordBatchStream,
-) -> Result<Option<BoxedRecordBatchStream>> {
+async fn prefetch_sample_head<T: Send + 'static>(
+    mut source: BoxStream<'static, Result<T>>,
+) -> Result<Option<BoxStream<'static, Result<T>>>> {
     let head = source.try_next().await?;
     Ok(head.map(|head| {
-        Box::pin(futures::stream::iter([Ok(head)]).chain(source)) as BoxedRecordBatchStream
+        Box::pin(futures::stream::iter([Ok(head)]).chain(source)) as BoxStream<'static, Result<T>>
     }))
 }
 
-async fn prefetch_sample_heads(
-    sources: Vec<BoxedRecordBatchStream>,
-) -> Result<Vec<BoxedRecordBatchStream>> {
+async fn prefetch_sample_heads<T: Send + 'static>(
+    sources: Vec<BoxStream<'static, Result<T>>>,
+) -> Result<Vec<BoxStream<'static, Result<T>>>> {
     let mut sources = sources.into_iter();
     let mut ready = Vec::with_capacity(sources.len());
     while sources.len() > 0 {
@@ -986,6 +986,14 @@ impl ColumnarPreparedSource {
                     }
                 }));
             }
+            if cfg!(feature = "test") && sources.len() > 1
+                && std::env::var_os("MITO_BENCH_PARALLEL_SAMPLE_HEADS").is_some()
+            {
+                // The merge already needs a head from every source. Read at most four
+                // concurrently and keep the source order for equal-key tie breaking.
+                // Each generator stays suspended at its head, retaining its reservation.
+                sources = prefetch_sample_heads(sources).await?;
+            }
             if direct_raw {
                 let mut merged = crate::read::flat_merge::raw_output::merge_raw_float(
                     sources, context.input.batch_size(), scan_pool.clone(),
@@ -1014,14 +1022,6 @@ impl ColumnarPreparedSource {
             let mut sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
                 .map(|stream| Box::pin(stream.and_then(|page| async move { page.into_flat() })) as _)
                 .collect();
-            if cfg!(feature = "test") && sources.len() > 1
-                && std::env::var_os("MITO_BENCH_PARALLEL_SAMPLE_HEADS").is_some()
-            {
-                // The merge already needs a head from every source. Read at most four
-                // concurrently and keep the source order for equal-key tie breaking.
-                // Each generator stays suspended at its head, retaining its reservation.
-                sources = prefetch_sample_heads(sources).await?;
-            }
             let mut merged = if let Some(schema) = sample_schema {
                 if prefix_merge {
                     prefix_merge::merge(schema, sources, context.input.batch_size(), context.input.filter_deleted, scan_pool.clone())

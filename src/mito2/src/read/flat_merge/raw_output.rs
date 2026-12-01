@@ -259,3 +259,85 @@ impl RawFloatOutput {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use datafusion::execution::memory_pool::GreedyMemoryPool;
+    use datatypes::arrow::array::{
+        ArrayRef, BinaryArray, DictionaryArray, Float64Array, TimestampMillisecondArray,
+        UInt8Array, UInt32Array, UInt64Array,
+    };
+    use datatypes::arrow::datatypes::UInt32Type;
+    use datatypes::arrow::record_batch::RecordBatch;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn merge_dense_and_dictionary_keys_with_deletes() {
+        let batch =
+            |timestamps: Vec<i64>, sequence: Vec<u64>, ops: Vec<u8>, values: Vec<Option<f64>>| {
+                RecordBatch::try_from_iter([
+                    ("value", Arc::new(Float64Array::from(values)) as ArrayRef),
+                    (
+                        "time",
+                        Arc::new(TimestampMillisecondArray::from(timestamps)),
+                    ),
+                    ("sequence", Arc::new(UInt64Array::from(sequence))),
+                    ("operation", Arc::new(UInt8Array::from(ops))),
+                ])
+                .unwrap()
+            };
+        let put = api::v1::OpType::Put as u8;
+        let delete = api::v1::OpType::Delete as u8;
+        let dense = RawInput::Dense {
+            batch: batch(
+                vec![10, 20, 30],
+                vec![1, 5, 1],
+                vec![put, delete, put],
+                vec![Some(1.), None, Some(3.)],
+            ),
+            key: Buffer::from(vec![b'a']),
+            columns: [0, 1, 2, 3],
+        };
+        let page = batch(
+            vec![20, 25, 1],
+            vec![2, 1, 1],
+            vec![put; 3],
+            vec![Some(20.), Some(2.5), Some(9.)],
+        );
+        let keys = DictionaryArray::<UInt32Type>::new(
+            UInt32Array::from(vec![0, 0, 1]),
+            Arc::new(BinaryArray::from_vec(vec![
+                b"a".as_slice(),
+                b"b".as_slice(),
+            ])),
+        );
+        let flat = RawInput::Flat(
+            RecordBatch::try_from_iter([
+                ("value", page.column(0).clone()),
+                ("time", page.column(1).clone()),
+                ("__primary_key", Arc::new(keys)),
+                ("__sequence", page.column(2).clone()),
+                ("__op_type", page.column(3).clone()),
+            ])
+            .unwrap(),
+        );
+        let inputs: Vec<RawInputStream> = vec![
+            Box::pin(futures::stream::iter([Ok(dense)])),
+            Box::pin(futures::stream::iter([Ok(flat)])),
+        ];
+        let chunks: Vec<_> = merge_raw_float(inputs, 2, Arc::new(GreedyMemoryPool::new(4096)))
+            .try_collect()
+            .await
+            .unwrap();
+        assert_eq!(chunks.len(), 3);
+        assert_eq!(chunks[0].primary_key.as_slice(), b"a");
+        assert_eq!(chunks[0].time.as_buffer().as_ref(), &[10, 25]);
+        assert!(!chunks[0].is_last);
+        assert_eq!(chunks[1].time.as_buffer().as_ref(), &[30]);
+        assert!(chunks[1].is_last);
+        assert_eq!(chunks[2].primary_key.as_slice(), b"b");
+        assert_eq!(chunks[2].time.as_buffer().as_ref(), &[1]);
+        assert!(chunks[2].is_last);
+    }
+}
