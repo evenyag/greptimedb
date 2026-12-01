@@ -1621,6 +1621,7 @@ struct ReadScratch {
     merged: Vec<std::ops::Range<u64>>,
     /// This block's payload slices, keyed by their stored offset.
     buffers: HashMap<u64, bytes::Bytes>,
+    borrow_prefetched_columns: bool,
 }
 
 impl ReadScratch {
@@ -1629,7 +1630,11 @@ impl ReadScratch {
     fn for_stream() -> Self {
         #[cfg(test)]
         SCRATCHES_BUILT.with(|built| built.set(built.get() + 1));
-        Self::default()
+        Self {
+            borrow_prefetched_columns: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_BORROW_PREFETCHED_COLUMNS").is_some(),
+            ..Self::default()
+        }
     }
 
     /// Empties every container and keeps the allocations for the next block.
@@ -1685,7 +1690,7 @@ async fn read_block(
             .context(NewRecordBatchSnafu)?;
         return Ok(Some((batch, reservation)));
     }
-    let columns: Vec<_> = block
+    let columns: smallvec::SmallVec<[&Column; 8]> = block
         .columns
         .iter()
         .filter(|column| match column.role {
@@ -1731,40 +1736,55 @@ async fn read_block(
         }
         result.context(crate::error::ScanMemoryExhaustedSnafu)?;
     }
-    // The map keeps its allocation; the previous block's slices were already released.
-    scratch.buffers.clear();
-    for column in &columns {
-        if let Some(bytes) = prefetched.buffers.get(&column.payload.offset) {
-            scratch.buffers.insert(column.payload.offset, bytes.clone());
+    // A complete float block can read directly from the charged read-ahead
+    // window. Boundary blocks and histograms keep their existing fallback.
+    let borrow_prefetched = scratch.borrow_prefetched_columns
+        && !boundary
+        && !manifest.fields.iter().any(|field| field.is_histogram())
+        && columns
+            .iter()
+            .all(|column| prefetched.buffers.contains_key(&column.payload.offset));
+    if !borrow_prefetched {
+        // The map keeps its allocation; the previous block's slices were already released.
+        scratch.buffers.clear();
+        for column in &columns {
+            if let Some(bytes) = prefetched.buffers.get(&column.payload.offset) {
+                scratch.buffers.insert(column.payload.offset, bytes.clone());
+            }
         }
-    }
-    if boundary {
-        fetch_columns(
-            reader,
-            &[&block.columns[0]],
-            &mut scratch.buffers,
-            reservation.as_ref(),
-            None,
-            metrics,
-        )
-        .await?;
-    } else {
-        fetch_columns(
-            reader,
-            &columns,
-            &mut scratch.buffers,
-            reservation.as_ref(),
-            None,
-            metrics,
-        )
-        .await?;
+        if boundary {
+            fetch_columns(
+                reader,
+                &[&block.columns[0]],
+                &mut scratch.buffers,
+                reservation.as_ref(),
+                None,
+                metrics,
+            )
+            .await?;
+        } else {
+            fetch_columns(
+                reader,
+                &columns,
+                &mut scratch.buffers,
+                reservation.as_ref(),
+                None,
+                metrics,
+            )
+            .await?;
+        }
     }
     let decode_started = Instant::now();
     let mut selected = 0..block.rows as usize;
     let mut times = None;
     if needs_time {
+        let buffers = if borrow_prefetched {
+            &prefetched.buffers
+        } else {
+            &scratch.buffers
+        };
         let column = &block.columns[0];
-        let payload = load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+        let payload = load_column_chunk(buffers, column, decoder, metrics)?;
         let values = {
             let _timer = crate::metrics::sample_substage_metrics()
                 .then(|| metrics.timer("dense_timestamp_numbers"));
@@ -1818,6 +1838,11 @@ async fn read_block(
     // Timestamp decode and I/O are already complete. Build arrays in output
     // order so no per-block sorting or column map is needed.
     for (output_index, &index) in projection.iter().enumerate() {
+        let buffers = if borrow_prefetched {
+            &prefetched.buffers
+        } else {
+            &scratch.buffers
+        };
         let array: ArrayRef = if index == 0 {
             Arc::new(UInt32Array::from(vec![block.id.table_id; selected.len()]))
         } else if index == 1 {
@@ -1835,7 +1860,7 @@ async fn read_block(
                 }
                 3 => {
                     let column = &block.columns[1];
-                    let payload = load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+                    let payload = load_column_chunk(buffers, column, decoder, metrics)?;
                     let values = {
                         let _timer = crate::metrics::sample_substage_metrics()
                             .then(|| metrics.timer("dense_sequence_numbers"));
@@ -1860,7 +1885,7 @@ async fn read_block(
                 }
                 4 => {
                     let column = &block.columns[2];
-                    let payload = load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+                    let payload = load_column_chunk(buffers, column, decoder, metrics)?;
                     let values = {
                         let _timer = crate::metrics::sample_substage_metrics()
                             .then(|| metrics.timer("dense_operations"));
@@ -1929,12 +1954,8 @@ async fn read_block(
                         if column.nulls == 0 {
                             let decode =
                                 |metrics: &mut ColumnarReadMetrics| -> Result<ScalarBuffer<f64>> {
-                                    let payload = load_column_chunk(
-                                        &scratch.buffers,
-                                        column,
-                                        decoder,
-                                        metrics,
-                                    )?;
+                                    let payload =
+                                        load_column_chunk(buffers, column, decoder, metrics)?;
                                     let _timer = crate::metrics::sample_substage_metrics()
                                         .then(|| metrics.timer("dense_float_numbers"));
                                     let values = codec::decode_nonnull_float(payload, rows)?;
@@ -1946,8 +1967,7 @@ async fn read_block(
                                 None,
                             ))
                         } else {
-                            let payload =
-                                load_column_chunk(&scratch.buffers, column, decoder, metrics)?;
+                            let payload = load_column_chunk(buffers, column, decoder, metrics)?;
                             let values = {
                                 let _timer = crate::metrics::sample_substage_metrics()
                                     .then(|| metrics.timer("dense_float_numbers"));
