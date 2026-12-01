@@ -1,0 +1,6 @@
+greptime-discovery-dedup-bulk.incoming: OK
+GreptimeDB 
+branch: 
+commit: cdd67dc4817c325fad8e475b2499634dabdffe06
+clean: true
+version: 1.4.0-alpha.0

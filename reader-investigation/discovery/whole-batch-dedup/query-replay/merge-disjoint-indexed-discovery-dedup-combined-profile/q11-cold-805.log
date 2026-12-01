@@ -1,0 +1,495 @@
+Running as unit: o11ybench-layout-merge-disjoint-indexed-discovery-dedup-combined-profile.scope; invocation ID: e1eefce57c9b4da78d1c39f01d3cd30e
+2026-12-01T16:35:48.141678Z  INFO common_runtime::global: Creating runtime with runtime_name: global, thread_name: global-worker, work_threads: 4.
+2026-12-01T16:35:48.141941Z  INFO common_runtime::global: Creating compact runtime with runtime_name: compact, thread_name: compact-worker, work_threads: 2, max_blocking_threads: 2.
+2026-12-01T16:35:48.142117Z  INFO common_runtime::global: Creating runtime with runtime_name: heartbeat, thread_name: hb-worker, work_threads: 2.
+2026-12-01T16:35:48.142428Z  INFO common_runtime::global: Constructed the experimental workload scheduler: internal_capacity=4, query_weight=2, write_weight=8, sample_every_polls=16, enabled=false
+2026-12-01T16:35:48.142458Z  INFO cmd: GreptimeDB version: 
+branch: 
+commit: cdd67dc4817c325fad8e475b2499634dabdffe06
+clean: true
+version: 1.4.0-alpha.0
+2026-12-01T16:35:48.142899Z  WARN cmd: Failed to activate heap profile err=0: Internal error
+1: Memory profiling is not enabled
+2026-12-01T16:35:48.142936Z  INFO cmd: GreptimeDB start with cpu limit in millicores: 4000
+2026-12-01T16:35:48.143032Z  INFO cmd: GreptimeDB start with memory limit in bytes: 7905038336
+2026-12-01T16:35:48.143045Z  INFO cmd::standalone: Standalone start command: StartCommand {
+    http_addr: None,
+    http_api_server_addr: None,
+    grpc_bind_addr: None,
+    mysql_addr: None,
+    postgres_addr: None,
+    influxdb_enable: false,
+    config_file: Some(
+        "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/effective-config.toml",
+    ),
+    tls_mode: None,
+    tls_cert_path: None,
+    tls_key_path: None,
+    tls_watch: false,
+    user_provider: None,
+    env_prefix: "GREPTIMEDB_STANDALONE",
+    data_home: None,
+    daemon: false,
+}
+2026-12-01T16:35:48.143085Z  INFO cmd::standalone: Standalone options: GreptimeOptions {
+    runtime: RuntimeOptions {
+        global_rt_size: 4,
+        compact_rt_size: 2,
+        compact_rt_max_blocking_threads: 2,
+        query_rt_size: 3,
+        ingest_rt_size: 4,
+        experimental_workload_scheduler: WorkloadSchedulerOptions {
+            enable: false,
+            query_weight: 2,
+            write_weight: 8,
+            sample_every_polls: 16,
+        },
+    },
+    plugins: [],
+    component: StandaloneOptions {
+        enable_telemetry: true,
+        default_timezone: None,
+        default_column_prefix: None,
+        auto_create_table: true,
+        auto_create_physical_table_timestamp_unit: Millisecond,
+        max_in_flight_write_bytes: 0B,
+        write_bytes_exhausted_policy: Wait {
+            timeout: 10s,
+        },
+        http: HttpOptions {
+            addr: "127.0.0.1:14000",
+            timeout: 500s,
+            disable_dashboard: false,
+            body_limit: 1.0GiB,
+            cors_allowed_origins: [],
+            enable_cors: true,
+            enable_api_server: false,
+            api_server_addr: "127.0.0.1:4006",
+        },
+        grpc: GrpcOptions {
+            bind_addr: "127.0.0.1:14001",
+            server_addr: "",
+            max_recv_message_size: 512.0MiB,
+            max_send_message_size: 512.0MiB,
+            flight_compression: ArrowIpc,
+            runtime_size: 8,
+            tls: TlsOption {
+                mode: Disable,
+                cert_path: "",
+                key_path: "",
+                ca_cert_path: "",
+                watch: false,
+            },
+            max_connection_age: None,
+            http2_keep_alive_interval: 10s,
+            http2_keep_alive_timeout: 3s,
+            enable_cors: false,
+            cors_allowed_origins: [],
+        },
+        mysql: MysqlOptions {
+            enable: true,
+            addr: "127.0.0.1:14002",
+            runtime_size: 2,
+            tls: TlsOption {
+                mode: Disable,
+                cert_path: "",
+                key_path: "",
+                ca_cert_path: "",
+                watch: false,
+            },
+            reject_no_database: None,
+            keep_alive: 0ns,
+            prepared_stmt_cache_size: 10000,
+        },
+        postgres: PostgresOptions {
+            enable: true,
+            addr: "127.0.0.1:14003",
+            runtime_size: 2,
+            tls: TlsOption {
+                mode: Disable,
+                cert_path: "",
+                key_path: "",
+                ca_cert_path: "",
+                watch: false,
+            },
+            keep_alive: 0ns,
+        },
+        opentsdb: OpentsdbOptions {
+            enable: true,
+        },
+        influxdb: InfluxdbOptions {
+            enable: true,
+            default_merge_mode: LastNonNull,
+        },
+        pending_rows_batcher: PendingRowsBatcherOptions {
+            table: BatcherOptions {
+                protocols: [],
+                pending_rows_flush_interval: 0ns,
+                max_batch_rows: 100000,
+                max_concurrent_flushes: 256,
+                worker_channel_capacity: 65536,
+                max_inflight_requests: 3000,
+                flow_notification_queue_capacity: 1024,
+            },
+            logical_table: None,
+        },
+        jaeger: JaegerOptions {
+            enable: true,
+        },
+        otlp: OtlpOptions {
+            enable: true,
+            trace_ingest_chunk_size: 512,
+            trace_aux_cache_size: 58.9MiB,
+            experimental_enable_resource_info: false,
+        },
+        prom_store: PromStoreOptions {
+            enable: true,
+            with_metric_engine: true,
+            prom_validation_mode: Strict,
+            pending_rows_flush_interval: 0ns,
+            max_batch_rows: 100000,
+            max_concurrent_flushes: 256,
+            worker_channel_capacity: 65536,
+            max_inflight_requests: 3000,
+            flow_notification_queue_capacity: 1024,
+        },
+        wal: RaftEngine(
+            RaftEngineConfig {
+                dir: Some(
+                    "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/wal",
+                ),
+                file_size: 128.0MiB,
+                purge_threshold: 1.0GiB,
+                purge_interval: 60s,
+                read_batch_size: 128,
+                sync_write: false,
+                enable_log_recycle: true,
+                prefill_log_files: false,
+                sync_period: None,
+                recovery_parallelism: 4,
+            },
+        ),
+        storage: StorageConfig {
+            data_home: "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data",
+            copy_root: Some(
+                "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/copy",
+            ),
+            probe_on_startup: true,
+            store: File(
+                FileConfig,
+            ),
+            providers: [],
+        },
+        metadata_store: KvBackendConfig {
+            file_size: 64.0MiB,
+            purge_threshold: 256.0MiB,
+            purge_interval: 60s,
+        },
+        procedure: ProcedureConfig {
+            max_retry_times: 3,
+            retry_delay: 500ms,
+            max_metadata_value_size: None,
+            max_running_procedures: 128,
+        },
+        flow: FlowConfig {
+            num_workers: 2,
+            batching_mode: BatchingModeOptions {
+                query_timeout: 600s,
+                slow_query_threshold: 60s,
+                experimental_min_refresh_duration: 5s,
+                grpc_conn_timeout: 5s,
+                experimental_flight_do_get_timeout: 10s,
+                experimental_grpc_max_retries: 3,
+                experimental_frontend_scan_timeout: 30s,
+                experimental_max_filter_num_per_query: 20,
+                experimental_time_window_merge_threshold: 3,
+                experimental_enable_incremental_read: false,
+                read_preference: Leader,
+                frontend_tls: None,
+            },
+        },
+        logging: LoggingOptions {
+            dir: "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/logs",
+            level: None,
+            log_format: Text,
+            max_log_files: 720,
+            max_log_dir_size: 0B,
+            append_stdout: true,
+            enable_file_logging: true,
+            enable_otlp_tracing: false,
+            otlp_endpoint: None,
+            tracing_sample_ratio: None,
+            otlp_export_protocol: None,
+            enable_per_region_metrics: false,
+            otlp_headers: {},
+        },
+        user_provider: None,
+        region_engine: [
+            Mito(
+                MitoConfig {
+                    num_workers: 2,
+                    worker_channel_size: 128,
+                    worker_request_batch_size: 64,
+                    manifest_checkpoint_distance: 10,
+                    experimental_manifest_keep_removed_file_count: 256,
+                    experimental_manifest_keep_removed_file_ttl: 3600s,
+                    compress_manifest: false,
+                    max_background_index_builds: 1,
+                    experimental_enable_series_index: true,
+                    experimental_series_index_maintenance_interval: 300s,
+                    experimental_series_index_bucket_width: 432000s,
+                    experimental_series_index_min_files: 4,
+                    max_background_flushes: 2,
+                    max_background_compactions: 1,
+                    max_background_purges: 4,
+                    experimental_compaction_memory_limit: Unlimited,
+                    experimental_compaction_on_exhausted: Wait {
+                        timeout: 10s,
+                    },
+                    experimental_compaction_output_parallelism: 1,
+                    auto_flush_interval: 600s,
+                    global_write_buffer_size: 942.4MiB,
+                    global_write_buffer_reject_size: 1.8GiB,
+                    default_region_write_buffer_size: 0B,
+                    sst_meta_cache_size: 512.0MiB,
+                    vector_cache_size: 471.2MiB,
+                    page_cache_size: 942.4MiB,
+                    selector_result_cache_size: 0B,
+                    range_result_cache_size: 0B,
+                    prefilter_result_cache_size: 128.0MiB,
+                    enable_write_cache: false,
+                    write_cache_path: "",
+                    write_cache_size: 5.0GiB,
+                    write_cache_ttl: None,
+                    preload_index_cache: true,
+                    index_cache_percent: 20,
+                    enable_refill_cache_on_read: true,
+                    manifest_cache_size: 256.0MiB,
+                    sst_write_buffer_size: 8.0MiB,
+                    max_concurrent_scan_files: 384,
+                    allow_stale_entries: false,
+                    scan_memory_limit: Percentage(
+                        25,
+                    ),
+                    scan_memory_mode: Basic,
+                    scan_memory_on_exhausted: Fail,
+                    index: IndexConfig {
+                        aux_path: "",
+                        staging_size: 2.0GiB,
+                        staging_ttl: Some(
+                            604800s,
+                        ),
+                        build_mode: Sync,
+                        write_buffer_size: 8.0MiB,
+                        metadata_cache_size: 64.0MiB,
+                        content_cache_size: 128.0MiB,
+                        content_cache_page_size: 64.0KiB,
+                        result_cache_size: 128.0MiB,
+                    },
+                    inverted_index: InvertedIndexConfig {
+                        create_on_flush: Auto,
+                        create_on_compaction: Auto,
+                        apply_on_query: Auto,
+                        mem_threshold_on_create: Auto,
+                        intermediate_path: "",
+                        write_buffer_size: 8.0MiB,
+                    },
+                    fulltext_index: FulltextIndexConfig {
+                        create_on_flush: Auto,
+                        create_on_compaction: Auto,
+                        apply_on_query: Auto,
+                        mem_threshold_on_create: Auto,
+                        compress: true,
+                    },
+                    bloom_filter_index: BloomFilterConfig {
+                        create_on_flush: Auto,
+                        create_on_compaction: Auto,
+                        apply_on_query: Auto,
+                        mem_threshold_on_create: Auto,
+                    },
+                    min_compaction_interval: 0ns,
+                    schedule_compaction_after_edit: true,
+                    default_flat_format: true,
+                    gc: GcConfig {
+                        enable: false,
+                        lingering_time: Some(
+                            3600s,
+                        ),
+                        unknown_file_lingering_time: 86400s,
+                        max_concurrent_lister_per_gc_job: 32,
+                        max_concurrent_gc_job: 4,
+                    },
+                },
+            ),
+            File(
+                EngineConfig,
+            ),
+        ],
+        tracing: TracingOptions,
+        init_regions_in_background: false,
+        init_regions_parallelism: 16,
+        max_concurrent_queries: 0,
+        concurrent_query_limiter_timeout: 100ms,
+        slow_query: SlowQueryOptions {
+            enable: true,
+            record_type: SystemTable,
+            threshold: 30s,
+            sample_ratio: 1.0,
+            ttl: 7776000s,
+        },
+        query: QueryOptions {
+            parallelism: 4,
+            allow_query_fallback: false,
+            experimental_enable_factorized_join_agg: false,
+            memory_pool_size: Unlimited,
+            enable_per_region_metrics: false,
+            experimental_spill_mode: Default,
+            experimental_spill_path: None,
+            experimental_spill_max_temp_directory_size: 1.0GiB,
+            experimental_spill_compression: Uncompressed,
+            experimental_memory_pool_policy: Greedy,
+            experimental_native_promql: true,
+            remote_allowed_hosts: [],
+            allow_server_credentials: true,
+        },
+        memory: MemoryOptions {
+            enable_heap_profiling: true,
+        },
+        pipeline: PipelineOptions {
+            cache_ttl: 10s,
+            allow_vrl_host_access: false,
+            ignore_errors: false,
+        },
+        event_recorder: EventRecorderOptions {
+            ttl: 7776000s,
+            event_types: All,
+            flush_interval: 5s,
+        },
+        heartbeat_env_vars: [],
+    },
+}
+2026-12-01T16:35:48.143767Z  INFO servers::grpc: Using detected: 172.20.48.53:14001 as server address
+2026-12-01T16:35:48.144143Z  INFO standalone::metadata: Creating metadata kvbackend with dir: /home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/metadata, config: KvBackendConfig { file_size: 64.0MiB, purge_threshold: 256.0MiB, purge_interval: 60s }
+2026-12-01T16:35:48.147241Z  INFO raft_engine::engine: Recovering raft logs takes 3.056586ms
+2026-12-01T16:35:48.147347Z  INFO common_procedure::store: The procedure state store path is: procedure/
+2026-12-01T16:35:48.161895Z  INFO object_store::factory: The file storage home is: /home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/
+2026-12-01T16:35:48.161914Z  INFO object_store::util: Begin to clean temp storage directory: /home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/tmp/
+2026-12-01T16:35:48.161991Z  INFO object_store::util: Cleaned temp storage directory: /home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/tmp/
+2026-12-01T16:35:48.162437Z  INFO datanode::datanode: Creating raft-engine logstore with config: RaftEngineConfig { dir: Some("/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/wal"), file_size: 128.0MiB, purge_threshold: 1.0GiB, purge_interval: 60s, read_batch_size: 128, sync_write: false, enable_log_recycle: true, prefill_log_files: false, sync_period: None, recovery_parallelism: 4 } and storage path: /home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/wal
+2026-12-01T16:35:48.228661Z  INFO raft_engine::engine: Recovering raft logs takes 66.186078ms
+2026-12-01T16:35:48.228958Z  INFO puffin::puffin_manager::stager::bounded_stager: Recovering the staging area, base_dir: "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/index_intermediate/staging"
+2026-12-01T16:35:48.229091Z  INFO puffin::puffin_manager::stager::bounded_stager: Recovered the staging area, num_entries: 0, num_bytes: 0, cost: 135.963µs
+2026-12-01T16:35:48.229110Z  INFO mito2::sst::index::intermediate: Initializing intermediate manager, aux_path: /home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/merge-disjoint-indexed-discovery-dedup-combined-profile/db-data/index_intermediate
+2026-12-01T16:35:48.230022Z  INFO mito2::series_index::task: Start series-index background task, worker: 0
+2026-12-01T16:35:48.230083Z  INFO mito2::series_index::task: Start series-index background task, worker: 1
+2026-12-01T16:35:48.230092Z  INFO mito2::worker: Start region worker thread 0, init_check_delay: 73s
+2026-12-01T16:35:48.230173Z  INFO mito2::worker: Start region worker thread 1, init_check_delay: 162s
+2026-12-01T16:35:48.230229Z  INFO datanode::region_server: Region Engine mito is registered
+2026-12-01T16:35:48.230245Z  INFO datanode::region_server: Region Engine metric is registered
+2026-12-01T16:35:48.230260Z  INFO datanode::region_server: Region Engine file is registered
+2026-12-01T16:35:48.230263Z  INFO datanode::region_server: Region Engine relational is registered
+2026-12-01T16:35:48.230460Z  INFO datanode::utils: region_id: 4398046511104(1024, 0), checkpoint: None
+2026-12-01T16:35:48.230473Z  INFO datanode::utils: region_id: 4870492913664(1134, 0), checkpoint: None
+2026-12-01T16:35:48.230478Z  INFO datanode::datanode: going to open 2 region(s)
+2026-12-01T16:35:48.230604Z  INFO mito2::worker::handle_open: Try to open region 4398063288320(1024, 16777216), worker: 0
+2026-12-01T16:35:48.230817Z  INFO mito2::worker::handle_open: Try to open region 4398046511104(1024, 0), worker: 0
+2026-12-01T16:35:48.230906Z  INFO mito2::manifest::storage: Create manifest store, cache: false
+2026-12-01T16:35:48.230969Z  INFO mito2::manifest::storage: Create manifest store, cache: false
+2026-12-01T16:35:48.231067Z  INFO mito2::manifest::manager: Checkpoint not found in data/greptime/public/1024/1024_0000000000/metadata/manifest/, build manifest from scratch
+2026-12-01T16:35:48.231096Z  INFO mito2::manifest::manager: Replaying region manifest data/greptime/public/1024/1024_0000000000/metadata/manifest/ from version 0, last checkpoint version: 0
+2026-12-01T16:35:48.234297Z  INFO mito2::manifest::manager: Recover region manifest data/greptime/public/1024/1024_0000000000/data/manifest/ from checkpoint version 330
+2026-12-01T16:35:48.234325Z  INFO mito2::manifest::manager: Replaying region manifest data/greptime/public/1024/1024_0000000000/data/manifest/ from version 331, last checkpoint version: 330
+2026-12-01T16:35:48.235574Z  INFO mito2::manifest::manager: Opened region manifest data/greptime/public/1024/1024_0000000000/metadata/manifest/, region_id: 4398063288320(1024, 16777216), start_version: 0, last_checkpoint_version: 0, replayed_deltas: 2, final_version: 1, cost: 4.669007ms
+2026-12-01T16:35:48.235640Z  INFO mito2::region::opener: Start replaying memtable at replay_start: 5 for region 4398063288320(1024, 16777216), replay_from_entry_id: 5, manifest version: 1, flushed entry id: 5, elapsed: 4.760257ms
+2026-12-01T16:35:48.235672Z  INFO log_store::raft_engine::log_store: Read logstore, namespace: 4398063288320, start: 6, span: (None, None)
+2026-12-01T16:35:48.235709Z  INFO log_store::raft_engine::log_store: Namespace 4398063288320 obsoleted 0 entries, compacted index: 5, span: (None, None)
+2026-12-01T16:35:48.235721Z  INFO mito2::region::opener: Replay WAL for region: 4398063288320(1024, 16777216), provider: RaftEngine(RaftEngineProvider { id: 4398063288320 }), rows recovered: 0, replay from entry id: 6, last entry id: 5, total timeseries replayed: 0, elapsed: 71.293µs
+2026-12-01T16:35:48.235817Z  INFO mito2::worker::handle_open: Region 4398063288320(1024, 16777216) is opened with requirements RegionRequirements { object_storage: false }, worker: 0, elapsed: 5.03464ms
+2026-12-01T16:35:48.236375Z  INFO mito2::region::opener: Preloaded SST metadata for region 4398063288320(1024, 16777216), loaded_files: 1, elapsed_ms: 0
+2026-12-01T16:35:48.246103Z  INFO mito2::manifest::manager: Opened region manifest data/greptime/public/1024/1024_0000000000/data/manifest/, region_id: 4398046511104(1024, 0), start_version: 331, last_checkpoint_version: 330, replayed_deltas: 7, final_version: 337, cost: 15.133926ms
+2026-12-01T16:35:48.246161Z  INFO mito2::region::opener: Start replaying memtable at replay_start: 2534 for region 4398046511104(1024, 0), replay_from_entry_id: 2534, manifest version: 337, flushed entry id: 2534, elapsed: 15.203225ms
+2026-12-01T16:35:48.246171Z  INFO log_store::raft_engine::log_store: Read logstore, namespace: 4398046511104, start: 2535, span: (None, None)
+2026-12-01T16:35:48.246186Z  INFO log_store::raft_engine::log_store: Namespace 4398046511104 obsoleted 0 entries, compacted index: 2534, span: (None, None)
+2026-12-01T16:35:48.246194Z  INFO mito2::region::opener: Replay WAL for region: 4398046511104(1024, 0), provider: RaftEngine(RaftEngineProvider { id: 4398046511104 }), rows recovered: 0, replay from entry id: 2535, last entry id: 2534, total timeseries replayed: 0, elapsed: 25.808µs
+2026-12-01T16:35:48.246248Z  INFO mito2::worker::handle_open: Region 4398046511104(1024, 0) is opened with requirements RegionRequirements { object_storage: false }, worker: 0, elapsed: 15.349427ms
+2026-12-01T16:35:48.248807Z  INFO handle_batch_open_requests: datanode::region_server: Region 4398046511104(1024, 0) is registered to engine metric
+2026-12-01T16:35:48.249168Z  INFO mito2::region::opener: Preloaded SST metadata for region 4398046511104(1024, 0), loaded_files: 13, elapsed_ms: 2
+2026-12-01T16:35:48.249537Z  INFO handle_batch_open_requests: datanode::region_server: Logical regions are registered physical_region_id=4398046511104(1024, 0) logical_region_count=109 logical_regions=[4402341478400(1025, 0), 4406636445696(1026, 0), 4410931412992(1027, 0), 4415226380288(1028, 0), 4419521347584(1029, 0), 4423816314880(1030, 0), 4428111282176(1031, 0), 4432406249472(1032, 0), 4436701216768(1033, 0), 4440996184064(1034, 0), 4445291151360(1035, 0), 4449586118656(1036, 0), 4453881085952(1037, 0), 4458176053248(1038, 0), 4462471020544(1039, 0), 4466765987840(1040, 0), 4471060955136(1041, 0), 4475355922432(1042, 0), 4479650889728(1043, 0), 4483945857024(1044, 0), 4488240824320(1045, 0), 4492535791616(1046, 0), 4496830758912(1047, 0), 4501125726208(1048, 0), 4505420693504(1049, 0), 4509715660800(1050, 0), 4514010628096(1051, 0), 4518305595392(1052, 0), 4522600562688(1053, 0), 4526895529984(1054, 0), 4531190497280(1055, 0), 4535485464576(1056, 0), 4539780431872(1057, 0), 4544075399168(1058, 0), 4548370366464(1059, 0), 4552665333760(1060, 0), 4556960301056(1061, 0), 4561255268352(1062, 0), 4565550235648(1063, 0), 4569845202944(1064, 0), 4574140170240(1065, 0), 4578435137536(1066, 0), 4582730104832(1067, 0), 4587025072128(1068, 0), 4591320039424(1069, 0), 4595615006720(1070, 0), 4599909974016(1071, 0), 4604204941312(1072, 0), 4608499908608(1073, 0), 4612794875904(1074, 0), 4617089843200(1075, 0), 4621384810496(1076, 0), 4625679777792(1077, 0), 4629974745088(1078, 0), 4634269712384(1079, 0), 4638564679680(1080, 0), 4642859646976(1081, 0), 4647154614272(1082, 0), 4651449581568(1083, 0), 4655744548864(1084, 0), 4660039516160(1085, 0), 4664334483456(1086, 0), 4668629450752(1087, 0), 4672924418048(1088, 0), 4677219385344(1089, 0), 4681514352640(1090, 0), 4685809319936(1091, 0), 4690104287232(1092, 0), 4694399254528(1093, 0), 4698694221824(1094, 0), 4702989189120(1095, 0), 4707284156416(1096, 0), 4711579123712(1097, 0), 4715874091008(1098, 0), 4720169058304(1099, 0), 4724464025600(1100, 0), 4728758992896(1101, 0), 4733053960192(1102, 0), 4737348927488(1103, 0), 4741643894784(1104, 0), 4745938862080(1105, 0), 4750233829376(1106, 0), 4754528796672(1107, 0), 4758823763968(1108, 0), 4763118731264(1109, 0), 4767413698560(1110, 0), 4771708665856(1111, 0), 4776003633152(1112, 0), 4780298600448(1113, 0), 4784593567744(1114, 0), 4788888535040(1115, 0), 4793183502336(1116, 0), 4797478469632(1117, 0), 4801773436928(1118, 0), 4806068404224(1119, 0), 4810363371520(1120, 0), 4814658338816(1121, 0), 4818953306112(1122, 0), 4823248273408(1123, 0), 4827543240704(1124, 0), 4831838208000(1125, 0), 4836133175296(1126, 0), 4840428142592(1127, 0), 4844723109888(1128, 0), 4849018077184(1129, 0), 4853313044480(1130, 0), 4857608011776(1131, 0), 4861902979072(1132, 0), 4866197946368(1133, 0)]
+2026-12-01T16:35:48.249596Z  INFO mito2::worker::handle_open: Try to open region 4870492913664(1134, 0), worker: 0
+2026-12-01T16:35:48.249701Z  INFO mito2::manifest::storage: Create manifest store, cache: false
+2026-12-01T16:35:48.249763Z  INFO mito2::manifest::manager: Checkpoint not found in data/greptime/greptime_private/1134/1134_0000000000/manifest/, build manifest from scratch
+2026-12-01T16:35:48.249780Z  INFO mito2::manifest::manager: Replaying region manifest data/greptime/greptime_private/1134/1134_0000000000/manifest/ from version 0, last checkpoint version: 0
+2026-12-01T16:35:48.256775Z  INFO mito2::manifest::manager: Opened region manifest data/greptime/greptime_private/1134/1134_0000000000/manifest/, region_id: 4870492913664(1134, 0), start_version: 0, last_checkpoint_version: 0, replayed_deltas: 5, final_version: 4, cost: 7.074147ms
+2026-12-01T16:35:48.256815Z  INFO mito2::region::opener: Start replaying memtable at replay_start: 6 for region 4870492913664(1134, 0), replay_from_entry_id: 6, manifest version: 4, flushed entry id: 6, elapsed: 7.125212ms
+2026-12-01T16:35:48.256826Z  INFO log_store::raft_engine::log_store: Read logstore, namespace: 4870492913664, start: 7, span: (None, None)
+2026-12-01T16:35:48.256843Z  INFO log_store::raft_engine::log_store: Namespace 4870492913664 obsoleted 0 entries, compacted index: 6, span: (None, None)
+2026-12-01T16:35:48.256849Z  INFO mito2::region::opener: Replay WAL for region: 4870492913664(1134, 0), provider: RaftEngine(RaftEngineProvider { id: 4870492913664 }), rows recovered: 0, replay from entry id: 7, last entry id: 6, total timeseries replayed: 0, elapsed: 25.848µs
+2026-12-01T16:35:48.256879Z  INFO mito2::worker::handle_open: Region 4870492913664(1134, 0) is opened with requirements RegionRequirements { object_storage: false }, worker: 0, elapsed: 7.205954ms
+2026-12-01T16:35:48.256920Z  INFO handle_batch_open_requests: datanode::region_server: Region 4870492913664(1134, 0) is registered to engine mito
+2026-12-01T16:35:48.256951Z  INFO datanode::datanode: Opened 2 regions in 26.469828ms
+2026-12-01T16:35:48.256963Z  INFO mito2::region: Convert region 4398063288320(1024, 16777216) to leader, previous role state: Follower
+2026-12-01T16:35:48.256984Z  INFO mito2::region: Convert region 4398046511104(1024, 0) to leader, previous role state: Follower
+2026-12-01T16:35:48.257017Z  INFO mito2::region: Region 4398063288320(1024, 16777216) already in normal leader mode
+2026-12-01T16:35:48.257093Z  INFO mito2::region: Region 4398046511104(1024, 0) already in normal leader mode
+2026-12-01T16:35:48.257124Z  INFO mito2::region: Convert region 4870492913664(1134, 0) to leader, previous role state: Follower
+2026-12-01T16:35:48.257163Z  INFO mito2::region: Region 4870492913664(1134, 0) already in normal leader mode
+2026-12-01T16:35:48.257185Z  INFO datanode::datanode: all regions are opened
+2026-12-01T16:35:48.257817Z  INFO mito2::region::opener: Preloaded SST metadata for region 4870492913664(1134, 0), loaded_files: 2, elapsed_ms: 0
+2026-12-01T16:35:48.260382Z  INFO common_stat::resource: Starting to collect CPU usage periodically for every 5 seconds
+2026-12-01T16:35:48.266860Z  INFO common_event_recorder::recorder: Start the background processor in event recorder to handle the received events.
+2026-12-01T16:35:48.266884Z  INFO common_event_recorder::recorder: Start the background processor in event recorder to handle the received events.
+2026-12-01T16:35:48.268012Z  INFO cmd: Starting app: greptime-standalone
+2026-12-01T16:35:48.268026Z  INFO common_greptimedb_telemetry: Attention: GreptimeDB now collects anonymous usage data to help improve its roadmap and prioritize features.
+2026-12-01T16:35:48.268030Z  INFO common_greptimedb_telemetry: To learn more about this anonymous program and how to deactivate it if you don't want to participate, please visit the following URL: 
+2026-12-01T16:35:48.268032Z  INFO common_greptimedb_telemetry: https://docs.greptime.com/reference/telemetry
+2026-12-01T16:35:48.268045Z  INFO common_procedure::local: LocalManager start to recover
+2026-12-01T16:35:48.268065Z  INFO common_greptimedb_telemetry: reporting greptimedb version: StatisticData { os: "linux", version: "1.4.0-alpha.0", arch: "x86_64", mode: Standalone, git_commit: "cdd67dc4817c325fad8e475b2499634dabdffe06", nodes: Some(1), uuid: "630ddad3-679a-4239-936e-d0931e0078a4", uptime: "hours" }
+2026-12-01T16:35:48.268094Z  INFO common_procedure::local: LocalManager finish recovery, cost: 0ms
+2026-12-01T16:35:48.268100Z  INFO common_procedure::local: LocalManager is started.
+2026-12-01T16:35:48.268149Z  INFO servers::server: MySQL server started at 127.0.0.1:14002
+2026-12-01T16:35:48.268174Z  INFO servers::server: Server MYSQL_SERVER is started
+2026-12-01T16:35:48.268195Z  INFO servers::server: Postgres server started at 127.0.0.1:14003
+2026-12-01T16:35:48.268207Z  INFO servers::server: Server POSTGRES_SERVER is started
+2026-12-01T16:35:48.268295Z  INFO servers::http: Enable dashboard service at '/dashboard'
+2026-12-01T16:35:48.268837Z  INFO servers::http: HTTP server is bound to 127.0.0.1:14000
+2026-12-01T16:35:48.268858Z  INFO servers::server: Server HTTP_SERVER is started
+2026-12-01T16:35:48.268881Z  INFO servers::grpc: gRPC server(name=GRPC_SERVER) is bound to 127.0.0.1:14001
+2026-12-01T16:35:48.270898Z  INFO servers::server: Server GRPC_SERVER is started
+2026-12-01T16:35:48.271171Z  INFO flow::adapter::flownode_impl: FlowDualEngine done recovering
+2026-12-01T16:35:50.055528Z  INFO cmd: Received SIGTERM, shutting down
+2026-12-01T16:35:50.055570Z  INFO servers::grpc: Shutdown grpc server
+2026-12-01T16:35:50.055575Z  INFO servers::server: Service GRPC_SERVER is shutdown!
+2026-12-01T16:35:50.055580Z  INFO servers::http: Shutdown HTTP
+2026-12-01T16:35:50.055584Z  INFO servers::server: Service HTTP_SERVER is shutdown!
+2026-12-01T16:35:50.055977Z  INFO servers::server: Postgres server is shutdown.
+2026-12-01T16:35:50.055990Z  INFO servers::server: Service POSTGRES_SERVER is shutdown!
+2026-12-01T16:35:50.055994Z  INFO servers::server: MySQL server is shutdown.
+2026-12-01T16:35:50.055997Z  INFO servers::server: Service MYSQL_SERVER is shutdown!
+2026-12-01T16:35:50.056248Z  INFO common_procedure::local: LocalManager is stopped.
+2026-12-01T16:35:50.056428Z  INFO mito2::worker::handle_close: Try to close region 4870492913664(1134, 0), worker: 0
+2026-12-01T16:35:50.056447Z  INFO mito2::region: Stopped region manifest manager, region_id: 4870492913664(1134, 0)
+2026-12-01T16:35:50.056463Z  INFO mito2::worker::handle_close: Region 4870492913664(1134, 0) closed, worker: 0
+2026-12-01T16:35:50.056752Z  INFO mito2::worker::handle_close: Try to close region 4398046511104(1024, 0), worker: 0
+2026-12-01T16:35:50.056763Z  INFO mito2::region: Stopped region manifest manager, region_id: 4398046511104(1024, 0)
+2026-12-01T16:35:50.056771Z  INFO mito2::worker::handle_close: Region 4398046511104(1024, 0) closed, worker: 0
+2026-12-01T16:35:50.056839Z  INFO mito2::worker::handle_close: Try to close region 4398063288320(1024, 16777216), worker: 0
+2026-12-01T16:35:50.056852Z  INFO mito2::region: Stopped region manifest manager, region_id: 4398063288320(1024, 16777216)
+2026-12-01T16:35:50.056859Z  INFO mito2::worker::handle_close: Region 4398063288320(1024, 16777216) closed, worker: 0
+2026-12-01T16:35:50.056910Z  INFO datanode::region_server: closed 111 regions
+2026-12-01T16:35:50.056940Z  INFO datanode::region_server: Region engine relational is stopped
+2026-12-01T16:35:50.056947Z  INFO datanode::region_server: Region engine metric is stopped
+2026-12-01T16:35:50.057009Z  INFO datanode::region_server: Region engine file is stopped
+2026-12-01T16:35:50.057021Z  INFO mito2::worker: Stop region worker group
+2026-12-01T16:35:50.057171Z  INFO mito2::series_index::task: Stop series-index background task, worker: 0
+2026-12-01T16:35:50.057191Z  INFO mito2::worker: Stop region worker 0
+2026-12-01T16:35:50.057203Z  INFO mito2::worker: Stop region worker 1
+2026-12-01T16:35:50.057217Z  INFO mito2::worker: Exit region worker thread 0
+2026-12-01T16:35:50.057231Z  INFO mito2::worker: Exit region worker thread 1
+2026-12-01T16:35:50.057244Z  INFO mito2::series_index::task: Stop series-index background task, worker: 1
+2026-12-01T16:35:50.057281Z  INFO datanode::region_server: Region engine mito is stopped
+2026-12-01T16:35:50.061401Z  INFO puffin::puffin_manager::stager::bounded_stager: The delete routine for the bounded stager is terminated.
+2026-12-01T16:35:50.061752Z  INFO flow::adapter::flownode_impl: Stopping flow consistent check task
+2026-12-01T16:35:50.061769Z  INFO flow::adapter::flownode_impl: Stopped flow consistent check task
+2026-12-01T16:35:50.062053Z  INFO cmd::standalone: Datanode instance stopped.
+2026-12-01T16:35:50.062062Z  INFO cmd: Goodbye!
+2026-12-01T16:35:50.062082Z  INFO common_event_recorder::recorder: Aborted the background processor in event recorder
