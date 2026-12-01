@@ -1,0 +1,223 @@
+diff --git a/src/mito2/src/read/flat_merge/raw_output.rs b/src/mito2/src/read/flat_merge/raw_output.rs
+index caa314f..7d916e4 100644
+--- a/src/mito2/src/read/flat_merge/raw_output.rs
++++ b/src/mito2/src/read/flat_merge/raw_output.rs
+@@ -136,24 +136,25 @@ pub(crate) fn merge_raw_float(
+             let disjoint = algo.can_fetch_batch()
+                 || (algo.hot.peek().is_some_and(|node| node.current_cursor().offset == 0)
+                     && algo.can_fetch_disjoint_batch());
+-            let (winner, second) = algo.hot.winner_and_second_best();
+-            let winner = winner.unwrap();
+-            let cursor = winner.current_cursor();
+-            let remain = cursor.columns.num_rows() - cursor.offset;
+-            let mut retry_at = cursor.next_run_probe;
+-            let count = if disjoint {
+-                remain
+-            } else if cursor.offset >= retry_at {
+-                let count = cursor.preceding_rows(second.unwrap().current_cursor(), batch_size);
+-                if count == 0 {
+-                    retry_at = cursor.offset.saturating_add(16);
+-                }
+-                count.max(1)
+-            } else {
+-                1
++            let (source_id, start, count, remain, retry_at, keys) = {
++                let (winner, second) = algo.hot.winner_and_second_best();
++                let winner = winner.unwrap();
++                let cursor = winner.current_cursor();
++                let remain = cursor.columns.num_rows() - cursor.offset;
++                let mut retry_at = cursor.next_run_probe;
++                let count = if disjoint {
++                    remain
++                } else if cursor.offset >= retry_at {
++                    let count = cursor.preceding_rows(second.unwrap().current_cursor(), batch_size);
++                    if count == 0 {
++                        retry_at = cursor.offset.saturating_add(16);
++                    }
++                    count.max(1)
++                } else {
++                    1
++                };
++                (winner.node_index, cursor.offset, count, remain, retry_at, &cursor.columns.keys)
+             };
+-            let start = cursor.offset;
+-            let source_id = winner.node_index;
+             let page = pages[source_id].as_ref().unwrap();
+             let [value_column, time_column, _, operation_column] = page.columns();
+             let batch = page.batch();
+@@ -164,7 +165,7 @@ pub(crate) fn merge_raw_float(
+                 .downcast_ref::<UInt8Array>().unwrap();
+             let mut row = start;
+             while row < start + count {
+-                let (key, end) = cursor.columns.keys.run(row, start + count);
++                let (key, end) = keys.run(row, start + count);
+                 if output.key.as_ref() != Some(&key) {
+                     if let Some(chunk) = output.emit(true) {
+                         yield chunk;
+@@ -260,8 +261,8 @@ impl RawFloatOutput {
+     }
+ }
+ 
+-#[cfg(test)]
+-mod tests {
++#[cfg(feature = "test")]
++pub(crate) mod probe_tests {
+     use datafusion::execution::memory_pool::GreedyMemoryPool;
+     use datatypes::arrow::array::{
+         ArrayRef, BinaryArray, DictionaryArray, Float64Array, TimestampMillisecondArray,
+@@ -272,8 +273,7 @@ mod tests {
+ 
+     use super::*;
+ 
+-    #[tokio::test]
+-    async fn merge_dense_and_dictionary_keys_with_deletes() {
++    pub(crate) async fn merge_dense_and_dictionary_keys_with_deletes() {
+         let batch =
+             |timestamps: Vec<i64>, sequence: Vec<u64>, ops: Vec<u8>, values: Vec<Option<f64>>| {
+                 RecordBatch::try_from_iter([
+diff --git a/src/mito2/src/read/series_scan/prepared.rs b/src/mito2/src/read/series_scan/prepared.rs
+index aae9d59..87b8d85 100644
+--- a/src/mito2/src/read/series_scan/prepared.rs
++++ b/src/mito2/src/read/series_scan/prepared.rs
+@@ -1019,7 +1019,7 @@ impl ColumnarPreparedSource {
+                 ]);
+                 return;
+             }
+-            let mut sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
++            let sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
+                 .map(|stream| Box::pin(stream.and_then(|page| async move { page.into_flat() })) as _)
+                 .collect();
+             let mut merged = if let Some(schema) = sample_schema {
+@@ -1329,7 +1329,7 @@ fn sample_series_by_projection(
+     RecordBatch::try_new(target.clone(), arrays).context(NewRecordBatchSnafu)
+ }
+ 
+-fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
++pub(crate) fn sample_key_array(key: Buffer, rows: usize) -> Result<ArrayRef> {
+     const SHARED_SIZES: usize = 13;
+     const SHARED_ROWS: usize = 1 << (SHARED_SIZES - 1);
+     // Arrow accounts each slice's full capacity. A power-of-two bucket shares
+diff --git a/src/mito2/src/test_util.rs b/src/mito2/src/test_util.rs
+index d4aa982..33671f3 100644
+--- a/src/mito2/src/test_util.rs
++++ b/src/mito2/src/test_util.rs
+@@ -2491,3 +2491,119 @@ pub async fn verify_narthex_series_fixture(
+     let reader = ColumnarReader::open(store, handle, "").await.unwrap();
+     assert!(reader.read_full_keys().try_next().await.unwrap().is_some());
+ }
++
++/// Opens the actual dense and IPC sample streams used by the native merge microbenchmark.
++pub async fn bench_native_raw_inputs(
++    root: &std::path::Path,
++    files: Vec<crate::sst::file::FileMeta>,
++    table: u32,
++    direct: bool,
++) -> crate::error::Result<
++    futures::stream::BoxStream<'static, crate::error::Result<datatypes::series::raw::RawSeriesChunk>>,
++> {
++    use crate::read::flat_merge::raw_output::{RawInput, RawInputStream};
++    use datatypes::arrow::array::ArrayRef;
++    use datatypes::arrow::buffer::Buffer;
++    use datatypes::arrow::datatypes::{DataType, Field, Schema};
++    use datatypes::arrow::record_batch::RecordBatch;
++    use datafusion::execution::memory_pool::GreedyMemoryPool;
++    use futures::TryStreamExt;
++    use snafu::ResultExt;
++    use store_api::storage::consts::{OP_TYPE_COLUMN_NAME, SEQUENCE_COLUMN_NAME};
++
++    use crate::cache::{CacheManager, CacheStrategy};
++    use crate::error::{NewRecordBatchSnafu, OpenDalSnafu};
++    use crate::series_index::format::{SamplesBatch, SamplesFormatReader, SamplesReadRequest};
++    use crate::series_index::samples::reader::SamplesReader;
++    use crate::sst::file::FileHandle;
++    use crate::sst::file_purger::NoopFilePurger;
++
++    let store =
++        ObjectStore::new(Fs::default().root(root.to_str().unwrap())).context(OpenDalSnafu)?;
++    let cache = CacheStrategy::EnableAll(Arc::new(
++        CacheManager::builder()
++            .sst_meta_cache_size(64 * 1024 * 1024)
++            .page_cache_size(256 * 1024 * 1024)
++            .build(),
++    ));
++    let mut streams: Vec<RawInputStream> = Vec::new();
++    let mut output = None;
++    for file in files {
++        let reader = SamplesReader::open_cached(
++            store.clone(),
++            FileHandle::new(file, Arc::new(NoopFilePurger)),
++            "",
++            cache.columnar_metadata(),
++        )
++        .await?;
++        let names = [
++            "greptime_value",
++            "greptime_timestamp",
++            SEQUENCE_COLUMN_NAME,
++            OP_TYPE_COLUMN_NAME,
++        ];
++        let schema = reader.schema();
++        let primary = Field::new(
++            "__primary_key",
++            DataType::Dictionary(Box::new(DataType::UInt32), Box::new(DataType::Binary)),
++            false,
++        );
++        let fields = vec![
++            schema.field_with_name(names[0]).unwrap().clone(),
++            schema.field_with_name(names[1]).unwrap().clone(),
++            primary,
++            schema.field_with_name(names[2]).unwrap().clone(),
++            schema.field_with_name(names[3]).unwrap().clone(),
++        ];
++        let output_schema = Arc::new(Schema::new(fields));
++        if let Some(existing) = &output {
++            assert_eq!(existing, &output_schema);
++        }
++        output = Some(output_schema.clone());
++        let mut source = reader.read(SamplesReadRequest {
++            table_id: Some(table),
++            page_batches: true,
++            projection: names.into_iter().map(str::to_owned).collect(),
++            ..Default::default()
++        })?;
++        streams.push(Box::pin(async_stream::try_stream! {
++            while let Some(sample) = source.try_next().await? {
++                let (batch, dictionary): (_, ArrayRef) = match sample {
++                    SamplesBatch::Page(batch) => {
++                        let dictionary = batch.column_by_name("__primary_key").unwrap().clone();
++                        (batch, dictionary)
++                    }
++                    SamplesBatch::Series { batch, key } if direct => {
++                        let key = Buffer::from(key.shared_bytes());
++                        yield RawInput::Dense { batch, key, columns: [0, 1, 2, 3] };
++                        continue;
++                    }
++                    SamplesBatch::Series { batch, key } => {
++                        let dictionary = crate::read::series_scan::prepared::sample_key_array(
++                            Buffer::from(key.shared_bytes()),
++                            batch.num_rows(),
++                        )?;
++                        (batch, dictionary)
++                    }
++                };
++                yield RawInput::Flat(RecordBatch::try_new(output_schema.clone(), vec![
++                    batch.column_by_name(names[0]).unwrap().clone(),
++                    batch.column_by_name(names[1]).unwrap().clone(),
++                    dictionary,
++                    batch.column_by_name(names[2]).unwrap().clone(),
++                    batch.column_by_name(names[3]).unwrap().clone(),
++                ]).context(NewRecordBatchSnafu)?);
++            }
++        }));
++    }
++    Ok(crate::read::flat_merge::raw_output::merge_raw_float(
++        streams,
++        1024,
++        Arc::new(GreedyMemoryPool::new(512 * 1024 * 1024)),
++    ))
++}
++
++
++pub async fn exercise_raw_input_mixed_keys() {
++    crate::read::flat_merge::raw_output::probe_tests::merge_dense_and_dictionary_keys_with_deletes().await;
++}
