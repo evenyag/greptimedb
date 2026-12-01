@@ -1,0 +1,34 @@
+[
+  {
+    "file_id": "0870980e-ed29-4c55-8b4e-0ec38729dbfa",
+    "rows": 10000000,
+    "layout": "xor",
+    "bytes": 253460170,
+    "writer_ms": 2079.0235000000002,
+    "scan_ms": 1657.5484999999999
+  },
+  {
+    "file_id": "0870980e-ed29-4c55-8b4e-0ec38729dbfa",
+    "rows": 10000000,
+    "layout": "shuffle",
+    "bytes": 250089971,
+    "writer_ms": 2002.313,
+    "scan_ms": 1583.9165
+  },
+  {
+    "file_id": "ff511f5a-3bcb-4a64-a270-5f8619fb95aa",
+    "rows": 12000000,
+    "layout": "xor",
+    "bytes": 258533745,
+    "writer_ms": 2453.6355,
+    "scan_ms": 1706.626
+  },
+  {
+    "file_id": "ff511f5a-3bcb-4a64-a270-5f8619fb95aa",
+    "rows": 12000000,
+    "layout": "shuffle",
+    "bytes": 254145620,
+    "writer_ms": 2147.242,
+    "scan_ms": 1596.047
+  }
+]
