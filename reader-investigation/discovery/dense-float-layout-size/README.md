@@ -17,3 +17,13 @@ Each pass includes Zstd decompression at the same compression level and reconstr
 | q05-all-dense-value-frames | 88.94 | 23.33 | 3.81× |
 | table-1037-value-frames | 9.79 | 1.67 | 5.85× |
 | table-1040-value-frames | 12.72 | 5.88 | 2.16× |
+
+## Encoding time
+
+Optimized captures use the production encoding loops, reused output buffers and one reused Zstd context at level 3. This probe compresses every body and excludes write I/O and framing.
+
+| Fixture | XOR only ms | Shuffle only ms | XOR + Zstd ms | Shuffle + Zstd ms |
+|---|---:|---:|---:|---:|
+| q05-all-dense-value-frames | 33.55 | 18.12 | 221.03 | 100.37 |
+| table-1037-value-frames | 4.29 | 2.04 | 23.56 | 20.84 |
+| table-1040-value-frames | 8.74 | 4.87 | 48.63 | 18.22 |

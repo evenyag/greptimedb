@@ -1,0 +1,30 @@
+q05-all-dense-value-frames.bin
+30720 frames, 3184640 rows
+xor zstd=false 33.879 ms/pass
+shuffle zstd=false 18.396 ms/pass
+shuffle zstd=true 101.266 ms/pass
+xor zstd=true 222.299 ms/pass
+xor zstd=true 219.752 ms/pass
+shuffle zstd=true 99.478 ms/pass
+shuffle zstd=false 17.849 ms/pass
+xor zstd=false 33.224 ms/pass
+table-1037-value-frames.bin
+2245 frames, 379405 rows
+xor zstd=false 4.445 ms/pass
+shuffle zstd=false 2.031 ms/pass
+shuffle zstd=true 20.804 ms/pass
+xor zstd=true 23.147 ms/pass
+xor zstd=true 23.966 ms/pass
+shuffle zstd=true 20.874 ms/pass
+shuffle zstd=false 2.046 ms/pass
+xor zstd=false 4.127 ms/pass
+table-1040-value-frames.bin
+5120 frames, 865280 rows
+xor zstd=false 8.816 ms/pass
+shuffle zstd=false 4.834 ms/pass
+shuffle zstd=true 18.069 ms/pass
+xor zstd=true 47.877 ms/pass
+xor zstd=true 49.374 ms/pass
+shuffle zstd=true 18.368 ms/pass
+shuffle zstd=false 4.906 ms/pass
+xor zstd=false 8.666 ms/pass
