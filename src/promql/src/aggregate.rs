@@ -29,13 +29,15 @@ use std::mem::size_of;
 use std::sync::Arc;
 
 use datafusion::error::{DataFusionError, Result};
-use datatypes::arrow::array::{Float64Array, UInt32Array};
+use datatypes::arrow::array::{Array, Float64Array, UInt32Array};
 use datatypes::series::SeriesLabels;
 use datatypes::series::aggregate_state::{HistogramState, StatePayload};
 use datatypes::series::histogram::{
     CounterResetHint, HistogramBatch, HistogramBatchBuilder, HistogramView,
 };
-use datatypes::series::samples::{SampleRef, Samples, Series, SeriesFields, SeriesSchema};
+use datatypes::series::samples::{
+    DenseSamplesRef, SampleRef, Samples, Series, SeriesFields, SeriesSchema,
+};
 use datatypes::series::time::{GridSpan, TimeAxis};
 
 use crate::go_format::format_float_f;
@@ -1298,6 +1300,29 @@ impl Group {
                 field_index,
                 op,
             };
+            if let (TimeAxis::Grid(grid), Some(DenseSamplesRef::Float(values))) =
+                (&series.time, field.dense())
+                && values.null_count() == 0
+            {
+                let mut position = grid.start();
+                let mut remaining = values.values().as_ref();
+                let words = fold.op.state_words();
+                while !remaining.is_empty() {
+                    let offset = position % BLOCK_POINTS;
+                    let count = remaining.len().min(BLOCK_POINTS - offset);
+                    let (states, admitted) =
+                        self.block_states(position / BLOCK_POINTS, fold, budget, retained)?;
+                    retained = admitted;
+                    let (selected, tail) = remaining.split_at(count);
+                    remaining = tail;
+                    for (index, &sample) in selected.iter().enumerate() {
+                        let start = fold.state_start(offset + index);
+                        FloatState::new(&mut states[start..start + words], fold.op).update(sample);
+                    }
+                    position += count;
+                }
+                continue;
+            }
             // A payload-folding aggregate keeps its own per-position histogram state, addressed by
             // the absolute grid position: histogram samples never enter the block buffer the float
             // samples share, and a field that carries them cannot also carry floats. A float field
