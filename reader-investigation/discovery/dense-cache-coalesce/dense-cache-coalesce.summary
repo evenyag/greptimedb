@@ -1,0 +1,4 @@
+1036 3184640 rows, 5120 series, 0d3d4e7f3d9d2255 exact digest
+  median 206.65 → 196.65 ms (-4.8%)
+1126 6359040 rows, 10240 series, d1df1b7ad8a0ad6f exact digest
+  median 417.15 → 383.12 ms (-8.2%)
