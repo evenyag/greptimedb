@@ -44,6 +44,10 @@ pub(crate) enum MetadataIdentity {
     SeriesManifest(FileId),
     SamplesManifest(FileId),
     SeriesTrailer(MetadataPart),
+    SeriesColumn {
+        part: MetadataPart,
+        offset: u64,
+    },
     SamplesDirectory(MetadataPart),
     SeriesPage {
         part: MetadataPart,
@@ -352,6 +356,15 @@ impl PartArea {
             part_id,
             bounds,
         }
+    }
+
+    pub(crate) fn series_column(&self, offset: u64) -> Option<(&MetadataCache, MetadataIdentity)> {
+        let cache = self.cache.as_ref()?;
+        let part = MetadataPart {
+            generation: self.generation,
+            part_id: self.part_id,
+        };
+        Some((cache, MetadataIdentity::SeriesColumn { part, offset }))
     }
 
     pub(crate) fn prefilter(

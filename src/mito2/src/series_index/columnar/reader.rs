@@ -504,6 +504,24 @@ enum Decoded {
     Null(usize),
 }
 impl Decoded {
+    fn retained_size(&self) -> usize {
+        let data = match self {
+            Self::Integers(values) => values.capacity() * size_of::<u64>(),
+            Self::Strings(dictionary) => {
+                dictionary.codes.capacity() * size_of::<u32>()
+                    + dictionary.values.capacity() * size_of::<Option<String>>()
+                    + dictionary
+                        .values
+                        .iter()
+                        .flatten()
+                        .map(String::capacity)
+                        .sum::<usize>()
+            }
+            Self::Table(..) | Self::Null(_) => 0,
+        };
+        size_of::<Self>() + data
+    }
+
     fn value_bytes(&self, index: usize) -> usize {
         match self {
             Self::Integers(_) => 8,
@@ -559,6 +577,25 @@ async fn load_column_chunk(
     block: &Block,
     metrics: &mut ColumnarReadMetrics,
 ) -> Result<Decoded> {
+    decode_column_chunk(
+        area,
+        column,
+        block.rows as usize,
+        block.first,
+        block.last,
+        metrics,
+    )
+    .await
+}
+
+async fn decode_column_chunk(
+    area: &PartArea,
+    column: &Column,
+    rows: usize,
+    first: u64,
+    last: u64,
+    metrics: &mut ColumnarReadMetrics,
+) -> Result<Decoded> {
     let integer = column.name == TSID_COLUMN || column.name == ROW_COUNT_COLUMN;
     let expected = if integer {
         codec::INTEGER
@@ -591,9 +628,6 @@ async fn load_column_chunk(
     *metrics.counts.entry("series_column_reads").or_default() += reads;
     *metrics.bytes.entry("series_payload_fetched").or_default() += fetched;
     let started = Instant::now();
-    let rows = block.rows as usize;
-    let first = block.first;
-    let last = block.last;
     let bytes = column.payload.unpack(&bytes)?;
     let result = if integer {
         let values = codec::decode_integers(&bytes, rows)?;
@@ -664,6 +698,34 @@ async fn get_column(
     }
 }
 
+async fn get_query_column(
+    area: &PartArea,
+    block: &Block,
+    name: &str,
+    metrics: &mut ColumnarReadMetrics,
+) -> Result<Arc<Decoded>> {
+    if cfg!(feature = "test")
+        && std::env::var_os("MITO_BENCH_DECODED_SERIES_COLUMNS").is_some()
+        && let Some(column) = block.columns.iter().find(|column| column.name == name)
+        && let Some((cache, key)) = area.series_column(column.payload.offset)
+    {
+        let area = area.clone();
+        let column = column.clone();
+        let (rows, first, last) = (block.rows as usize, block.first, block.last);
+        return metadata_cache::load(
+            Some(cache),
+            key,
+            Decoded::retained_size,
+            move || async move {
+                let mut metrics = ColumnarReadMetrics::default();
+                decode_column_chunk(&area, &column, rows, first, last, &mut metrics).await
+            },
+        )
+        .await;
+    }
+    get_column(area, block, name, metrics).await.map(Arc::new)
+}
+
 async fn read_block(
     area: &PartArea,
     block: &Block,
@@ -674,8 +736,8 @@ async fn read_block(
     let mut decoded = HashMap::new();
     let mut selected: Vec<_> = (0..block.rows as usize).collect();
     if let Some(ids) = &request.ids {
-        let column = get_column(area, block, TSID_COLUMN, metrics).await?;
-        if let Decoded::Integers(values) = &column {
+        let column = get_query_column(area, block, TSID_COLUMN, metrics).await?;
+        if let Decoded::Integers(values) = column.as_ref() {
             selected.retain(|&i| {
                 ids.contains(&MetricSeriesId {
                     table_id: block.table_id,
@@ -683,7 +745,7 @@ async fn read_block(
                 })
             });
         }
-        decoded.insert(TSID_COLUMN.to_owned(), Arc::new(column));
+        decoded.insert(TSID_COLUMN.to_owned(), column);
     }
     // A complete block mask can be reused without hashing an arbitrary ID selection.
     let prefilter = if request.ids.is_none()
@@ -712,7 +774,7 @@ async fn read_block(
                 *metrics.counts.entry("series_filter_columns").or_default() += 1;
                 decoded.insert(
                     name.to_owned(),
-                    Arc::new(get_column(area, block, name, metrics).await?),
+                    get_query_column(area, block, name, metrics).await?,
                 );
             }
             let started = Instant::now();
@@ -743,7 +805,7 @@ async fn read_block(
                 .or_default() += 1;
             decoded.insert(
                 name.clone(),
-                Arc::new(get_column(area, block, name, metrics).await?),
+                get_query_column(area, block, name, metrics).await?,
             );
         }
         columns.push(
