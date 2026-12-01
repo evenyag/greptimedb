@@ -437,6 +437,10 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
     write(&engine, &region, 0, 2000, None).await;
     flush_region(&engine, region.region_id, None).await;
     build(&engine, &region).await;
+    // The live reader does not clip timestamps. Its out-of-range row must still
+    // be filtered when the SST readers already applied their bounds.
+    write(&engine, &region, 1, 1550, Some(5.0)).await;
+    write(&engine, &region, 1, 1700, Some(6.0)).await;
     let make_scan = |use_indexes| {
         let mut input = scan_input(
             &region,
@@ -483,11 +487,12 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
             source
                 .samples
                 .iter()
-                .map(|inner| {
-                    Arc::new(SamplesReadRecorder {
-                        inner: inner.clone(),
+                .map(|source| PreparedSamplesSource {
+                    reader: Arc::new(SamplesReadRecorder {
+                        inner: source.reader.clone(),
                         requests: requests.clone(),
-                    }) as Arc<dyn SamplesFormatReader>
+                    }),
+                    clips_time_range: source.clips_time_range,
                 })
                 .collect(),
         ),
@@ -502,7 +507,7 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
         .collect::<Vec<_>>();
     assert_eq!(expected, rows(&result));
     assert_eq!(
-        vec![1500, 1600],
+        vec![1500, 1550, 1600],
         rows(&result).iter().map(|(_, t, _)| *t).collect::<Vec<_>>()
     );
     {
@@ -615,7 +620,7 @@ async fn visibility_uses_named_columns_and_region_time_unit(
         ],
     )
     .unwrap();
-    let filtered = filter_visibility(batch.clone(), &context).unwrap();
+    let filtered = filter_visibility(batch.clone(), &context, false).unwrap();
     assert_eq!(3, filtered.num_rows());
     assert_eq!(
         &[2, 3, 4],
@@ -629,13 +634,13 @@ async fn visibility_uses_named_columns_and_region_time_unit(
             .as_ref()
     );
     assert!(
-        filter_visibility(batch.project(&[0, 1]).unwrap(), &context)
+        filter_visibility(batch.project(&[0, 1]).unwrap(), &context, false)
             .unwrap_err()
             .to_string()
             .contains("missing sequence")
     );
     assert!(
-        filter_visibility(batch.project(&[1, 2]).unwrap(), &context)
+        filter_visibility(batch.project(&[1, 2]).unwrap(), &context, false)
             .unwrap_err()
             .to_string()
             .contains("missing time index")
@@ -646,7 +651,7 @@ async fn visibility_uses_named_columns_and_region_time_unit(
     ])
     .unwrap();
     assert!(
-        filter_visibility(wrong_time, &context)
+        filter_visibility(wrong_time, &context, false)
             .unwrap_err()
             .to_string()
             .contains("must be a timestamp")
@@ -669,7 +674,7 @@ async fn visibility_uses_named_columns_and_region_time_unit(
     ])
     .unwrap();
     assert!(
-        filter_visibility(wrong_time, &context)
+        filter_visibility(wrong_time, &context, false)
             .unwrap_err()
             .to_string()
             .contains("expected")
@@ -1412,7 +1417,7 @@ async fn visibility_fast_path_preserves_buffers_and_partial_filtering() {
                     visible.then_some(seq)
                 })
                 .collect::<Vec<_>>();
-            let filtered = filter_visibility(batch.clone(), &context).unwrap();
+            let filtered = filter_visibility(batch.clone(), &context, false).unwrap();
             let actual = filtered
                 .column(1)
                 .as_any()
