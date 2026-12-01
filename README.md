@@ -14,6 +14,7 @@ This branch records the K8s query replay from o11ybench #357. The code under tes
 - [Dense metadata leaf selection microbenchmark](leaf-selection-microbench.md)
 - [Sample rows read by each engine](scan-volume.md)
 - [IPC byte cache trials](ipc-byte-cache-trials.md)
+- [IPC range cache on small indexed queries](ipc-indexed-small-findings.md)
 
 ## Method
 
