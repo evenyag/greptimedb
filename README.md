@@ -10,6 +10,7 @@ This branch records the K8s query replay from o11ybench #357. The code under tes
 - [Arrow merge and dedup microbenchmarks](arrow-merge-microbench.md)
 - [Whole-batch passthrough HTTP and TQL comparison](merge-disjoint-findings.md)
 - [Warm dense decoder CPU breakdown](remaining-dense-decode-cpu.md)
+- [Dense SST timestamp overlap inventory](dense-cross-sst-intervals.md)
 - [Dense metadata leaf selection microbenchmark](leaf-selection-microbench.md)
 - [Sample rows read by each engine](scan-volume.md)
 - [IPC byte cache trials](ipc-byte-cache-trials.md)
