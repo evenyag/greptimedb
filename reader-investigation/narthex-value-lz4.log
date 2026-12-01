@@ -1,0 +1,18 @@
+q05-all-dense-value-frames.bin zstd 30720 5063680 147.8
+q05-all-dense-value-frames.bin lz4 30720 9671680 40.03
+q05-all-dense-value-frames.bin lz4hc 30720 5544960 34.03
+q05-all-dense-value-frames.bin zstd encode 230.88
+q05-all-dense-value-frames.bin lz4 encode 69.59
+q05-all-dense-value-frames.bin lz4hc encode 224.21
+table-1037-value-frames.bin zstd 2245 2979936 13.93
+table-1037-value-frames.bin lz4 2245 3037426 2.17
+table-1037-value-frames.bin lz4hc 2245 3037424 2.13
+table-1037-value-frames.bin zstd encode 22.21
+table-1037-value-frames.bin lz4 encode 4.63
+table-1037-value-frames.bin lz4hc encode 25.93
+table-1040-value-frames.bin zstd 5120 1013760 20.6
+table-1040-value-frames.bin lz4 5120 2534400 7.7
+table-1040-value-frames.bin lz4hc 5120 1172480 5.74
+table-1040-value-frames.bin zstd encode 46.69
+table-1040-value-frames.bin lz4 encode 13.66
+table-1040-value-frames.bin lz4hc encode 44.54

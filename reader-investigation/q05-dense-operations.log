@@ -1,0 +1,7 @@
+operation byte and rows {'01': 3184640}
+role encoding compression frames rows stored_bytes decoded_bytes
+1 1 0 30720 3184640 491520 491520
+2 4 0 30720 3184640 9707520 9707520
+3 6 0 30720 3184640 30720 30720
+4 5 1 30720 3184640 5063680 22650880
+{'series': 5120, 'blocks': 30720, 'rows': 3184640, 'duplicate rows': 0, 'cross-file overlapping pairs': 0, 'cross-file pairs': 76800, 'merge switches': 25600}
