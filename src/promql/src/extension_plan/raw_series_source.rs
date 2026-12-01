@@ -314,10 +314,10 @@ impl RawSeriesStream for DeclaredSeries {
 ///
 /// That rule wraps the scan and rebuilds this node over the wrapper, which forwards each partition
 /// unchanged, so the scan's partition-per-identity guarantee still holds behind it.
-fn is_series_scan(plan: &dyn ExecutionPlan) -> bool {
+fn series_scan(plan: &dyn ExecutionPlan) -> Option<&SeriesScanExec> {
     match plan.downcast_ref::<CooperativeExec>() {
-        Some(cooperative) => is_series_scan(cooperative.input().as_ref()),
-        None => plan.downcast_ref::<SeriesScanExec>().is_some(),
+        Some(cooperative) => series_scan(cooperative.input().as_ref()),
+        None => plan.downcast_ref::<SeriesScanExec>(),
     }
 }
 
@@ -394,7 +394,7 @@ impl RawSeriesSourceExec {
         fields: Vec<String>,
         per_series_scan: bool,
     ) -> DataFusionResult<Self> {
-        let per_series_scan = per_series_scan && is_series_scan(input.as_ref());
+        let per_series_scan = per_series_scan && series_scan(input.as_ref()).is_some();
         let series_schema = series_schema(&fields);
         let partition_count = input.properties().partitioning.partition_count();
         if partition_count == 0 {
@@ -573,19 +573,24 @@ impl SeriesExecutionPlan for RawSeriesSourceExec {
         self
     }
 
-    /// The child's frames decoded once, named by their complete labels, and handed over as the
-    /// chunks they are.
-    ///
-    /// [`ExecutionPlan::execute`] packs exactly this stream when its consumer reads frames, so the two
-    /// entry points cannot decode differently: there is one decode, and the in-process one skips
-    /// only the encode at the end of it.
+    /// Transfers typed scan chunks when available and materializes their complete labels. Other
+    /// plans supply raw frames through the existing decoder.
     fn execute_series(
         &self,
         partition: usize,
         context: Arc<TaskContext>,
     ) -> DataFusionResult<SendableSeriesStream> {
-        let frames = self.child_frames(partition, context)?;
-        let raw = unpack_raw_series(frames, Some(Arc::clone(&self.series_schema)))?;
+        let typed = series_scan(self.input.as_ref())
+            .map(|scan| scan.execute_raw_series(partition, &context))
+            .transpose()?
+            .flatten();
+        let raw = match typed {
+            Some(raw) => raw,
+            None => unpack_raw_series(
+                self.child_frames(partition, context)?,
+                Some(Arc::clone(&self.series_schema)),
+            )?,
+        };
         let relabelled = materialize_raw_labels(raw)
             .map_err(|error| DataFusionError::External(Box::new(error)))?;
         // The scan may promise a finer order than this node declares. The ordering is a property

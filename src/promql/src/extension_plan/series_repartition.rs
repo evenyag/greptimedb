@@ -200,21 +200,16 @@ pub enum IdentityCompletion {
     CompleteDisjoint,
 }
 
-/// How the claim of an output reads this node's child.
+/// The representation requested by the consumer of this router.
 ///
-/// The child is read once, for whichever of the two ways its consumer asked for first - the frames
-/// this node publishes, or the chunks it hands over - and the second claim is refused, so the two
-/// cannot disagree about it.
+/// A consumer claims each partition once and all partitions use the same output representation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum InputRead {
-    /// The consumer reads frames: the child is executed and its frames are decoded here.
+enum OutputRead {
     Frames,
-    /// The consumer reads chunks: the child is asked for its chunks when it can hand them over, and
-    /// decoded here only when it cannot.
     Chunks,
 }
 
-impl InputRead {
+impl OutputRead {
     /// What this way of reading is, for a refusal that has to name both.
     fn as_str(&self) -> &'static str {
         match self {
@@ -673,7 +668,7 @@ impl SeriesRepartitionExec {
         &self,
         partition: usize,
         context: &Arc<TaskContext>,
-        read: InputRead,
+        read: OutputRead,
     ) -> DataFusionResult<(mpsc::UnboundedReceiver<Queued>, OutputLease)> {
         if partition >= self.outputs() {
             return Err(DataFusionError::Execution(format!(
@@ -699,9 +694,7 @@ impl SeriesRepartitionExec {
                 )?);
             }
             let shared = Arc::clone(state.as_ref().expect("the execution was just started"));
-            // One read, one way of reading the child: an output that asks for the other form would
-            // be answered from a stream it did not ask for, so it is refused here rather than
-            // handed the wrong one.
+            // All claims of this execution must use the same output representation.
             if shared.read != read {
                 return Err(DataFusionError::Execution(format!(
                     "SeriesRepartition was already read as {} for an earlier output, so output \
@@ -859,7 +852,7 @@ impl ExecutionPlan for SeriesRepartitionExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> DataFusionResult<SendableRecordBatchStream> {
-        let (receiver, lease) = self.claim_output(partition, &context, InputRead::Frames)?;
+        let (receiver, lease) = self.claim_output(partition, &context, OutputRead::Frames)?;
         if self.content == FrameContent::AggregateState {
             return Ok(Box::pin(StateBatchOutputStream {
                 schema: self.input.schema(),
@@ -932,7 +925,7 @@ impl SeriesExecutionPlan for SeriesRepartitionExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> DataFusionResult<SendableSeriesStream> {
-        let (receiver, lease) = self.claim_output(partition, &context, InputRead::Chunks)?;
+        let (receiver, lease) = self.claim_output(partition, &context, OutputRead::Chunks)?;
         match self.content {
             FrameContent::Raw | FrameContent::Evaluated => {
                 let inner = self.partition_stream(receiver, lease, &context);
@@ -1170,7 +1163,7 @@ struct SharedExecution {
     /// How the read ended, and the failure it owes its outputs if it failed.
     ending: Arc<Mutex<Ending>>,
     /// The way this read's child is being read, fixed by the first output that claimed it.
-    read: InputRead,
+    read: OutputRead,
 }
 
 /// What one execution's state holds that has to be stopped together.
@@ -1223,7 +1216,7 @@ impl SharedExecution {
         series_schema: Arc<SeriesSchema>,
         state: Option<Arc<AggregateStateSchema>>,
         context: &Arc<TaskContext>,
-        read: InputRead,
+        read: OutputRead,
     ) -> DataFusionResult<Arc<Self>> {
         // What the child carries is what it declares, not what the policy suggests: a raw frame
         // can be routed by a match key too, so the policy no longer names the content.
@@ -1234,12 +1227,9 @@ impl SharedExecution {
         // of it has to be held to.
         let declared_ordering = series_frame_ordering(input.schema().as_ref())?;
         let partitions = input.properties().partitioning.partition_count();
-        // The child is asked for its chunks only when a reader of them claimed this read: the other
-        // claim publishes frames, and a chunk read would have to be packed again.
-        let hand_over = match read {
-            InputRead::Chunks => series_execution_plan(input.as_ref()),
-            InputRead::Frames => None,
-        };
+        // Keep the input typed whenever the child supports it. Frame consumers still receive
+        // the same output schema and the router packs the merged publication once.
+        let hand_over = series_execution_plan(input.as_ref());
         let mut streams = Vec::with_capacity(partitions);
         for child_partition in 0..partitions {
             streams.push(routed_input(
