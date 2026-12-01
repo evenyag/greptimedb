@@ -1229,7 +1229,9 @@ impl SharedExecution {
         let partitions = input.properties().partitioning.partition_count();
         // A raw frame output can pack the merged typed publication directly. State frame
         // output forwards batches, so it still asks its child for batches.
-        let hand_over = if read == OutputRead::Chunks || content == FrameContent::Raw {
+        let hand_over = if read == OutputRead::Chunks
+            || (content == FrameContent::Raw && super::raw_series_source::typed_scan_enabled())
+        {
             series_execution_plan(input.as_ref())
         } else {
             None

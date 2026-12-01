@@ -321,6 +321,14 @@ fn series_scan(plan: &dyn ExecutionPlan) -> Option<&SeriesScanExec> {
     }
 }
 
+// Benchmark switch for measuring the typed and frame paths with a single binary.
+pub(super) fn typed_scan_enabled() -> bool {
+    static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var_os("GREPTIME_BENCH_FALLBACK_SERIES_FRAMES").is_none()
+    });
+    *ENABLED
+}
+
 /// Reads the storage stream directly through a cooperative scan wrapper. Other inputs and
 /// scans using the extended frame memory tracker keep their existing frame execution.
 pub(super) fn typed_scan_chunks(
@@ -328,6 +336,9 @@ pub(super) fn typed_scan_chunks(
     partition: usize,
     context: &TaskContext,
 ) -> DataFusionResult<Option<SendableSeriesStream>> {
+    if !typed_scan_enabled() {
+        return Ok(None);
+    }
     let Some(scan) = series_scan(plan) else {
         return Ok(None);
     };
