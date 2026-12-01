@@ -2095,25 +2095,22 @@ async fn prefetch_blocks(
             || request.end.is_some_and(|t| t <= block.max);
         // Boundary blocks request timestamps first. Coalescing may include value
         // bytes in gaps, but values are only decoded after timestamp pruning.
-        let selected: Vec<_> = block
-            .columns
-            .iter()
-            .filter(|column| {
-                if boundary {
-                    return column.role == 1;
-                }
-                match column.role {
-                    1 => projection.contains(&2),
-                    2 => projection.contains(&3),
-                    3 => projection.contains(&4),
-                    4 => field_ids.contains(&column.id),
-                    _ => false,
-                }
-            })
-            .collect();
+        let first_column = columns.len();
+        columns.extend(block.columns.iter().filter(|column| {
+            if boundary {
+                return column.role == 1;
+            }
+            match column.role {
+                1 => projection.contains(&2),
+                2 => projection.contains(&3),
+                3 => projection.contains(&4),
+                4 => field_ids.contains(&column.id),
+                _ => false,
+            }
+        }));
         let mut next_bytes = bytes;
         let mut next_range = last_range.clone();
-        for column in &selected {
+        for column in &columns[first_column..] {
             column
                 .payload
                 .validate(areas.payload_start, areas.payload_end, false)?;
@@ -2129,11 +2126,11 @@ async fn prefetch_blocks(
             }
         }
         if next_bytes > MAX_READ_BYTES as usize {
+            columns.truncate(first_column);
             break;
         }
         bytes = next_bytes;
         last_range = next_range;
-        columns.extend(selected);
         end += 1;
     }
     // A single oversized block uses the existing per-block reservation and read path.
