@@ -773,6 +773,10 @@ impl SamplesFormatReader for SamplesReader {
                             page
                         };
                         let blocks = match page.as_ref() { Page::Leaf(blocks) => blocks, Page::Internal(_) => Err(unsupported("internal child in sample depth-two tree"))? };
+                        // A decoded leaf already validates each payload and ascending ranges.
+                        // Check its final offset against this group before prefetching.
+                        let leaf_end = blocks.last().unwrap().columns.last().unwrap().payload.end()?;
+                        require(leaf_end <= group.payload_end, "sample leaf payload outside its group")?;
                         select_leaf_blocks(blocks, &request, ids.as_deref(), &mut selected_blocks);
                         // One merged read for the keys of this page's selected blocks: a page can
                         // hold hundreds of short series, and one read per series would multiply
@@ -887,7 +891,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if !keys_only && block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
-                                    prefetched = prefetch_blocks(&payload, blocks, &selected_blocks, block_index, &field_ids, &request, &projection, areas, borrow_pages, scratch.prefetch_boundary_columns, &mut metrics).await?;
+                                    prefetched = prefetch_blocks(&payload, blocks, &selected_blocks, block_index, &field_ids, &request, &projection, borrow_pages, scratch.prefetch_boundary_columns, &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
                                 let key_only_block = projection.is_empty()
@@ -921,7 +925,7 @@ impl SamplesFormatReader for SamplesReader {
                             previous = Some(order); adjacent = true;
                         }
                         // A validated leaf and every block in it contain payloads.
-                        payload_position = blocks.last().unwrap().columns.last().unwrap().payload.end()?;
+                        payload_position = leaf_end;
                     }
                     // The next group's references name its own key area, so the last loaded block's
                     // exact key is the only thing that can prove a series continues there. It is
@@ -2292,7 +2296,6 @@ async fn prefetch_blocks(
     field_ids: &HashSet<u32>,
     request: &SamplesReadRequest,
     projection: &[usize],
-    areas: Areas,
     borrow_pages: bool,
     prefetch_boundary_columns: bool,
     metrics: &mut ColumnarReadMetrics,
@@ -2328,9 +2331,6 @@ async fn prefetch_blocks(
         let mut next_bytes = bytes;
         let mut next_range = last_range.clone();
         for column in &columns[first_column..] {
-            column
-                .payload
-                .validate(areas.payload_start, areas.payload_end, false)?;
             let range = column.payload.offset..column.payload.end()?;
             if let Some(previous) = next_range.as_mut()
                 && can_merge_ranges(previous, &range)
