@@ -1416,7 +1416,15 @@ fn matches(
             tsid: u64::MAX,
         });
     }
-    first <= last && ids.is_none_or(|ids| ids.range(first..=last).next().is_some())
+    first <= last
+        && ids.is_none_or(|ids| {
+            // A block belongs to one series. Only directory and page bounds can span IDs.
+            if first == last {
+                ids.contains(&first)
+            } else {
+                ids.range(first..=last).next().is_some()
+            }
+        })
 }
 /// Reuses validated immutable metadata; traversal remains local to each stream.
 async fn load_metadata_page(
