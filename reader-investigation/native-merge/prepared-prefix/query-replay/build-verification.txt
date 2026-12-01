@@ -1,0 +1,6 @@
+greptime-prepared-prefix-merge.incoming: OK
+GreptimeDB
+branch:
+commit: 1e96a616d79386a5951952b82816d9b85cf85b77
+clean: true
+version: 1.4.0-alpha.0
