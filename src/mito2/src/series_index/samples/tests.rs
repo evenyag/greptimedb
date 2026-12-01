@@ -534,6 +534,31 @@ fn sample_codecs_preserve_bits_and_reject_corruption() {
         );
     }
 }
+#[test]
+fn packed_sequences_round_trip_wrapping_deltas() {
+    let mut sequences = vec![u64::MAX - 100];
+    for offset in 0..103u64 {
+        sequences.push(sequences.last().unwrap().wrapping_add(400_000 + offset));
+    }
+    let mut bytes = Vec::new();
+    let encoding = codec::append_sequence_for_disk(&sequences, &mut bytes, true);
+    assert_eq!(encoding, super::PACKED_SEQUENCE_ENCODING);
+    assert_eq!(
+        codec::decode_numbers(&bytes, encoding, sequences.len()).unwrap(),
+        sequences
+    );
+    assert!(codec::decode_numbers(&bytes[..bytes.len() - 1], encoding, sequences.len()).is_err());
+    bytes[16] = 25;
+    assert!(codec::decode_numbers(&bytes, encoding, sequences.len()).is_err());
+
+    bytes.clear();
+    assert_eq!(
+        codec::append_sequence_for_disk(&[7; 104], &mut bytes, true),
+        3
+    );
+    assert_eq!(bytes, 7u64.to_le_bytes());
+}
+
 #[tokio::test]
 async fn lossless_round_trip_all_units_and_input_batches() {
     for timestamp_type in [

@@ -22,7 +22,7 @@ use crate::error::Result;
 pub(super) use crate::series_index::columnar::codec::{
     Cursor, PayloadDecoder, SAMPLE_LZ4, checksum, decompress, put_u32, put_u64, put_varint,
 };
-use crate::series_index::samples::{MAX_ROWS, require, unsupported};
+use crate::series_index::samples::{MAX_ROWS, PACKED_SEQUENCE_ENCODING, require, unsupported};
 
 pub(super) fn zig(x: i64) -> u64 {
     ((x as u64) << 1) ^ ((x >> 63) as u64)
@@ -85,11 +85,89 @@ pub(super) fn append_sequence(values: &[u64], out: &mut Vec<u8>) -> u16 {
     }
     4
 }
+/// Tries packing sequence deltas relative to the smallest signed delta in the block.
+pub(super) fn append_sequence_for_disk(values: &[u64], out: &mut Vec<u8>, packed: bool) -> u16 {
+    const FRAME_HEADER: usize = 17;
+    if packed && values.len() >= 8 {
+        let deltas = values
+            .windows(2)
+            .map(|pair| pair[1].wrapping_sub(pair[0]) as i64);
+        let (mut min, mut max) = (i64::MAX, i64::MIN);
+        let mut varint_bytes = 8;
+        for delta in deltas.clone() {
+            min = min.min(delta);
+            max = max.max(delta);
+            varint_bytes += ((64 - zig(delta).leading_zeros()).max(1) as usize).div_ceil(7);
+        }
+        let width = (64 - max.abs_diff(min).leading_zeros()) as usize;
+        let frame_len = FRAME_HEADER + (deltas.len() * width).div_ceil(8);
+        if (1..=24).contains(&width) && frame_len < varint_bytes {
+            out.reserve(frame_len);
+            out.extend_from_slice(&values[0].to_le_bytes());
+            out.extend_from_slice(&min.to_le_bytes());
+            out.push(width as u8);
+            let (mut bits, mut used) = (0u64, 0);
+            for delta in deltas {
+                bits |= delta.abs_diff(min) << used;
+                used += width;
+                for _ in 0..used / 8 {
+                    out.push(bits as u8);
+                    bits >>= 8;
+                }
+                used %= 8;
+            }
+            if used > 0 {
+                out.push(bits as u8);
+            }
+            return PACKED_SEQUENCE_ENCODING;
+        }
+    }
+    append_sequence(values, out)
+}
+
+fn decode_packed_sequence(bytes: &[u8], rows: usize) -> Result<Vec<u64>> {
+    let mut cursor = Cursor::new(bytes);
+    let mut previous = cursor.u64()?;
+    let delta = cursor.u64()?;
+    let width = usize::from(cursor.take(1)?[0]);
+    require(
+        (1..=24).contains(&width),
+        "invalid packed sample sequence width",
+    )?;
+    let body = cursor.take(((rows - 1) * width).div_ceil(8))?;
+    cursor.end()?;
+
+    let mut values = Vec::with_capacity(rows);
+    values.push(previous);
+    let mask = (1u32 << width) - 1;
+    let mut bit = 0;
+    for _ in 1..rows {
+        let offset = bit / 8;
+        let word = if let Some(src) = body.get(offset..offset + 4) {
+            u32::from_le_bytes(src.try_into().unwrap())
+        } else {
+            let src = &body[offset..];
+            let mut word = [0; 4];
+            word[..src.len()].copy_from_slice(src);
+            u32::from_le_bytes(word)
+        };
+        previous = previous
+            .wrapping_add(delta)
+            .wrapping_add(u64::from((word >> (bit & 7)) & mask));
+        values.push(previous);
+        bit += width;
+    }
+    Ok(values)
+}
+
 pub(super) fn decode_numbers(bytes: &[u8], encoding: u16, rows: usize) -> Result<Vec<u64>> {
     require(
         (1..=MAX_ROWS).contains(&rows),
         "invalid samples number count",
     )?;
+    if encoding == PACKED_SEQUENCE_ENCODING {
+        return decode_packed_sequence(bytes, rows);
+    }
     if !(1..=4).contains(&encoding) {
         return Err(unsupported("samples number encoding"));
     }

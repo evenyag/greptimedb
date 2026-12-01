@@ -466,6 +466,7 @@ namespaces as well. Never reuse an assigned ID with a different meaning.
 | Column encoding | 6 | Constant operation type |
 | Column encoding | 7 | Raw operation types |
 | Column encoding | 8 | Native histogram struct, column by child |
+| Column encoding | 10 | Experimental packed sequence deltas |
 | Metadata encoding | 1 | Leaf/internal page layout above |
 | Compression | 0 | Raw encoded bytes |
 | Compression | 1 | Zstd frame |
@@ -498,7 +499,7 @@ After either decoding, require nondecreasing signed timestamps and exact agreeme
 of first/last values with the descriptor. Consume exactly the recorded row count.
 Use encoding 1 when applicable, otherwise encoding 2.
 
-### Sequence encodings 3 and 4
+### Sequence encodings 3, 4, and 10
 
 Encoding 3 contains one u64, repeated for all rows. Encoding 4 contains the first
 u64 followed by each wrapping u64 difference from its predecessor, reinterpreted
@@ -506,6 +507,14 @@ as i64 and written as a ZigZag varint. Decode with wrapping addition. Use 3 if
 all sequences are equal, otherwise 4. Preserve all u64 bit patterns. Sequence
 need not be monotonic across different timestamps; equal-timestamp runs retain
 the input's nonincreasing order.
+
+Packed sequence encoding 10 stores the first sequence as a little-endian u64,
+the minimum signed wrapping delta as a little-endian i64, and a bit width from
+1 through 24. The remaining sequence deltas minus that minimum are packed
+least-significant-bit first. Unused high bits in the last byte are zero. The
+reader reconstructs each sequence by adding its delta to the previous sequence
+with wrapping u64 arithmetic. The experimental writer enables this encoding
+through `MITO_BENCH_PACKED_SAMPLE_SEQUENCES` in builds with Mito's test feature.
 
 ### Nullable Float64 encoding 5
 

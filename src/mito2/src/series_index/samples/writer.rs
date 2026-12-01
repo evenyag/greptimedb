@@ -180,6 +180,7 @@ pub(crate) struct SamplesWriter {
     contiguous_payload: bool,
     lz4_values: bool,
     linear_values: bool,
+    packed_sequences: bool,
     skip_block_id_scan: bool,
     descriptor_compressor: Option<zstd::bulk::Compressor<'static>>,
     options: ColumnarSamplesFormat,
@@ -332,6 +333,8 @@ impl SamplesWriter {
                 && std::env::var_os("MITO_BENCH_LZ4_SAMPLE_VALUES").is_some(),
             linear_values: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_LINEAR_SAMPLE_VALUES").is_some(),
+            packed_sequences: cfg!(feature = "test")
+                && std::env::var_os("MITO_BENCH_PACKED_SAMPLE_SEQUENCES").is_some(),
             skip_block_id_scan: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_SKIP_BLOCK_ID_SCAN").is_some(),
             descriptor_compressor,
@@ -645,6 +648,7 @@ impl SamplesWriter {
             self.contiguous_payload,
             self.lz4_values,
             self.linear_values,
+            self.packed_sequences,
             self.skip_block_id_scan,
             self.stage_timers,
         )?;
@@ -1064,6 +1068,7 @@ fn encode_block(
     contiguous: bool,
     lz4_values: bool,
     linear_values: bool,
+    packed_sequences: bool,
     skip_block_id_scan: bool,
     stage_timers: bool,
 ) -> Result<(Block, EncodedChunks, Duration)> {
@@ -1156,7 +1161,7 @@ fn encode_block(
             &mut scratch.compressed,
         )?;
         let start = out.len();
-        let encoding = codec::append_sequence(&scratch.sequences, out);
+        let encoding = codec::append_sequence_for_disk(&scratch.sequences, out, packed_sequences);
         push(2, 0, encoding, out, 0, start, &mut scratch.compressed)?;
         let start = out.len();
         let encoding = codec::append_operations(&scratch.operations, out);
@@ -1173,8 +1178,12 @@ fn encode_block(
             0,
             &mut unused_compression_buffer,
         )?;
-        let (encoding, mut bytes) =
-            codec::encode_sequence(&rows.iter().map(|r| r.sequence).collect::<Vec<_>>());
+        let mut bytes = Vec::new();
+        let encoding = codec::append_sequence_for_disk(
+            &rows.iter().map(|row| row.sequence).collect::<Vec<_>>(),
+            &mut bytes,
+            packed_sequences,
+        );
         push(
             2,
             0,

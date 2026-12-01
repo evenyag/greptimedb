@@ -308,6 +308,7 @@ const NATIVE_HISTOGRAM_TYPE: &str = "native_histogram";
 const FLOAT64_ENCODING: u16 = 5;
 /// Encoding of a null-free Float64 integral progression.
 const LINEAR_FLOAT64_ENCODING: u16 = 9;
+const PACKED_SEQUENCE_ENCODING: u16 = 10;
 impl ValueColumn {
     fn new(column: &store_api::metadata::ColumnMetadata) -> Result<Self> {
         let data_type = &column.column_schema.data_type;
