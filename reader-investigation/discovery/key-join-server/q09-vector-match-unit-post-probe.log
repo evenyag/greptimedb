@@ -1,0 +1,186 @@
+warning: ignoring `registry.global-min-publish-age` without `-Zmin-publish-age`
+   Compiling common-version v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/version)
+   Compiling common-telemetry v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/telemetry)
+   Compiling datafusion-functions-nested v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling syn v1.0.109
+   Compiling rust_decimal v1.42.0
+   Compiling reqsign-google v3.0.4
+   Compiling reqsign-aliyun-oss v3.1.3
+   Compiling opendal-service-azure-common v0.59.4
+   Compiling opendal-layer-observe-metrics-common v0.59.4
+   Compiling backon v1.6.0
+   Compiling ordered-float v5.3.0
+   Compiling jsonb v0.5.6 (https://github.com/GreptimeTeam/jsonb?rev=ae1ca9a26c65902dac9b53864bf502843c312ea5#ae1ca9a2)
+   Compiling opendal-service-fs v0.59.4
+   Compiling opendal-layer-retry v0.59.4
+   Compiling opendal-layer-prometheus v0.59.4
+   Compiling opendal-service-azblob v0.59.4
+   Compiling opendal-service-oss v0.59.4
+   Compiling opendal-service-gcs v0.59.4
+   Compiling common-decimal v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/decimal)
+   Compiling sqlparser_derive v0.1.1
+   Compiling datafusion-sql v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling parquet-variant-compute v59.2.0
+   Compiling ahash v0.7.8
+   Compiling opendal-service-s3 v0.59.4
+   Compiling datafusion-datasource-parquet v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling datafusion-functions-table v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling datafusion-catalog-listing v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling common-time v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/time)
+   Compiling clocksource v0.8.1
+   Compiling datafusion-datasource-json v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling datafusion-datasource-arrow v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling datafusion-datasource-csv v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling opendal-http-transport-reqwest v0.59.4
+   Compiling opendal-layer-timeout v0.59.4
+   Compiling opendal-layer-logging v0.59.4
+   Compiling opendal-layer-tracing v0.59.4
+   Compiling opendal-layer-concurrent-limit v0.59.4
+   Compiling opendal-service-http v0.59.4
+   Compiling rustix-linux-procfs v0.1.1
+   Compiling ordered-float v4.6.0
+   Compiling num_cpus v1.17.0
+   Compiling cap-primitives v4.0.2
+   Compiling datatypes v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/datatypes)
+   Compiling opendal v0.59.4
+   Compiling ratelimit v0.10.0
+   Compiling hashbrown v0.12.3
+   Compiling datafusion-physical-optimizer v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling datafusion-functions-window v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling datafusion-optimizer v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling catio v0.1.0 (https://github.com/GreptimeTeam/catio.git?rev=c75be64e7a58f620f6340c24b5b8d76f131af6aa#c75be64e)
+   Compiling ordered-multimap v0.4.3
+   Compiling common-runtime v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/runtime)
+   Compiling datafusion v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling cap-std v4.0.2
+   Compiling serde_spanned v0.6.9
+   Compiling toml_datetime v0.6.11
+   Compiling inotify-sys v0.1.5
+   Compiling ron v0.7.1
+   Compiling toml_edit v0.22.27
+   Compiling inotify v0.11.0
+   Compiling object-store v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/object-store)
+   Compiling json5 v0.4.1
+   Compiling lz4-sys v1.11.1+lz4-1.10.0
+   Compiling rust-ini v0.18.0
+   Compiling common-memory-manager v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/memory-manager)
+   Compiling toml v0.5.11
+   Compiling filetime v0.2.25
+   Compiling notify v8.0.0
+   Compiling config v0.13.4
+   Compiling common-recordbatch v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/recordbatch)
+   Compiling rsasl v2.2.1
+   Compiling lz4 v1.28.1
+   Compiling toml v0.8.23
+   Compiling rskafka v0.6.0 (https://github.com/influxdata/rskafka.git?rev=80f42eb15eb9419579a376bdf4411893a7da2728#80f42eb1)
+   Compiling proc-macro-error2 v2.0.1
+   Compiling common-config v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/config)
+   Compiling serde_with v3.21.0
+   Compiling api v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/api)
+   Compiling arrow-flight v59.2.0
+   Compiling prost-derive v0.13.5
+   Compiling itertools v0.10.5
+   Compiling common-grpc v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/grpc)
+   Compiling aquamarine v0.6.0
+   Compiling prost v0.13.5
+   Compiling common-wal v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/wal)
+   Compiling common-sql v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/sql)
+   Compiling crossbeam-epoch v0.9.18
+   Compiling orc-rust v0.9.0
+   Compiling crossbeam-deque v0.8.6
+   Compiling store-api v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/store-api)
+   Compiling rayon-core v1.12.1
+   Compiling datafusion-orc v0.10.0
+   Compiling object_store_opendal v0.58.0 (https://github.com/GreptimeTeam/opendal.git?rev=c03e56802b47de3ccfc8fe028e59a459b278a0d2#c03e5680)
+   Compiling datafusion-proto v55.1.0 (https://github.com/GreptimeTeam/datafusion.git?rev=638a77fb504e86f85ef6053c552bbee1ed814fb9#638a77fb)
+   Compiling itertools v0.13.0
+   Compiling cast v0.3.0
+   Compiling criterion-plot v0.6.0
+   Compiling common-query v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/query)
+   Compiling common-datasource v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/common/datasource)
+   Compiling rayon v1.10.0
+   Compiling plotters v0.3.7
+   Compiling ciborium v0.2.2
+   Compiling memcomparable v0.2.0 (https://github.com/v0y4g3r/memcomparable.git?rev=d8fb3558aff452cd50c0954f2979121401387f67#d8fb3558)
+   Compiling cobs v0.3.0
+   Compiling tinytemplate v1.2.1
+   Compiling anes v0.1.6
+   Compiling oorandom v11.1.5
+   Compiling criterion v0.7.0
+   Compiling postcard v1.1.3
+   Compiling mito-codec v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/mito-codec)
+   Compiling table v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/table)
+   Compiling promql v1.4.0-alpha.0 (/home/ecs-user/bench-runs/o11ybench/narthex-e6784fbfb-setup/source/src/promql)
+    Finished `release` profile [optimized + debuginfo] target(s) in 31m 51s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (target/release/deps/promql-387586019068399c)
+
+running 64 tests
+test functions::vector_matching::tests::unique_groups_pass ... ok
+test functions::vector_matching::tests::duplicate_group_reports_its_labels ... ok
+test functions::vector_matching::tests::null_label_is_omitted_from_the_group ... ok
+test vector_match::merge_shape_tests::a_histogram_field_keeps_its_rows_and_histograms_through_the_one_field_merge ... ok
+test vector_match::merge_shape_tests::a_fully_filtered_label_set_writes_no_series ... ok
+test vector_match::merge_shape_tests::a_column_reservation_over_the_limit_reaches_the_caller ... ok
+test vector_match::merge_shape_tests::the_one_field_merge_bills_the_rows_the_multi_field_merge_bills ... ok
+test vector_match::merge_shape_tests::the_one_field_merge_writes_the_rows_the_multi_field_merge_writes ... ok
+test vector_match::tests::a_budgeted_run_reports_the_public_rejection ... ok
+test vector_match::tests::a_binary_pairing_of_sparse_operands_keeps_the_shared_positions ... ok
+test vector_match::tests::a_budget_below_the_workspace_stops_the_operation ... ok
+test vector_match::tests::a_duplicated_group_is_charged_the_rows_it_files ... ok
+test vector_match::tests::a_failed_pair_leaves_its_sample_to_the_fill ... ok
+test vector_match::tests::a_field_that_meets_a_histogram_late_backfills_its_column ... ok
+test vector_match::tests::a_filled_pair_reports_the_dropped_histogram_info ... ok
+test vector_match::tests::a_filtered_comparison_files_a_row_that_carries_no_value ... ok
+test vector_match::tests::a_dense_run_charges_its_output_columns_once_per_row ... ok
+test vector_match::tests::a_histogram_comparison_filter_keeps_the_payload_of_the_operand_it_keeps ... ok
+test vector_match::tests::a_kept_histogram_payload_is_refused_and_a_small_result_is_not ... ok
+test vector_match::tests::a_pairing_reads_many_single_position_runs_once ... ok
+test vector_match::tests::a_groups_duplicate_scan_is_replaced_by_the_one_after_it ... ok
+test vector_match::tests::a_pairing_the_operator_skips_files_no_row ... ok
+test vector_match::tests::a_set_operation_charges_its_presence_bitmaps ... ok
+test vector_match::tests::a_set_operation_holds_the_rows_it_keeps ... ok
+test vector_match::tests::a_set_operation_keeps_the_payload_of_the_sample_it_keeps ... ok
+test vector_match::tests::an_incompatible_bucket_layout_drops_the_reset_collision_warning ... ok
+test vector_match::tests::binary_field_publishes_presence_and_records_excluded_duplicate ... ok
+test vector_match::tests::a_dense_result_is_refused_where_a_sparse_one_is_admitted ... ok
+test vector_match::tests::colliding_reset_hints_do_not_count_as_a_match ... ok
+test vector_match::tests::colliding_results_fail_by_where_they_collide ... ok
+test vector_match::tests::duplicate_evidence_abort_immediately_clears_unclaimed_partition_evidence ... ok
+test vector_match::tests::duplicate_evidence_candidate_survives_false_gate_until_late_presence ... ok
+test vector_match::tests::duplicate_evidence_charges_memory_and_reports_refusal ... ok
+test vector_match::tests::duplicate_evidence_completion_is_order_independent_and_aborts_failed_partition ... ok
+test vector_match::tests::a_pairings_scratch_is_replaced_by_the_next_one ... ok
+test vector_match::tests::duplicate_evidence_filling_uses_published_gate_and_rejects_disagreement ... ok
+test vector_match::tests::duplicate_evidence_last_exit_clears_slots_and_abort_releases_claims ... ok
+test vector_match::tests::duplicate_evidence_or_merges_presence_and_flips_gate ... ok
+test vector_match::tests::duplicate_evidence_separates_node_field_pairs ... ok
+test vector_match::tests::duplicate_evidence_skips_ineligible_earlier_point ... ok
+test vector_match::tests::duplicate_evidence_slot_grows_to_its_binary_grid_and_rejects_disagreement ... ok
+test vector_match::tests::fields_holding_disjoint_points_are_charged_their_columns ... ok
+test vector_match::tests::fields_holding_different_positions_merge_into_one_series ... ok
+test vector_match::tests::fill_modifiers_match_prometheus ... ok
+test vector_match::tests::a_duplicate_scan_is_charged_the_points_it_collects ... ok
+test vector_match::tests::included_labels_cost_their_descriptors_and_disjoint_axes_cost_no_rows ... ok
+test vector_match::tests::pow_and_atan2_match_go ... ok
+test vector_match::tests::rejects_operands_on_other_grids_and_unpaired_or_fields ... ok
+test vector_match::tests::only_the_field_that_matches_keeps_storage ... ok
+test vector_match::tests::reports_the_earliest_failing_point ... ok
+test vector_match::tests::set_operators_of_sparse_operands_keep_their_own_positions ... ok
+test vector_match::tests::histogram_operators_match_prometheus ... ok
+test vector_match::tests::singleton_groups_are_charged_no_duplicate_point_list ... ok
+test vector_match::tests::sparse_wide_results_are_charged_their_index_columns ... ok
+test vector_match::tests::successful_fields_keep_no_message_storage ... ok
+test vector_match::tests::the_budget_charges_the_bucket_union ... ok
+test vector_match::tests::the_budget_charges_the_matching_names_it_collects ... ok
+test vector_match::tests::the_budget_charges_the_values_on_matching_copies ... ok
+test vector_match::tests::the_budget_grows_with_the_pairings_not_their_product ... ok
+test vector_match::tests::the_first_request_covers_the_output_schema ... ok
+test vector_match::tests::vector_operations_match_prometheus ... ok
+test vector_match::tests::binary_vectors_match_prometheus_reference ... ok
+test vector_match::tests::set_membership_of_crowded_sparse_groups_matches_the_reference ... ok
+test vector_match::tests::set_vectors_match_prometheus_reference ... ok
+
+test result: ok. 64 passed; 0 failed; 0 ignored; 0 measured; 1353 filtered out; finished in 0.29s
+
