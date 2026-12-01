@@ -136,24 +136,25 @@ pub(crate) fn merge_raw_float(
             let disjoint = algo.can_fetch_batch()
                 || (algo.hot.peek().is_some_and(|node| node.current_cursor().offset == 0)
                     && algo.can_fetch_disjoint_batch());
-            let (winner, second) = algo.hot.winner_and_second_best();
-            let winner = winner.unwrap();
-            let cursor = winner.current_cursor();
-            let remain = cursor.columns.num_rows() - cursor.offset;
-            let mut retry_at = cursor.next_run_probe;
-            let count = if disjoint {
-                remain
-            } else if cursor.offset >= retry_at {
-                let count = cursor.preceding_rows(second.unwrap().current_cursor(), batch_size);
-                if count == 0 {
-                    retry_at = cursor.offset.saturating_add(16);
-                }
-                count.max(1)
-            } else {
-                1
+            let (source_id, start, count, remain, retry_at, keys) = {
+                let (winner, second) = algo.hot.winner_and_second_best();
+                let winner = winner.unwrap();
+                let cursor = winner.current_cursor();
+                let remain = cursor.columns.num_rows() - cursor.offset;
+                let mut retry_at = cursor.next_run_probe;
+                let count = if disjoint {
+                    remain
+                } else if cursor.offset >= retry_at {
+                    let count = cursor.preceding_rows(second.unwrap().current_cursor(), batch_size);
+                    if count == 0 {
+                        retry_at = cursor.offset.saturating_add(16);
+                    }
+                    count.max(1)
+                } else {
+                    1
+                };
+                (winner.node_index, cursor.offset, count, remain, retry_at, &cursor.columns.keys)
             };
-            let start = cursor.offset;
-            let source_id = winner.node_index;
             let page = pages[source_id].as_ref().unwrap();
             let [value_column, time_column, _, operation_column] = page.columns();
             let batch = page.batch();
@@ -164,7 +165,7 @@ pub(crate) fn merge_raw_float(
                 .downcast_ref::<UInt8Array>().unwrap();
             let mut row = start;
             while row < start + count {
-                let (key, end) = cursor.columns.keys.run(row, start + count);
+                let (key, end) = keys.run(row, start + count);
                 if output.key.as_ref() != Some(&key) {
                     if let Some(chunk) = output.emit(true) {
                         yield chunk;

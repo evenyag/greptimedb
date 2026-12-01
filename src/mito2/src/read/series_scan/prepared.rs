@@ -1019,7 +1019,7 @@ impl ColumnarPreparedSource {
                 ]);
                 return;
             }
-            let mut sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
+            let sources: Vec<BoxedRecordBatchStream> = sources.into_iter()
                 .map(|stream| Box::pin(stream.and_then(|page| async move { page.into_flat() })) as _)
                 .collect();
             let mut merged = if let Some(schema) = sample_schema {
