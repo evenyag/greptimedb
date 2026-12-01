@@ -71,3 +71,32 @@ The final server's Q09 TQL profile delivered 1,094 raw batches for 512 right-han
 The synthetic driver again checks exact output positions and value bits. Some nonmatching inputs cost more when the runtime checks the aligned path and then falls back. The full optimized unit-test run passed 1,414 tests with the same known histogram assertion skipped and one ignored.
 
 [Ordered-fragment commit](https://github.com/evenyag/greptimedb/commit/c1464d4)
+
+## Reuse of rate-window extrapolation geometry
+
+The evaluator reuses the calculated time-based factor while neighboring windows have the
+same sample span, boundary gaps, and point count. It still accounts for counter resets and
+the zero-point rule on each window. Three successive geometry misses turn reuse off for the
+rest of the batch. In the initial experiment without this backoff, jitter input regressed
+15–17% on the full evaluator.
+
+| Input | Float segments | Previous evaluator (µs/series) | Geometry reuse with backoff (µs/series) |
+|---|---:|---:|---:|
+| complete | 1 | 24.73 | 22.91 |
+| complete | 6 | 26.21 | 24.17 |
+| complete | 57 | 27.55 | 25.28 |
+| jitter | 1 | 25.29 | 25.95 |
+| jitter | 6 | 27.20 | 27.57 |
+| jitter | 57 | 26.76 | 27.46 |
+| nullable | 1 | 35.83 | 34.33 |
+| nullable | 6 | 38.51 | 36.65 |
+| nullable | 57 | 37.22 | 35.45 |
+| stale | 1 | 26.73 | 25.00 |
+| stale | 6 | 37.86 | 35.29 |
+| stale | 57 | 37.09 | 35.64 |
+
+All probe outputs match exactly. The optimized unit-test run passed 1,414 tests, with one
+ignored and the histogram NaN sign assertion excluded. Query-level improvement for these
+PromQL experiments is pending a new nightly server build and the identical replay.
+
+[Rate geometry reuse commit](https://github.com/evenyag/greptimedb/commit/56dd1eb)
