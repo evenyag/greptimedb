@@ -522,6 +522,10 @@ where
     ) else {
         return loader().await.map(Arc::new);
     };
+    // Decoded series columns and blocks obtain their source bytes from the
+    // page cache. Run their initializer on the caller so that a miss can
+    // submit its page load without waiting for the worker it already holds.
+    let needs_page_loader = matches!(identity, MetadataIdentity::SeriesColumn { .. });
     let key = SstDecodedMetaKey::Narthex(DecodedKey {
         identity,
         representation: TypeId::of::<T>(),
@@ -569,6 +573,9 @@ where
             },
         }
     };
+    if needs_page_loader {
+        return job.await;
+    }
     match manager.narthex_load_pool().run(job).await {
         Some(result) => result,
         None => metrics.loads.observe(loader()).await.map(Arc::new),
@@ -579,6 +586,46 @@ where
 mod tests {
     use super::*;
     use crate::cache::CacheManager;
+
+    #[tokio::test]
+    async fn decoded_series_can_use_the_only_page_load_worker() {
+        let manager = Arc::new(CacheManager::builder().sst_meta_cache_size(8192).build());
+        manager
+            .narthex_load_pool
+            .get_or_init(|| common_cache::LoadPool::new(std::num::NonZeroUsize::MIN, tokio::spawn));
+        let cache = CacheStrategy::EnableAll(manager.clone())
+            .columnar_metadata()
+            .unwrap();
+        let identity = MetadataIdentity::SeriesColumn {
+            part: MetadataPart {
+                generation: FileId::random(),
+                part_id: 0,
+            },
+            offset: 0,
+        };
+        let value = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            load(
+                Some(&cache),
+                identity,
+                |_| size_of::<u64>(),
+                move || {
+                    let manager = manager.clone();
+                    async move {
+                        Ok(manager
+                            .narthex_load_pool()
+                            .run(async { 42_u64 })
+                            .await
+                            .unwrap())
+                    }
+                },
+            ),
+        )
+        .await
+        .expect("decoded series load must leave a worker free for the page")
+        .unwrap();
+        assert_eq!(*value, 42);
+    }
 
     #[tokio::test]
     async fn oversized_metadata_is_returned_without_retention() {
