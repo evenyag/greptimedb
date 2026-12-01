@@ -1,0 +1,16 @@
+resets=0 cursor=false 5.883 us per batch
+resets=0 cursor=true 4.044 us per batch
+resets=0 cursor=true 3.996 us per batch
+resets=0 cursor=false 5.810 us per batch
+resets=12 cursor=false 12.121 us per batch
+resets=12 cursor=true 5.294 us per batch
+resets=12 cursor=true 5.281 us per batch
+resets=12 cursor=false 12.015 us per batch
+resets=71 cursor=false 21.492 us per batch
+resets=71 cursor=true 6.050 us per batch
+resets=71 cursor=true 5.928 us per batch
+resets=71 cursor=false 22.016 us per batch
+resets=320 cursor=false 27.712 us per batch
+resets=320 cursor=true 9.217 us per batch
+resets=320 cursor=true 9.307 us per batch
+resets=320 cursor=false 28.032 us per batch
