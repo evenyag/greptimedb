@@ -39,7 +39,7 @@ use datatypes::arrow::datatypes::{Schema, SchemaRef, UInt32Type};
 use datatypes::arrow::record_batch::RecordBatch;
 use datatypes::series::{SeriesLabelBatch, SeriesLabels, SeriesOrdering};
 use datatypes::value::{Value, ValueRef};
-use futures::TryStreamExt;
+use futures::{StreamExt, TryStreamExt};
 use mito_codec::row_converter::SparsePrimaryKeyCodec;
 use snafu::{IntoError, ResultExt};
 use store_api::metric_engine_consts::{
@@ -833,6 +833,24 @@ impl ColumnarPreparedSource {
                         reservation.shrink(bytes);
                     }
                 }));
+            }
+            if cfg!(feature = "test") && sources.len() > 1
+                && std::env::var_os("MITO_BENCH_PARALLEL_SAMPLE_HEADS").is_some()
+            {
+                // The merge already needs a head from every source. Read at most four
+                // concurrently and keep the source order for equal-key tie breaking.
+                // Each generator stays suspended at its head, retaining its reservation.
+                sources = futures::stream::iter(sources.into_iter().map(|mut source| async move {
+                    let head = source.try_next().await?;
+                    Ok::<_, Error>(head.map(|head| {
+                        Box::pin(futures::stream::iter([Ok(head)]).chain(source))
+                            as BoxedRecordBatchStream
+                    }))
+                }))
+                .buffered(4)
+                .try_filter_map(|source| async move { Ok(source) })
+                .try_collect()
+                .await?;
             }
             let mut merged = if let Some(schema) = sample_schema {
                 SeqScan::merge_flat_sources(&context, sources, Some(&metrics), false, schema, field_column_start).await?
