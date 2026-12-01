@@ -1,0 +1,8 @@
+merge-disjoint-indexed-discovery-dedup-reference-ipc-control 6 {'ms': 46.41628998797387, 'series': 1, 'points': 611} 14.201218506786972
+merge-disjoint-indexed-discovery-dedup-reference-ipc-control 7 {'ms': 124.73990500438958, 'series': 1, 'points': 611} 12.927000303170644
+merge-disjoint-indexed-discovery-dedup-reference-ipc-cache 6 {'ms': 48.05517100612633, 'series': 1, 'points': 611} 13.805961003527045
+merge-disjoint-indexed-discovery-dedup-reference-ipc-cache 7 {'ms': 48.38032799307257, 'series': 1, 'points': 611} 13.23265410028398
+merge-disjoint-indexed-discovery-dedup-reference-ipc-cache-reverse 6 {'ms': 47.75156400864944, 'series': 1, 'points': 611} 13.863025698810816
+merge-disjoint-indexed-discovery-dedup-reference-ipc-cache-reverse 7 {'ms': 47.35013499157503, 'series': 1, 'points': 611} 13.274661303148605
+merge-disjoint-indexed-discovery-dedup-reference-ipc-control-reverse 6 {'ms': 46.02424899348989, 'series': 1, 'points': 611} 14.28602840169333
+merge-disjoint-indexed-discovery-dedup-reference-ipc-control-reverse 7 {'ms': 41.7280679976102, 'series': 1, 'points': 611} 13.224937496124767
