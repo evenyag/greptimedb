@@ -354,7 +354,8 @@ pub(super) fn decode_nonnull_float(bytes: &[u8], rows: usize) -> Result<Vec<u64>
     values.push(current);
     // Skip the word probe on narrow-delta blocks and on blocks with predominantly
     // wider encodings. The scalar path also handles any width that differs within a block.
-    if (6 * (rows - 1)..=8 * (rows - 1)).contains(&cursor.remaining()) {
+    let deltas = rows - 1;
+    if (6 * deltas..=15 * deltas / 2).contains(&cursor.remaining()) {
         for _ in 1..rows {
             current ^= cursor.varint_preferring_seven_bytes()?;
             values.push(current);
