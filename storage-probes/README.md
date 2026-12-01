@@ -46,3 +46,24 @@ Float64 column into one raw series field. The existing Arrow cast and
 temporary field vector measured 334–335 ns. A typed slice and inline single
 field measured 92 ns. This excludes timestamps, key decoding, series
 finalization, merge, and all other query work.
+
+## Direct reads from the dense read-ahead window
+
+A same-binary check on the retained SST borrowed already charged compressed
+bytes instead of cloning their handles into a second map. Table 1036 first
+and warm mean were **73.05 → 61.43 ms** and **45.77 → 43.47 ms**. Table 1037
+first and warm mean were **42.58 → 39.83 ms** and **27.36 → 25.93 ms**. Row
+counts matched. Peak RSS changed by 116 and 408 KiB respectively.
+
+## Dedup boundary and native metrics
+
+Retaining only the previous row's key and timestamp preserved output
+digests, including overlapping input with deletes. Ordered merge + dedup
+was **95.53 → 93.95 ms** and the overlap probe **542.76 → 541.65 ms**.
+These comparisons use all preceding typed merge and direct dedup flags.
+
+The PromQL follow-up's profiles attribute about 3% of sampled Q09 CPU to
+counting valid values for native node metrics. Counting Arrow validity
+bits by dense segment preserves missing samples and counts valid NaNs.
+The optimized PromQL regression suite passed 1,415 tests, with one
+existing histogram NaN sign-bit difference filtered out and one ignored.
