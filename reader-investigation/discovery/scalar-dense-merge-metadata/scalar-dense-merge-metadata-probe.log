@@ -1,36 +1,36 @@
-nonoverlap     rows= 27 arrow=true     714.05 ns per pair
-nonoverlap     rows= 27 arrow=false    154.10 ns per pair
-nonoverlap     rows= 27 arrow=false    165.63 ns per pair
-nonoverlap     rows= 27 arrow=true     732.75 ns per pair
-one-tie        rows= 27 arrow=true     764.97 ns per pair
-one-tie        rows= 27 arrow=false    164.76 ns per pair
-one-tie        rows= 27 arrow=false    198.49 ns per pair
-one-tie        rows= 27 arrow=true     724.09 ns per pair
-tie-and-delete rows= 27 arrow=true     905.43 ns per pair
-tie-and-delete rows= 27 arrow=false    487.72 ns per pair
-tie-and-delete rows= 27 arrow=false    529.11 ns per pair
-tie-and-delete rows= 27 arrow=true     892.12 ns per pair
-nonoverlap     rows=103 arrow=true    1131.31 ns per pair
-nonoverlap     rows=103 arrow=false    505.69 ns per pair
-nonoverlap     rows=103 arrow=false    497.30 ns per pair
-nonoverlap     rows=103 arrow=true    1113.87 ns per pair
-one-tie        rows=103 arrow=true    1129.31 ns per pair
-one-tie        rows=103 arrow=false    515.10 ns per pair
-one-tie        rows=103 arrow=false    523.13 ns per pair
-one-tie        rows=103 arrow=true    1141.96 ns per pair
-tie-and-delete rows=103 arrow=true    1838.62 ns per pair
-tie-and-delete rows=103 arrow=false   1880.80 ns per pair
-tie-and-delete rows=103 arrow=false   1963.54 ns per pair
-tie-and-delete rows=103 arrow=true    1807.84 ns per pair
-nonoverlap     rows=169 arrow=true    1529.04 ns per pair
-nonoverlap     rows=169 arrow=false    846.21 ns per pair
-nonoverlap     rows=169 arrow=false    888.45 ns per pair
-nonoverlap     rows=169 arrow=true    1567.74 ns per pair
-one-tie        rows=169 arrow=true    1599.69 ns per pair
-one-tie        rows=169 arrow=false    824.03 ns per pair
-one-tie        rows=169 arrow=false    795.30 ns per pair
-one-tie        rows=169 arrow=true    1510.71 ns per pair
-tie-and-delete rows=169 arrow=true    2889.31 ns per pair
-tie-and-delete rows=169 arrow=false   2992.88 ns per pair
-tie-and-delete rows=169 arrow=false   2817.44 ns per pair
-tie-and-delete rows=169 arrow=true    2824.65 ns per pair
+nonoverlap     rows= 27 arrow=true     805.66 ns per pair
+nonoverlap     rows= 27 arrow=false    160.09 ns per pair
+nonoverlap     rows= 27 arrow=false    135.08 ns per pair
+nonoverlap     rows= 27 arrow=true     701.91 ns per pair
+one-tie        rows= 27 arrow=true     720.43 ns per pair
+one-tie        rows= 27 arrow=false    225.75 ns per pair
+one-tie        rows= 27 arrow=false    272.97 ns per pair
+one-tie        rows= 27 arrow=true    1029.84 ns per pair
+tie-and-delete rows= 27 arrow=true     961.28 ns per pair
+tie-and-delete rows= 27 arrow=false    492.33 ns per pair
+tie-and-delete rows= 27 arrow=false    524.84 ns per pair
+tie-and-delete rows= 27 arrow=true     914.55 ns per pair
+nonoverlap     rows=103 arrow=true    1161.65 ns per pair
+nonoverlap     rows=103 arrow=false    527.51 ns per pair
+nonoverlap     rows=103 arrow=false    510.73 ns per pair
+nonoverlap     rows=103 arrow=true    1133.78 ns per pair
+one-tie        rows=103 arrow=true    1152.67 ns per pair
+one-tie        rows=103 arrow=false    505.82 ns per pair
+one-tie        rows=103 arrow=false    521.89 ns per pair
+one-tie        rows=103 arrow=true    1273.59 ns per pair
+tie-and-delete rows=103 arrow=true    1799.38 ns per pair
+tie-and-delete rows=103 arrow=false   1840.50 ns per pair
+tie-and-delete rows=103 arrow=false   1880.60 ns per pair
+tie-and-delete rows=103 arrow=true    1747.96 ns per pair
+nonoverlap     rows=169 arrow=true    1453.93 ns per pair
+nonoverlap     rows=169 arrow=false    765.29 ns per pair
+nonoverlap     rows=169 arrow=false    777.10 ns per pair
+nonoverlap     rows=169 arrow=true    1447.01 ns per pair
+one-tie        rows=169 arrow=true    1578.97 ns per pair
+one-tie        rows=169 arrow=false    808.05 ns per pair
+one-tie        rows=169 arrow=false    851.03 ns per pair
+one-tie        rows=169 arrow=true    1568.28 ns per pair
+tie-and-delete rows=169 arrow=true    2549.55 ns per pair
+tie-and-delete rows=169 arrow=false   2654.39 ns per pair
+tie-and-delete rows=169 arrow=false   2615.23 ns per pair
+tie-and-delete rows=169 arrow=true    2646.67 ns per pair

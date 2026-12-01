@@ -1,5 +1,5 @@
 use std::hint::black_box;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use datatypes::arrow::array::{
@@ -27,13 +27,24 @@ fn block(rows: usize, start: i64, seq: u64, operation: u8) -> Block {
     }
 }
 
+fn operations(value: u8, rows: usize) -> UInt8Array {
+    const BUCKETS: usize = 9;
+    static CONSTANT: LazyLock<[[UInt8Array; BUCKETS]; 2]> = LazyLock::new(|| {
+        std::array::from_fn(|operation| {
+            std::array::from_fn(|bucket| UInt8Array::from_value(operation as u8, 1 << bucket))
+        })
+    });
+    let bucket = rows.next_power_of_two().trailing_zeros() as usize;
+    CONSTANT[usize::from(value)][bucket].slice(0, rows)
+}
+
 fn arrow_block(block: &Block, schema: &Arc<Schema>) -> RecordBatch {
     let rows = block.times.len();
     let columns: Vec<ArrayRef> = vec![
         Arc::new(TimestampMillisecondArray::new(block.times.clone(), None)),
         Arc::new(Float64Array::new(block.values.clone(), None)),
         Arc::new(UInt64Array::from(vec![block.sequence; rows])),
-        Arc::new(UInt8Array::from(vec![block.operation; rows])),
+        Arc::new(operations(block.operation, rows)),
     ];
     RecordBatch::try_new(Arc::clone(schema), columns).unwrap()
 }
