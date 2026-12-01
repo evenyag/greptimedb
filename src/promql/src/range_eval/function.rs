@@ -400,9 +400,8 @@ fn extrapolated_rate<const IS_COUNTER: bool, const IS_RATE: bool>(
 /// The arithmetic of [`extrapolated_rate`], over a window's endpoints and the previous values of
 /// its resets.
 ///
-/// Both callers reach it: the per-window form with a slice of the field, the batch form with the
-/// field's own arrays. Keeping it in one place is what holds their results equal; the two differ
-/// only in how they find the endpoints.
+/// The per-window and uncached batch paths use this formula. The batched rate path reuses
+/// its extrapolation geometry across windows with the same time differences.
 fn extrapolated_rate_of(
     (first_t, last_t): (i64, i64),
     (first, last): (f64, f64),
@@ -449,24 +448,78 @@ pub(crate) fn extrapolated_rate_batch<const IS_COUNTER: bool, const IS_RATE: boo
 ) {
     out.clear();
     out.reserve(batch.windows.len());
+    let rate_unit = batch.range_ms as f64 / 1000.0;
+    const MAX_SHAPE_MISSES: usize = 3;
+    let mut prepared = None;
+    let mut shape_misses = 0;
     for (index, span) in batch.windows.iter().enumerate() {
         let Some(samples_minus_one) = span.len().checked_sub(1).filter(|n| *n > 0) else {
             out.push(None);
             continue;
         };
         let (start, last) = (span.start, span.end - 1);
-        out.push(extrapolated_rate_of(
-            (batch.timestamps[start], batch.timestamps[last]),
-            (batch.values[start], batch.values[last]),
+        if !IS_COUNTER || !IS_RATE || shape_misses == MAX_SHAPE_MISSES {
+            out.push(extrapolated_rate_of(
+                (batch.timestamps[start], batch.timestamps[last]),
+                (batch.values[start], batch.values[last]),
+                samples_minus_one,
+                batch
+                    .resets_of(index)
+                    .iter()
+                    .map(|reset| reset.previous_value),
+                batch.eval_ts[index],
+                batch.range_ms,
+                (IS_COUNTER, IS_RATE),
+            ));
+            continue;
+        }
+        let first = batch.values[start];
+        let mut increase = batch.values[last] - first;
+        for reset in batch.resets_of(index) {
+            increase += reset.previous_value;
+        }
+        let first_t = batch.timestamps[start];
+        let last_t = batch.timestamps[last];
+        let eval_t = batch.eval_ts[index];
+        // A float window has one anchor for both spans. Adjacent scrape-aligned points have
+        // the same differences, so reuse the factor unless extrapolation reaches zero first.
+        let shape = FloatWindowShape {
+            sampled_ms: last_t.wrapping_sub(first_t),
+            start_gap_ms: first_t.wrapping_sub(eval_t.wrapping_sub(batch.range_ms)),
+            end_gap_ms: eval_t.wrapping_sub(last_t),
             samples_minus_one,
-            batch
-                .resets_of(index)
-                .iter()
-                .map(|reset| reset.previous_value),
-            batch.eval_ts[index],
-            batch.range_ms,
-            (IS_COUNTER, IS_RATE),
-        ));
+        };
+        if prepared
+            .as_ref()
+            .is_none_or(|(previous, _, _)| *previous != shape)
+        {
+            let geometry = ExtrapolationGeometry::new(
+                shape.sampled_ms,
+                shape.sampled_ms,
+                shape.start_gap_ms,
+                shape.end_gap_ms,
+                shape.samples_minus_one,
+            );
+            let factor = geometry.factor(geometry.to_start) / rate_unit;
+            prepared = Some((shape, geometry, factor));
+            // After a short run of different shapes, the arithmetic is cheaper without
+            // preparing and checking a factor for each irregular window.
+            shape_misses += 1;
+        } else {
+            shape_misses = 0;
+        }
+        let (_, geometry, factor) = prepared.as_ref().unwrap();
+        let factor = if increase > 0.0 && first >= 0.0 {
+            let to_zero = geometry.sampled * (first / increase);
+            if to_zero < geometry.to_start {
+                geometry.factor(to_zero) / rate_unit
+            } else {
+                *factor
+            }
+        } else {
+            *factor
+        };
+        out.push(Some(increase * factor));
     }
 }
 
@@ -520,38 +573,72 @@ pub(super) fn extrapolation_factor(
     // an out-of-range window start produces the same value Prometheus computes rather than a
     // clamped one; real timestamps are nowhere near that range, where both agree.
     let range_start = eval_ts.wrapping_sub(range_ms);
-    let mut duration_to_start = average_from.wrapping_sub(range_start) as f64 / 1000.0;
-    let mut duration_to_end = eval_ts.wrapping_sub(last) as f64 / 1000.0;
-    let sampled_interval = last.wrapping_sub(sampled_from) as f64 / 1000.0;
-    let average_interval = if samples_minus_one == 0 {
-        0.0
-    } else {
-        last.wrapping_sub(average_from) as f64 / 1000.0 / samples_minus_one as f64
-    };
-    let threshold = average_interval * 1.1;
-    if duration_to_start >= threshold {
-        duration_to_start = average_interval / 2.0;
-    }
-    if is_counter {
-        let mut duration_to_zero = duration_to_start;
-        if let Some(zero_point) = zero_point {
-            duration_to_zero = sampled_interval * zero_point;
-        }
-        if duration_to_zero < duration_to_start {
-            duration_to_start = duration_to_zero;
+    let geometry = ExtrapolationGeometry::new(
+        last.wrapping_sub(sampled_from),
+        last.wrapping_sub(average_from),
+        average_from.wrapping_sub(range_start),
+        eval_ts.wrapping_sub(last),
+        samples_minus_one,
+    );
+    let mut to_start = geometry.to_start;
+    if is_counter && let Some(zero_point) = zero_point {
+        let to_zero = geometry.sampled * zero_point;
+        if to_zero < to_start {
+            to_start = to_zero;
         }
     }
-    if duration_to_end >= threshold {
-        duration_to_end = average_interval / 2.0;
-    }
-    let mut factor = 1.0;
-    if sampled_interval != 0.0 {
-        factor = (sampled_interval + duration_to_start + duration_to_end) / sampled_interval;
-    }
+    let mut factor = geometry.factor(to_start);
     if is_rate {
         factor /= range_ms as f64 / 1000.0;
     }
     factor
+}
+
+#[derive(PartialEq, Eq)]
+struct FloatWindowShape {
+    sampled_ms: i64,
+    start_gap_ms: i64,
+    end_gap_ms: i64,
+    samples_minus_one: usize,
+}
+
+struct ExtrapolationGeometry {
+    sampled: f64,
+    to_start: f64,
+    to_end: f64,
+}
+
+impl ExtrapolationGeometry {
+    fn new(sampled: i64, average: i64, to_start: i64, to_end: i64, intervals: usize) -> Self {
+        let sampled = sampled as f64 / 1000.0;
+        let mut to_start = to_start as f64 / 1000.0;
+        let mut to_end = to_end as f64 / 1000.0;
+        let average = if intervals == 0 {
+            0.0
+        } else {
+            average as f64 / 1000.0 / intervals as f64
+        };
+        let threshold = average * 1.1;
+        if to_start >= threshold {
+            to_start = average / 2.0;
+        }
+        if to_end >= threshold {
+            to_end = average / 2.0;
+        }
+        Self {
+            sampled,
+            to_start,
+            to_end,
+        }
+    }
+
+    fn factor(&self, to_start: f64) -> f64 {
+        if self.sampled == 0.0 {
+            1.0
+        } else {
+            (self.sampled + to_start + self.to_end) / self.sampled
+        }
+    }
 }
 
 fn last_two<const IS_RATE: bool>(window: FloatWindow<'_>) -> Option<f64> {
