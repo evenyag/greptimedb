@@ -2404,6 +2404,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn canonical_sample_key_reuses_selected_bytes_without_matching_collisions() {
+        use crate::series_index::format::ExactSeriesSelection;
+
+        let id = MetricSeriesId {
+            table_id: 1,
+            tsid: 7,
+        };
+        let make_key =
+            |bytes| ExactSeriesKey::from_ipc_directory(id, bytes::Bytes::copy_from_slice(bytes));
+        let selected = make_key(b"selected");
+        let stored = make_key(b"selected");
+        let collision = make_key(b"collision");
+        assert!(!std::ptr::eq(selected.bytes(), stored.bytes()));
+        let request = SamplesReadRequest {
+            keys: Some(Arc::new(ExactSeriesSelection::from(BTreeSet::from([
+                selected.clone(),
+            ])))),
+            ..Default::default()
+        };
+        assert!(std::ptr::eq(
+            selected_key(&stored, &request, true).unwrap().bytes(),
+            selected.bytes(),
+        ));
+        assert!(std::ptr::eq(
+            selected_key(&stored, &request, false).unwrap().bytes(),
+            stored.bytes(),
+        ));
+        assert!(selected_key(&collision, &request, true).is_none());
+        assert!(selected_key(&collision, &request, false).is_none());
+    }
+
+    #[test]
     fn coalesces_bounded_gaps_and_caps_reads() {
         assert_eq!(vec![0..24], merge_read_ranges(&[0..4, 4..8, 8..12, 20..24]));
         assert!(merge_read_ranges(&[]).is_empty());
