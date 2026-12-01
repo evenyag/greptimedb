@@ -1,0 +1,30 @@
+q05-all-dense-value-frames.bin
+30720 frames, 3184640 bit-exact rows
+xor 90.840 ms/pass
+shuffle 23.258 ms/pass
+shuffle 22.797 ms/pass
+xor 88.274 ms/pass
+xor 88.650 ms/pass
+shuffle 23.472 ms/pass
+shuffle 23.398 ms/pass
+xor 89.236 ms/pass
+table-1037-value-frames.bin
+2245 frames, 379405 bit-exact rows
+xor 9.844 ms/pass
+shuffle 1.659 ms/pass
+shuffle 1.690 ms/pass
+xor 9.746 ms/pass
+xor 9.814 ms/pass
+shuffle 1.761 ms/pass
+shuffle 1.614 ms/pass
+xor 9.761 ms/pass
+table-1040-value-frames.bin
+5120 frames, 865280 bit-exact rows
+xor 12.115 ms/pass
+shuffle 5.678 ms/pass
+shuffle 6.667 ms/pass
+xor 12.768 ms/pass
+xor 12.737 ms/pass
+shuffle 5.987 ms/pass
+shuffle 5.782 ms/pass
+xor 12.705 ms/pass
