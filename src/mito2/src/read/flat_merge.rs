@@ -969,6 +969,7 @@ pub struct FlatMergeReader {
     /// rows.
     batch_size: usize,
     merge_runs: bool,
+    buffered_run_rows: usize,
     /// Local metrics.
     metrics: MergeMetrics,
     /// Optional metrics reporter.
@@ -1009,6 +1010,7 @@ impl FlatMergeReader {
             batch_size,
             merge_runs: cfg!(feature = "test")
                 && std::env::var_os("MITO_BENCH_FLAT_MERGE_RUNS").is_some(),
+            buffered_run_rows: 0,
             metrics,
             metrics_reporter,
         };
@@ -1088,6 +1090,7 @@ impl FlatMergeReader {
             return Ok(false);
         }
         self.in_progress.push_rows(winner.node_index, rows);
+        self.buffered_run_rows += rows;
         let winner = self.algo.hottest_mut().unwrap().cursor.as_mut().unwrap();
         winner.offset += rows;
         winner.primary_key_range = winner.columns.primary_key_range_at(winner.offset);
@@ -1154,6 +1157,11 @@ impl FlatMergeReader {
 impl Drop for FlatMergeReader {
     fn drop(&mut self) {
         debug!("Flat merge reader finished, metrics: {:?}", self.metrics);
+        if self.merge_runs {
+            crate::metrics::COLUMNAR_READ_COUNT
+                .with_label_values(&["flat_merge_buffered_run_rows"])
+                .inc_by(self.buffered_run_rows as u64);
+        }
 
         READ_STAGE_ELAPSED
             .with_label_values(&["flat_merge"])
