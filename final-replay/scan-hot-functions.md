@@ -35,3 +35,9 @@ Preparing Arrow ArrayData views on every candidate call changes the median
 to 9.54 µs versus 14.13 µs for row interleave, a 32% reduction for this
 column. The arrays still match exactly. The earlier 4.93 µs result reuses
 the prepared views.
+
+With null-free Float64 and Arrow input setup included, row interleave took
+5.00 µs and contiguous appends took 7.50 µs. The exact output still matched.
+The nullable-column gain does not generalize to this dense case. A full
+batch candidate should preserve the fast null-free route and account for
+the cost of creating or retaining Arrow views.
