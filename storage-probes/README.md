@@ -67,3 +67,13 @@ counting valid values for native node metrics. Counting Arrow validity
 bits by dense segment preserves missing samples and counts valid NaNs.
 The optimized PromQL regression suite passed 1,415 tests, with one
 existing histogram NaN sign-bit difference filtered out and one ignored.
+
+## Batched OpenDAL reads for sparse IPC groups
+
+The probe selected evenly spaced IDs from one retained 200,000-row sparse
+IPC SST. Both arms ran the same binary and matched the exact-key and Arrow
+buffer digest. Eight IDs issued one batched range request per replay,
+reducing first read **1.75 → 0.87 ms** and warm mean **1.15 → 0.43 ms**.
+The 32-ID case exceeded the group window cap and stayed near **1.9 ms** in
+both arms. Each arm ran twice in ABBA order. Query-level gains depend on
+group sizes and the number and distribution of selected IDs per partition.

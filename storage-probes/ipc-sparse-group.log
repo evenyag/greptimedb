@@ -1,0 +1,4 @@
+8 IDs control 8 rows, 1.75 ms first, 1.15 ms warm, 19664 KiB peak RSS, windows [0, 0]
+8 IDs prefetch 8 rows, 0.87 ms first, 0.43 ms warm, 19416 KiB peak RSS, windows [13, 13]
+32 IDs control 32 rows, 1.90 ms first, 1.88 ms warm, 19652 KiB peak RSS, windows [0, 0]
+32 IDs prefetch 32 rows, 1.90 ms first, 1.89 ms warm, 19996 KiB peak RSS, windows [0, 0]
