@@ -2013,10 +2013,14 @@ async fn read_block(
         && (block.max > block.min || block.rows == 1)
         && block.columns[1].payload.encoding == 3
         && block.columns[2].payload.encoding == 6
-        && let [2, 3, 4, field] | [0, 1, 2, 3, 4, field] = *projection
-        && let Some(field) = field
-            .checked_sub(5)
-            .and_then(|index| manifest.fields.get(index))
+        && projection.contains(&2)
+        && projection.contains(&3)
+        && projection.contains(&4)
+        && field_ids.len() == 1
+        && let Some(field) = manifest
+            .fields
+            .iter()
+            .find(|field| field_ids.contains(&field.column_id))
         && !field.is_histogram()
         && let Some(value) = block
             .columns
