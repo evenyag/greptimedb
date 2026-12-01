@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/home/ecs-user/bench-runs/o11ybench/v6-k8s-subset/layout-query/scan-queries-discovery-dedup.py", line 508, in <module>
+    assert "error" not in result, result
+           ^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'ms': 30029.950580006698, 'error': 'timed out'}

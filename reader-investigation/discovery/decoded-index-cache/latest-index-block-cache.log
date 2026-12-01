@@ -1,0 +1,12 @@
+merge-disjoint-indexed-discovery-dedup-index-cache-control 5 {'ms': 273.6409100180026, 'series': 20, 'points': 12220} 230.2741498016985
+merge-disjoint-indexed-discovery-dedup-index-cache-control 6 {'ms': 49.8567339964211, 'series': 1, 'points': 611} 14.360175898764282
+merge-disjoint-indexed-discovery-dedup-index-cache-control 11 {'ms': 290.31487001338974, 'series': 1, 'points': 611} 219.5117033988936
+merge-disjoint-indexed-discovery-dedup-index-cache-blocks 5 {'ms': 279.6865180134773, 'series': 20, 'points': 12220} 220.27588880155236
+merge-disjoint-indexed-discovery-dedup-index-cache-blocks 6 {'ms': 52.70170501898974, 'series': 1, 'points': 611} 11.901491100434214
+merge-disjoint-indexed-discovery-dedup-index-cache-blocks 11 {'ms': 323.9180680247955, 'series': 1, 'points': 611} 216.2047007936053
+merge-disjoint-indexed-discovery-dedup-index-cache-blocks-reverse 5 {'ms': 283.94189197570086, 'series': 20, 'points': 12220} 219.97967989591416
+merge-disjoint-indexed-discovery-dedup-index-cache-blocks-reverse 6 {'ms': 52.386246010428295, 'series': 1, 'points': 611} 10.662182298256084
+merge-disjoint-indexed-discovery-dedup-index-cache-blocks-reverse 11 {'ms': 298.82109197205864, 'series': 1, 'points': 611} 215.50730409799144
+merge-disjoint-indexed-discovery-dedup-index-cache-control-reverse 5 {'ms': 280.8647569909226, 'series': 20, 'points': 12220} 223.91101789544336
+merge-disjoint-indexed-discovery-dedup-index-cache-control-reverse 6 {'ms': 56.57051698653959, 'series': 1, 'points': 611} 18.30243770382367
+merge-disjoint-indexed-discovery-dedup-index-cache-control-reverse 11 {'ms': 284.6929240040481, 'series': 1, 'points': 611} 220.5879926972557
