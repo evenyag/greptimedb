@@ -32,6 +32,7 @@ use datatypes::arrow::compute::kernels::take::take;
 use datatypes::arrow::compute::{
     SortOptions, TakeOptions, concat_batches, filter_record_batch, take_record_batch,
 };
+use datatypes::arrow::datatypes::DataType;
 use datatypes::arrow::error::ArrowError;
 use datatypes::arrow::record_batch::RecordBatch;
 use futures::{Stream, TryStreamExt};
@@ -203,8 +204,7 @@ impl FlatLastRow {
         let num_columns = batch.num_columns();
         let timestamps = batch.column(time_index_column_index(num_columns));
         // Checks duplications based on the timestamp.
-        let mask = find_boundaries(timestamps).context(ComputeArrowSnafu)?;
-        if mask.count_set_bits() == num_rows - 1 {
+        if adjacent_timestamps_are_distinct(timestamps).context(ComputeArrowSnafu)? {
             // Fast path: No duplication.
             return Ok(batch);
         }
@@ -444,8 +444,7 @@ impl FlatLastNonNull {
         let num_columns = batch.num_columns();
         let timestamps = batch.column(time_index_column_index(num_columns));
         // Checks duplications based on the timestamp.
-        let mask = find_boundaries(timestamps).context(ComputeArrowSnafu)?;
-        if mask.count_set_bits() == num_rows - 1 {
+        if adjacent_timestamps_are_distinct(timestamps).context(ComputeArrowSnafu)? {
             let contains_delete = op_types.value(num_rows - 1) == OpType::Delete as u8;
             // Fast path: No duplication.
             return Ok((batch, contains_delete));
@@ -654,8 +653,17 @@ impl BatchLastRow {
     }
 }
 
-// TODO(yingwen): We only compares timestamp arrays, we can modify this function
-// to simplify the comparator.
+/// The no-duplicate path only needs to find the first equal adjacent pair.
+fn adjacent_timestamps_are_distinct(timestamps: &ArrayRef) -> Result<bool, ArrowError> {
+    if matches!(timestamps.data_type(), DataType::Timestamp(_, _)) && timestamps.null_count() == 0 {
+        return Ok(timestamp_array_to_i64_slice(timestamps)
+            .windows(2)
+            .all(|pair| pair[0] != pair[1]));
+    }
+    let boundaries = find_boundaries(timestamps.as_ref())?;
+    Ok(boundaries.count_set_bits() == timestamps.len() - 1)
+}
+
 // Port from https://github.com/apache/arrow-rs/blob/55.0.0/arrow-ord/src/partition.rs#L155-L168
 /// Returns a mask with bits set whenever the value or nullability changes
 fn find_boundaries(v: &dyn Array) -> Result<BooleanBuffer, ArrowError> {
