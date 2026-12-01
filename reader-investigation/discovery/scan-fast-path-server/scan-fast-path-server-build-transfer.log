@@ -1,0 +1,6 @@
+greptime-scan-fast-path-server.incoming: OK
+GreptimeDB 
+branch: 
+commit: ca70bf797b4d762537416cf263699dee21843432
+clean: true
+version: 1.4.0-alpha.0

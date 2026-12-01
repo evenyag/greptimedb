@@ -1,0 +1,1 @@
+["-httpListenAddr=:8428","-storageDataPath=/data","-retentionPeriod=10y","-search.disableCache","-maxInsertRequestSize=1GB"]

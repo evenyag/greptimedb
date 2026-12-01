@@ -1,0 +1,1 @@
+greptime-scan-fast-path-server contains 0 direct checked byte-read call sites in Cursor::varint
