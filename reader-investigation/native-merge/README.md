@@ -15,3 +15,16 @@ A second prototype chooses each next key from the source heads. It reuses the ex
 | dense | 82.49 ms | 35.66 ms | 0 / 5,120 |
 | missing | 75.71 ms | 32.47 ms | 0 / 5,120 |
 | mixed | 81.72 ms | 48.54 ms | 688 / 5,120 |
+
+## Read from real sample SSTs
+
+The timer starts before opening the sample readers and includes reading, decoding, merge, deduplication and emitting raw series chunks from a single Tokio worker. Each run creates new application caches, with filesystem cache retained. The table filter selects the real Q05 metric. Both paths use the same sample-to-Arrow adapter. The real mixed fixture adds four IPC SSTs and retains the six dense SSTs.
+
+Every mixed-layout series has overlapping input timestamps. All 5,120 series contain individually increasing Put runs. The disjoint-only policy therefore falls back on every mixed series. The prefix prototype takes contiguous runs up to the next competing timestamp and uses the greatest sequence at a tie. It falls back when ties at equal sequence have conflicting values, when a series has a delete, or when a group would produce too many fragments. All reported paths matched the same verified digest for 3,184,640 rows and 5,120 series.
+
+| Input | Production flat path (ms) | Direct path (ms) |
+|---|---:|---:|
+| Dense SSTs, disjoint prototype | 398.54 | 343.64 |
+| Mixed IPC and dense SSTs, disjoint prototype | 488.94 | 542.39 |
+| Mixed IPC and dense SSTs, prefix prototype | 485.31 | 376.14 |
+| Mixed with two recoded SSTs, prefix prototype | 461.74 | 348.43 |
