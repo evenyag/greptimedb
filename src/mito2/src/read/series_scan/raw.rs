@@ -83,21 +83,21 @@ fn chunk(
         .as_any()
         .downcast_ref::<TimestampMillisecondArray>()
         .ok_or_else(|| invalid("non-millisecond timestamp array"))?;
-    if (start..end).any(|row| !timestamp.is_valid(row)) {
+    if timestamp.null_count() != 0 && (start..end).any(|row| !timestamp.is_valid(row)) {
         return Err(invalid("null timestamp"));
     }
     let time = RawTimestamps::try_new(timestamp.values().slice(start, end - start))
         .context(DataTypeMismatchSnafu)
         .map_err(BoxedError::new)?;
-    let mut samples = Vec::with_capacity(fields.len());
-    for (index, data_type) in fields {
-        let array = batch.column(*index).slice(start, end - start);
+    let sample = |(index, data_type): &(usize, ConcreteDataType)| -> Result<Samples, BoxedError> {
+        let column = batch.column(*index);
         if is_native_histogram_value_type(data_type) {
+            let array = column.slice(start, end - start);
             let hist = array
                 .as_any()
                 .downcast_ref::<StructArray>()
                 .ok_or_else(|| invalid("invalid native histogram array"))?;
-            samples.push(histogram_samples_from_arrow(hist).map_err(|error| {
+            histogram_samples_from_arrow(hist).map_err(|error| {
                 let source = QueryError::GeneralDataFusion {
                     error,
                     location: Location::new(file!(), line!(), column!()),
@@ -108,8 +108,11 @@ fn chunk(
                     }
                     .into_error(BoxedError::new(source)),
                 )
-            })?);
+            })
+        } else if let Some(values) = column.as_any().downcast_ref::<Float64Array>() {
+            Ok(Samples::from_float(values.slice(start, end - start)))
         } else {
+            let array = column.slice(start, end - start);
             let values = cast(&array, &DataType::Float64)
                 .context(ComputeArrowSnafu)
                 .map_err(boxed)?;
@@ -117,12 +120,17 @@ fn chunk(
                 .as_any()
                 .downcast_ref::<Float64Array>()
                 .ok_or_else(|| invalid("invalid numeric field array"))?;
-            samples.push(Samples::from_float(values.clone()));
+            Ok(Samples::from_float(values.clone()))
         }
-    }
-    let fields = SeriesFields::try_from_vec(samples)
-        .context(DataTypeMismatchSnafu)
-        .map_err(BoxedError::new)?;
+    };
+    let fields = if let [field] = fields {
+        SeriesFields::one(sample(field)?)
+    } else {
+        let samples = fields.iter().map(sample).collect::<Result<Vec<_>, _>>()?;
+        SeriesFields::try_from_vec(samples)
+            .context(DataTypeMismatchSnafu)
+            .map_err(BoxedError::new)?
+    };
     RawSeriesChunk::try_new(schema, key, None, time, fields, false)
         .context(DataTypeMismatchSnafu)
         .map_err(BoxedError::new)
@@ -432,6 +440,10 @@ pub(crate) fn make_stream(
                         yield Err(invalid("invalid primary-key dictionary value")); return;
                     }
                     let mut end = start + 1;
+                    if primary_key.null_count() == 0 && values.len() == 1 {
+                        // The one validated dictionary entry is shared by every row.
+                        end = record.num_rows();
+                    }
                     while end < record.num_rows() {
                         let next_index = if primary_key.keys().is_valid(end) {
                             primary_key.keys().value(end).as_usize()
