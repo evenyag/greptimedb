@@ -1,0 +1,6 @@
+greptime-scan-followup.incoming: OK
+GreptimeDB 
+branch: 
+commit: 56dd1eb726ac3b922daf9e4bd49794daa6e31828
+clean: true
+version: 1.4.0-alpha.0

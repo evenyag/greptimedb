@@ -1,0 +1,4 @@
+1036 control 865280 rows, 73.05 ms first, 45.77 ms warm, 29808 KiB peak RSS
+1036 borrow 865280 rows, 61.43 ms first, 43.47 ms warm, 29924 KiB peak RSS
+1037 control 432640 rows, 42.58 ms first, 27.36 ms warm, 27192 KiB peak RSS
+1037 borrow 432640 rows, 39.83 ms first, 25.93 ms warm, 27600 KiB peak RSS
