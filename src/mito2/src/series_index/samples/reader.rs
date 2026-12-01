@@ -780,21 +780,19 @@ impl SamplesFormatReader for SamplesReader {
                             row_count = row_count.checked_add(u64::from(block.rows)).ok_or_else(|| invalid("samples row count overflow"))?;
                             block_count += 1;
                             let order = block.order(group_id);
-                            if let Some(prior) = &previous {
-                                if prior.group() == order.group() {
-                                    // References name one group’s key area: only a block of the same
-                                    // group may be compared with the previous block's reference.
-                                    prior.precedes(&order, adjacent, areas.keys.checksummed)?;
-                                } else {
-                                    // Across a group boundary the references name unrelated key areas,
-                                    // so only the ordered identifier applies here. Whether the same
-                                    // series continues is decided on the exact keys below.
-                                    require(prior.id() <= order.id(), "unordered sample series keys")?;
+                            // The decoder checks the order and payload ranges within each leaf.
+                            // Check only the boundary with the previous leaf here.
+                            if block_index == 0 {
+                                if let Some(prior) = &previous {
+                                    if prior.group() == order.group() {
+                                        prior.precedes(&order, adjacent, areas.keys.checksummed)?;
+                                    } else {
+                                        require(prior.id() <= order.id(), "unordered sample series keys")?;
+                                    }
+                                } else if complete {
+                                    require(block.ordinal == 0, "initial sample ordinal is not zero")?;
                                 }
-                            } else if complete { require(block.ordinal == 0, "initial sample ordinal is not zero")?; }
-                            for column in &block.columns {
-                                column.payload.validate(payload_position, group.payload_end, false)?;
-                                payload_position = column.payload.end()?;
+                                block.columns[0].payload.validate(payload_position, group.payload_end, false)?;
                             }
                             // Ownership is exact, so it needs the block's key rather than its
                             // coarse identifier. Pruned blocks never load one, and every key this
@@ -907,6 +905,8 @@ impl SamplesFormatReader for SamplesReader {
                             }
                             previous = Some(order); adjacent = true;
                         }
+                        // A validated leaf and every block in it contain payloads.
+                        payload_position = blocks.last().unwrap().columns.last().unwrap().payload.end()?;
                     }
                     // The next group's references name its own key area, so the last loaded block's
                     // exact key is the only thing that can prove a series continues there. It is
