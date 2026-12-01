@@ -9,3 +9,8 @@ Same `7a6675d` binary, six dense plus four sparse IPC SSTs, complete index cover
 | Q09 | 132.46 → 137.58 | 70.70 → 0.14 | 771,178 → 0 |
 
 HTTP warm mean uses ten requests after two warmups. The IPC columns are means across four alternating-order measurements after three warmups. Stage times accumulate across tasks. Across those four warm stage requests Q09's HTTP median rose from 129.18 to 138.68 ms. Q06 was approximately flat and Q07 improved. The preferred server configuration leaves the experimental cache disabled.
+
+A separate 15-second CPU profile completed 111 Q09 requests with the cache off
+and 107 with it on. The native frame pipeline remained the dominant sampled
+category in both profiles. The profile did not isolate a single cause of the
+small end-to-end regression. [Q09 CPU shares](ipc-cache-q09-cpu.md)
