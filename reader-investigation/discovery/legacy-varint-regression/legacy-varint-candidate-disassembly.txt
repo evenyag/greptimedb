@@ -1,0 +1,194 @@
+
+greptime-shuffle-rate-server:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000150c0b00 <<mito2::series_index::columnar::codec::Cursor>::varint>:
+    150c0b00:	55                   	push   %rbp
+    150c0b01:	41 57                	push   %r15
+    150c0b03:	41 56                	push   %r14
+    150c0b05:	41 54                	push   %r12
+    150c0b07:	53                   	push   %rbx
+    150c0b08:	48 81 ec 80 01 00 00 	sub    $0x180,%rsp
+    150c0b0f:	49 89 f6             	mov    %rsi,%r14
+    150c0b12:	48 89 fb             	mov    %rdi,%rbx
+    150c0b15:	48 89 e7             	mov    %rsp,%rdi
+    150c0b18:	e8 53 f3 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0b1d:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0b22:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0b27:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0b2b:	74 1d                	je     150c0b4a <<mito2::series_index::columnar::codec::Cursor>::varint+0x4a>
+    150c0b2d:	48 8d 74 24 02       	lea    0x2(%rsp),%rsi
+    150c0b32:	48 8d 7b 02          	lea    0x2(%rbx),%rdi
+    150c0b36:	ba 7e 01 00 00       	mov    $0x17e,%edx
+    150c0b3b:	ff 15 6f c7 1b 08    	call   *0x81bc76f(%rip)        # 1d27d2b0 <memcpy@GLIBC_2.14>
+    150c0b41:	44 88 23             	mov    %r12b,(%rbx)
+    150c0b44:	40 88 6b 01          	mov    %bpl,0x1(%rbx)
+    150c0b48:	eb 16                	jmp    150c0b60 <<mito2::series_index::columnar::codec::Cursor>::varint+0x60>
+    150c0b4a:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0b4e:	41 89 c7             	mov    %eax,%r15d
+    150c0b51:	41 83 e7 7f          	and    $0x7f,%r15d
+    150c0b55:	84 c0                	test   %al,%al
+    150c0b57:	78 1a                	js     150c0b73 <<mito2::series_index::columnar::codec::Cursor>::varint+0x73>
+    150c0b59:	4c 89 7b 08          	mov    %r15,0x8(%rbx)
+    150c0b5d:	c6 03 ff             	movb   $0xff,(%rbx)
+    150c0b60:	48 89 d8             	mov    %rbx,%rax
+    150c0b63:	48 81 c4 80 01 00 00 	add    $0x180,%rsp
+    150c0b6a:	5b                   	pop    %rbx
+    150c0b6b:	41 5c                	pop    %r12
+    150c0b6d:	41 5e                	pop    %r14
+    150c0b6f:	41 5f                	pop    %r15
+    150c0b71:	5d                   	pop    %rbp
+    150c0b72:	c3                   	ret
+    150c0b73:	48 89 e7             	mov    %rsp,%rdi
+    150c0b76:	4c 89 f6             	mov    %r14,%rsi
+    150c0b79:	e8 f2 f2 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0b7e:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0b83:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0b88:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0b8c:	75 9f                	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0b8e:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0b92:	89 c1                	mov    %eax,%ecx
+    150c0b94:	83 e1 7f             	and    $0x7f,%ecx
+    150c0b97:	c1 e1 07             	shl    $0x7,%ecx
+    150c0b9a:	49 09 cf             	or     %rcx,%r15
+    150c0b9d:	84 c0                	test   %al,%al
+    150c0b9f:	79 b8                	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0ba1:	48 89 e7             	mov    %rsp,%rdi
+    150c0ba4:	4c 89 f6             	mov    %r14,%rsi
+    150c0ba7:	e8 c4 f2 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0bac:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0bb1:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0bb6:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0bba:	0f 85 6d ff ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0bc0:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0bc4:	89 c1                	mov    %eax,%ecx
+    150c0bc6:	83 e1 7f             	and    $0x7f,%ecx
+    150c0bc9:	c1 e1 0e             	shl    $0xe,%ecx
+    150c0bcc:	49 09 cf             	or     %rcx,%r15
+    150c0bcf:	84 c0                	test   %al,%al
+    150c0bd1:	79 86                	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0bd3:	48 89 e7             	mov    %rsp,%rdi
+    150c0bd6:	4c 89 f6             	mov    %r14,%rsi
+    150c0bd9:	e8 92 f2 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0bde:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0be3:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0be8:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0bec:	0f 85 3b ff ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0bf2:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0bf6:	89 c1                	mov    %eax,%ecx
+    150c0bf8:	83 e1 7f             	and    $0x7f,%ecx
+    150c0bfb:	c1 e1 15             	shl    $0x15,%ecx
+    150c0bfe:	49 09 cf             	or     %rcx,%r15
+    150c0c01:	84 c0                	test   %al,%al
+    150c0c03:	0f 89 50 ff ff ff    	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0c09:	48 89 e7             	mov    %rsp,%rdi
+    150c0c0c:	4c 89 f6             	mov    %r14,%rsi
+    150c0c0f:	e8 5c f2 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0c14:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0c19:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0c1e:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0c22:	0f 85 05 ff ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0c28:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0c2c:	89 c1                	mov    %eax,%ecx
+    150c0c2e:	83 e1 7f             	and    $0x7f,%ecx
+    150c0c31:	48 c1 e1 1c          	shl    $0x1c,%rcx
+    150c0c35:	49 09 cf             	or     %rcx,%r15
+    150c0c38:	84 c0                	test   %al,%al
+    150c0c3a:	0f 89 19 ff ff ff    	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0c40:	48 89 e7             	mov    %rsp,%rdi
+    150c0c43:	4c 89 f6             	mov    %r14,%rsi
+    150c0c46:	e8 25 f2 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0c4b:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0c50:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0c55:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0c59:	0f 85 ce fe ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0c5f:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0c63:	89 c1                	mov    %eax,%ecx
+    150c0c65:	83 e1 7f             	and    $0x7f,%ecx
+    150c0c68:	48 c1 e1 23          	shl    $0x23,%rcx
+    150c0c6c:	49 09 cf             	or     %rcx,%r15
+    150c0c6f:	84 c0                	test   %al,%al
+    150c0c71:	0f 89 e2 fe ff ff    	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0c77:	48 89 e7             	mov    %rsp,%rdi
+    150c0c7a:	4c 89 f6             	mov    %r14,%rsi
+    150c0c7d:	e8 ee f1 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0c82:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0c87:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0c8c:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0c90:	0f 85 97 fe ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0c96:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0c9a:	89 c1                	mov    %eax,%ecx
+    150c0c9c:	83 e1 7f             	and    $0x7f,%ecx
+    150c0c9f:	48 c1 e1 2a          	shl    $0x2a,%rcx
+    150c0ca3:	49 09 cf             	or     %rcx,%r15
+    150c0ca6:	84 c0                	test   %al,%al
+    150c0ca8:	0f 89 ab fe ff ff    	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0cae:	48 89 e7             	mov    %rsp,%rdi
+    150c0cb1:	4c 89 f6             	mov    %r14,%rsi
+    150c0cb4:	e8 b7 f1 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0cb9:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0cbe:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0cc3:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0cc7:	0f 85 60 fe ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0ccd:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0cd1:	89 c1                	mov    %eax,%ecx
+    150c0cd3:	83 e1 7f             	and    $0x7f,%ecx
+    150c0cd6:	48 c1 e1 31          	shl    $0x31,%rcx
+    150c0cda:	49 09 cf             	or     %rcx,%r15
+    150c0cdd:	84 c0                	test   %al,%al
+    150c0cdf:	0f 89 74 fe ff ff    	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0ce5:	48 89 e7             	mov    %rsp,%rdi
+    150c0ce8:	4c 89 f6             	mov    %r14,%rsi
+    150c0ceb:	e8 80 f1 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0cf0:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0cf5:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0cfa:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0cfe:	0f 85 29 fe ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0d04:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0d08:	89 c1                	mov    %eax,%ecx
+    150c0d0a:	83 e1 7f             	and    $0x7f,%ecx
+    150c0d0d:	48 c1 e1 38          	shl    $0x38,%rcx
+    150c0d11:	49 09 cf             	or     %rcx,%r15
+    150c0d14:	84 c0                	test   %al,%al
+    150c0d16:	0f 89 3d fe ff ff    	jns    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0d1c:	48 89 e7             	mov    %rsp,%rdi
+    150c0d1f:	4c 89 f6             	mov    %r14,%rsi
+    150c0d22:	e8 49 f1 ff ff       	call   150bfe70 <<mito2::series_index::columnar::codec::Cursor>::u8>
+    150c0d27:	44 0f b6 24 24       	movzbl (%rsp),%r12d
+    150c0d2c:	0f b6 6c 24 01       	movzbl 0x1(%rsp),%ebp
+    150c0d31:	41 80 fc ff          	cmp    $0xff,%r12b
+    150c0d35:	0f 85 f2 fd ff ff    	jne    150c0b2d <<mito2::series_index::columnar::codec::Cursor>::varint+0x2d>
+    150c0d3b:	40 80 fd 01          	cmp    $0x1,%bpl
+    150c0d3f:	77 10                	ja     150c0d51 <<mito2::series_index::columnar::codec::Cursor>::varint+0x251>
+    150c0d41:	40 0f b6 c5          	movzbl %bpl,%eax
+    150c0d45:	48 c1 e0 3f          	shl    $0x3f,%rax
+    150c0d49:	49 09 c7             	or     %rax,%r15
+    150c0d4c:	e9 08 fe ff ff       	jmp    150c0b59 <<mito2::series_index::columnar::codec::Cursor>::varint+0x59>
+    150c0d51:	bf 16 00 00 00       	mov    $0x16,%edi
+    150c0d56:	ff 15 4c c5 1b 08    	call   *0x81bc54c(%rip)        # 1d27d2a8 <_DYNAMIC+0x248>
+    150c0d5c:	48 85 c0             	test   %rax,%rax
+    150c0d5f:	74 55                	je     150c0db6 <<mito2::series_index::columnar::codec::Cursor>::varint+0x2b6>
+    150c0d61:	0f 10 05 56 80 b2 ec 	movups -0x134d7faa(%rip),%xmm0        # 1be8dbe <anon.ea990ce9cbf63150643a091dea64ef41.566.llvm.4931509849115027679+0x1d>
+    150c0d68:	0f 11 00             	movups %xmm0,(%rax)
+    150c0d6b:	48 b9 6f 76 65 72 66 	movabs $0x776f6c667265766f,%rcx
+    150c0d72:	6c 6f 77 
+    150c0d75:	48 89 48 0e          	mov    %rcx,0xe(%rax)
+    150c0d79:	c6 03 14             	movb   $0x14,(%rbx)
+    150c0d7c:	48 8d 0d a5 c6 da eb 	lea    -0x1425395b(%rip),%rcx        # e6d428 <anon.5d9be10e283186e117c6c13f203beee8.133.llvm.5765068888101486192>
+    150c0d83:	48 89 4b 08          	mov    %rcx,0x8(%rbx)
+    150c0d87:	48 c7 43 10 26 00 00 	movq   $0x26,0x10(%rbx)
+    150c0d8e:	00 
+    150c0d8f:	48 b9 bb 00 00 00 06 	movabs $0x6000000bb,%rcx
+    150c0d96:	00 00 00 
+    150c0d99:	48 89 4b 18          	mov    %rcx,0x18(%rbx)
+    150c0d9d:	48 c7 43 20 16 00 00 	movq   $0x16,0x20(%rbx)
+    150c0da4:	00 
+    150c0da5:	48 89 43 28          	mov    %rax,0x28(%rbx)
+    150c0da9:	48 c7 43 30 16 00 00 	movq   $0x16,0x30(%rbx)
+    150c0db0:	00 
+    150c0db1:	e9 aa fd ff ff       	jmp    150c0b60 <<mito2::series_index::columnar::codec::Cursor>::varint+0x60>
+    150c0db6:	bf 01 00 00 00       	mov    $0x1,%edi
+    150c0dbb:	be 16 00 00 00       	mov    $0x16,%esi
+    150c0dc0:	ff 15 c2 c4 1b 08    	call   *0x81bc4c2(%rip)        # 1d27d288 <_DYNAMIC+0x228>
