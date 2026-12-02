@@ -87,7 +87,7 @@ stored length equals its logical length and Zstd-compressed otherwise.
 | --- | --- |
 | Timestamp | 1 constant step, 2 delta of delta |
 | Sequence | 3 constant, 4 delta |
-| Float64 | 5 nullable XOR |
+| Float64 | 5 nullable XOR, 9 byte-shuffled Zstd |
 | Operation | 6 constant, 7 raw |
 | Native histogram | 8 Arrow struct encoded by child |
 
