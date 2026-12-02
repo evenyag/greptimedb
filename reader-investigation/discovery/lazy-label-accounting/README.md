@@ -22,3 +22,20 @@ materializing labels. The five extracted production label tests passed with
 the existing optimized Arrow libraries. The separate Cargo test triggered a
 different feature graph and was stopped as disk headroom fell. An integrated
 nightly build and server timings are pending.
+
+## Nightly replay
+
+The candidate at 0e10fb4 matched all 12 exact result digests. The four
+profiled queries ran in two orders with 20 warm and two fresh-process
+first requests each. All result and decoded float caches were disabled.
+
+The warm geometric mean across the four queries was 1.006× control.
+Q10 improved 2.1%, Q09 and Q11 were 1.3% and 1.1% slower, and Q07 moved
+in opposite directions across the two run orders. For Q11 the sampled
+owned-tag materialization fell from 8.11 to 3.06 CPU ms per request, but
+borrowed sizing used 3.70 CPU ms. Total CPU and request latency did not
+improve overall. Keep the previous verified server as the performance
+reference and evaluate the steady-rate kernel independently.
+
+See [latency results](lazy-label-server-summary.md) and
+[CPU attribution](lazy-label-server-cpu.md).

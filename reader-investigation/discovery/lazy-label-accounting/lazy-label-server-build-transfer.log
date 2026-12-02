@@ -1,0 +1,6 @@
+greptime-lazy-label-server.incoming: OK
+GreptimeDB 
+branch: 
+commit: 0e10fb4917dbd0c41b11529f2fc2f044ee889839
+clean: true
+version: 1.4.0-alpha.0
