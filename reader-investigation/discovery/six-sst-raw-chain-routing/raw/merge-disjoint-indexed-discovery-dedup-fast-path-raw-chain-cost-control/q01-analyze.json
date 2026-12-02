@@ -1,0 +1,43 @@
+{
+  "output": [
+    {
+      "records": {
+        "schema": {
+          "column_schemas": [
+            {
+              "name": "stage",
+              "data_type": "UInt32"
+            },
+            {
+              "name": "node",
+              "data_type": "UInt32"
+            },
+            {
+              "name": "plan",
+              "data_type": "String"
+            }
+          ]
+        },
+        "rows": [
+          [
+            0,
+            0,
+            " FusedSeriesExec metrics=[]\n native_tree=[\n Instant: lookback 300000ms offset 0 on grid 1742550600000/30000x611, metrics=[input_batches: 1, output_batches: 1, input_samples: 620, evaluated_grid_points: 611, output_values: 611, completed_series: 1, self_compute_time_ns: 12us, peak_reserved_bytes: 52.5KiB]\n   Input: raw samples source=0, contiguous, metrics=[input_batches: 1, output_batches: 1, input_samples: 620, output_values: 620, completed_series: 1, self_compute_time_ns: 621ns, peak_reserved_bytes: 17.0KiB]\n ]\n  SeriesRepartitionExec metrics=[]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], metrics={\"partition_0\":{\"regions\":1,\"total_poll_duration\":\"8.525424ms\",\"total_do_get_cost\":\"1.728436ms\",\"ready_time\":\"1.755586ms\",\"first_consume_time\":\"10.28616ms\",\"finish_time\":\"10.409009ms\",\"region_metrics\":[{\"region_id\":\"4398046511104(1024, 0)\",\"poll_duration\":\"8.525424ms\",\"do_get_cost\":\"1.728436ms\",\"total_cost\":\"10.337336ms\"}]}} metrics=[output_rows: 1, greptime_exec_read_cost: 0ns, finish_time: 10ms, first_consume_time: 10ms, ready_time: 1.8ms, ]\n"
+          ],
+          [
+            1,
+            0,
+            " SeriesRepartitionExec metrics=[]\n  RawSeriesSourceExec metrics=[]\n    CooperativeExec metrics=[]\n      SeriesScanExec: source=primary_key, fields=1, partitions=4 metrics=[output_rows: 620, elapsed_compute: 4ns, output_bytes: 0B, build_parts_cost: 4ns, build_reader_cost: 4ns, convert_cost: 4ns, dynamic_filter_cost: 4ns, elapsed_await: 18ms, elapsed_poll: 2.6ms, scan_cost: 4ns, yield_cost: 4ns, ]\n"
+          ],
+          [
+            null,
+            null,
+            "Total rows: 611"
+          ]
+        ],
+        "total_rows": 3
+      }
+    }
+  ],
+  "execution_time_ms": 12
+}
