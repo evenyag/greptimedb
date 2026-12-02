@@ -1,0 +1,4 @@
+1036 5120 0 5120 3128320 3128320 3128320
+table 1036 real sample bit parity passed; kernel cpu-bound serial wall: 20.915 -> 9.861 ms
+1126 10240 0 10240 6256640 6256640 6256640
+table 1126 real sample bit parity passed; kernel cpu-bound serial wall: 42.313 -> 19.925 ms

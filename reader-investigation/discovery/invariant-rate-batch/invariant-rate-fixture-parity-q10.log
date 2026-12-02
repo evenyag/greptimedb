@@ -1,0 +1,2 @@
+1085 3840 0 3840 2346240 2346240 2346240
+table 1085 real sample bit parity passed; kernel cpu-bound serial wall: 17.215 -> 7.446 ms

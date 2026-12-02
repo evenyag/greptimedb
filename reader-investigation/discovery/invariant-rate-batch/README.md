@@ -21,3 +21,24 @@ fixture and the benchmark interval, 30-second step and 5-minute window.
 Eligibility is computed by the probe and has yet to be measured in the server.
 The throughput probe measures the rate kernel only, excluding cursor
 construction, storage, aggregation and output.
+
+## Bit parity and timing with retained values
+
+The extracted production kernel also matched bit-for-bit across all
+11,731,200 evaluation windows from three retained tables. The probe times
+only the kernels and alternates their order by series. The samples come
+from the retained table and are not restricted by the PromQL query's label
+filters. The table names are from the benchmark information-schema capture.
+
+| Table | Metric | Windows | Current kernel | Candidate kernel |
+|---|---|---:|---:|---:|
+| 1036 | container_network_receive_bytes_total | 3,128,320 | 20.915 ms | 9.861 ms |
+| 1085 | kubelet_pleg_relist_duration_seconds_bucket | 2,346,240 | 17.215 ms | 7.446 ms |
+| 1126 | rest_client_requests_total | 6,256,640 | 42.313 ms | 19.925 ms |
+
+All the projected series in these tables were reset-free and qualified for
+steady extrapolation over the benchmark interval. The focused regression
+test at ec84aae also passed against the extracted kernel. It checks exact
+scalar output on a shifted grid, including counter-zero correction, then
+checks fallback with clipped windows and reset metadata. Server results
+and the full crate test suite remain pending.
