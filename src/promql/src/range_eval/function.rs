@@ -446,6 +446,9 @@ pub(crate) fn extrapolated_rate_batch<const IS_COUNTER: bool, const IS_RATE: boo
     batch: &FloatWindows<'_>,
     out: &mut Vec<Option<f64>>,
 ) {
+    if IS_COUNTER && IS_RATE && batch.regular && try_regular_rate_batch(batch, out) {
+        return;
+    }
     out.clear();
     out.reserve(batch.windows.len());
     let rate_unit = batch.range_ms as f64 / 1000.0;
@@ -536,6 +539,55 @@ pub(crate) fn extrapolated_rate_batch<const IS_COUNTER: bool, const IS_RATE: boo
         };
         out.push(Some(increase * factor));
     }
+}
+
+// The regular cursor moves each endpoint by at most one sample per grid step.
+// If both moved once per window, the sample-to-grid geometry is constant.
+fn try_regular_rate_batch(batch: &FloatWindows<'_>, out: &mut Vec<Option<f64>>) -> bool {
+    let Some((first, last)) = batch.windows.first().zip(batch.windows.last()) else {
+        return false;
+    };
+    let shifts = batch.windows.len() - 1;
+    if !batch.resets.is_empty()
+        || first.len() < 2
+        || last.start - first.start != shifts
+        || last.end - first.end != shifts
+    {
+        return false;
+    }
+    out.clear();
+    out.reserve(batch.windows.len());
+    let first_t = batch.timestamps[first.start];
+    let last_t = batch.timestamps[first.end - 1];
+    let eval_t = batch.eval_ts[0];
+    let sampled = last_t.wrapping_sub(first_t);
+    let geometry = ExtrapolationGeometry::new(
+        sampled,
+        sampled,
+        first_t.wrapping_sub(eval_t.wrapping_sub(batch.range_ms)),
+        eval_t.wrapping_sub(last_t),
+        first.len() - 1,
+    );
+    let rate_unit = batch.range_ms as f64 / 1000.0;
+    let factor = geometry.factor(geometry.to_start) / rate_unit;
+    for (&start, &end) in batch.values[first.start..last.start + 1]
+        .iter()
+        .zip(&batch.values[first.end - 1..last.end])
+    {
+        let increase = end - start;
+        let factor = if increase > 0.0 && start >= 0.0 {
+            let zero = geometry.sampled * (start / increase);
+            if zero < geometry.to_start {
+                geometry.factor(zero) / rate_unit
+            } else {
+                factor
+            }
+        } else {
+            factor
+        };
+        out.push(Some(increase * factor));
+    }
+    true
 }
 
 /// The span one window's extrapolation factor is measured over.
@@ -826,6 +878,7 @@ mod tests {
             windows: &windows,
             eval_ts: &eval_ts,
             range_ms: 5_500,
+            regular: false,
         };
         let mut actual = Vec::new();
         extrapolated_rate_batch::<true, true>(&batch, &mut actual);

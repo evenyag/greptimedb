@@ -133,6 +133,8 @@ pub(crate) struct FloatWindows<'a> {
     /// The evaluation timestamp of each window.
     pub eval_ts: &'a [i64],
     pub range_ms: i64,
+    /// The grid and samples share a step and the bounds advance by at most one each point.
+    pub regular: bool,
 }
 
 /// Computes a batch of one field's windows at once, appending one result per window to `out`.
@@ -237,6 +239,7 @@ struct PendingBatch {
     ends: Vec<usize>,
     /// Whether each cursor has been positioned by binary search since the last drain.
     positioned: Vec<bool>,
+    regular: bool,
 }
 
 impl PendingBatch {
@@ -248,6 +251,7 @@ impl PendingBatch {
             columns: vec![Vec::new(); fields],
             ends: vec![0; fields],
             positioned: vec![false; fields],
+            regular: false,
         }
     }
 
@@ -273,6 +277,7 @@ impl PendingBatch {
 
     /// Drops the accumulated points, keeping the allocations.
     fn clear_points(&mut self) {
+        self.regular = false;
         self.indices.clear();
         self.eval_ts.clear();
         for spans in &mut self.spans {
@@ -425,6 +430,7 @@ impl RegularFloatWindows {
     }
 
     fn fill(&mut self, pending: &mut PendingBatch, cursor: &mut usize, grid: &[i64]) {
+        pending.regular = pending.is_empty();
         while *cursor < grid.len() && pending.indices.len() < EVALUATION_BATCH {
             if self.head == self.sample_count {
                 *cursor = grid.len();
@@ -434,6 +440,8 @@ impl RegularFloatWindows {
                 pending.indices.push(*cursor);
                 pending.eval_ts.push(grid[*cursor]);
                 pending.spans[0].push(self.head..self.end);
+            } else {
+                pending.regular = false;
             }
             *cursor += 1;
             self.end = (self.end + 1).min(self.sample_count);
@@ -470,6 +478,7 @@ fn flush_batch(
             windows: &pending.spans[index],
             eval_ts: &pending.eval_ts,
             range_ms,
+            regular: pending.regular,
         };
         kernel(&batch, &mut pending.columns[index]);
     }
