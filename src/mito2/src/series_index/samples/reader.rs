@@ -691,6 +691,22 @@ impl SamplesFormatReader for SamplesReader {
                 }
             }));
         }
+        let scalar_put_field = if allow_scalar_put
+            && matches!(manifest.timestamp.unit, TimestampUnit::Millisecond)
+            && projection.contains(&2)
+            && projection.contains(&3)
+            && projection.contains(&4)
+            && field_ids.len() == 1
+        {
+            manifest
+                .fields
+                .iter()
+                .find(|field| field_ids.contains(&field.column_id) && !field.is_histogram())
+                .map(|field| field.column_id)
+        } else {
+            None
+        };
+
         Ok(Box::pin(async_stream::try_stream! {
             let mut metrics = ColumnarReadMetrics::default();
             if empty { return; }
@@ -926,7 +942,7 @@ impl SamplesFormatReader for SamplesReader {
                                     metrics.dense_blocks.sample_payload_rows += u64::from(block.rows);
                                 }
                                 metrics.dense_blocks.decoded_rows += u64::from(block.rows);
-                                read_block(&payload, block, &manifest, &request, allow_scalar_put, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
+                                read_block(&payload, block, &manifest, &request, scalar_put_field, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
                                     .map(|(batch, reservation)| (batch, reservation, key))
                             } else { None };
                             // Release scratch buffers before yielding the block. The selected
@@ -1821,7 +1837,7 @@ async fn read_block(
     block: &Block,
     manifest: &Manifest,
     request: &SamplesReadRequest,
-    allow_scalar_put: bool,
+    scalar_put_field: Option<u32>,
     buffers_consumer: Option<&MemoryConsumer>,
     projection: &[usize],
     field_ids: &HashSet<u32>,
@@ -2007,25 +2023,15 @@ async fn read_block(
         }
     }
     let decode_started = Instant::now();
-    if allow_scalar_put
-        && matches!(manifest.timestamp.unit, TimestampUnit::Millisecond)
+    if let Some(field) = scalar_put_field
         && block.columns[0].payload.encoding == 1
         && (block.max > block.min || block.rows == 1)
         && block.columns[1].payload.encoding == 3
         && block.columns[2].payload.encoding == 6
-        && projection.contains(&2)
-        && projection.contains(&3)
-        && projection.contains(&4)
-        && field_ids.len() == 1
-        && let Some(field) = manifest
-            .fields
-            .iter()
-            .find(|field| field_ids.contains(&field.column_id))
-        && !field.is_histogram()
         && let Some(value) = block
             .columns
             .iter()
-            .find(|c| c.role == 4 && c.id == field.column_id && c.nulls == 0)
+            .find(|column| column.role == 4 && column.id == field && column.nulls == 0)
     {
         let column_bytes = |offset| {
             if borrow_prefetched {
