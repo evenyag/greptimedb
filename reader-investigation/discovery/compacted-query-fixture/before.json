@@ -1,0 +1,65 @@
+{
+  "0870980e-ed29-4c55-8b4e-0ec38729dbfa": {
+    "version": 1,
+    "format": "columnar-samples",
+    "parts": 1,
+    "samples_bytes": 253867897,
+    "series_bytes": 0
+  },
+  "3cba787f-7b20-46c8-a214-b7dabab06774": {
+    "version": 1,
+    "format": "columnar-samples",
+    "parts": 1,
+    "samples_bytes": 342880497,
+    "series_bytes": 0
+  },
+  "50a70e50-21a1-4137-a8c8-431646f281c6": {
+    "version": 1,
+    "format": "columnar-series",
+    "parts": 1,
+    "samples_bytes": 0,
+    "series_bytes": 3915865
+  },
+  "60179236-338b-4eb1-a551-812d47484a62": {
+    "version": 1,
+    "format": "columnar-samples",
+    "parts": 1,
+    "samples_bytes": 373635208,
+    "series_bytes": 0
+  },
+  "b234547b-fe0e-45e2-816b-5e0567560103": {
+    "version": 1,
+    "format": "columnar-series",
+    "parts": 1,
+    "samples_bytes": 0,
+    "series_bytes": 3923961
+  },
+  "bb9ba126-bf0b-490b-ba85-1a11137b90ae": {
+    "version": 1,
+    "format": "columnar-samples",
+    "parts": 1,
+    "samples_bytes": 358653546,
+    "series_bytes": 0
+  },
+  "dbe588f0-ea45-4552-8276-91a08e27a92f": {
+    "version": 1,
+    "format": "columnar-series",
+    "parts": 1,
+    "samples_bytes": 0,
+    "series_bytes": 3923709
+  },
+  "df0d9e73-a38d-4f32-8de4-03c82b46f0d6": {
+    "version": 1,
+    "format": "columnar-samples",
+    "parts": 1,
+    "samples_bytes": 393981456,
+    "series_bytes": 0
+  },
+  "ff511f5a-3bcb-4a64-a270-5f8619fb95aa": {
+    "version": 1,
+    "format": "columnar-samples",
+    "parts": 1,
+    "samples_bytes": 258806580,
+    "series_bytes": 0
+  }
+}

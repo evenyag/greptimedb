@@ -1,0 +1,34 @@
+| Fixture | Table | Column role | Encoding | Compression | Blocks |
+|---|---:|---:|---:|---:|---:|
+| value-sequences-constant-fixture | 1036 | 1 | 1 | 0 | 30720 |
+| value-sequences-constant-fixture | 1036 | 2 | 3 | 0 | 30720 |
+| value-sequences-constant-fixture | 1036 | 3 | 6 | 0 | 30720 |
+| value-sequences-constant-fixture | 1036 | 4 | 9 | 0 | 30720 |
+| value-sequences-constant-fixture | 1038 | 1 | 1 | 0 | 15360 |
+| value-sequences-constant-fixture | 1038 | 2 | 3 | 0 | 15360 |
+| value-sequences-constant-fixture | 1038 | 3 | 6 | 0 | 15360 |
+| value-sequences-constant-fixture | 1038 | 4 | 5 | 0 | 15360 |
+| value-sequences-constant-fixture | 1085 | 1 | 1 | 0 | 23040 |
+| value-sequences-constant-fixture | 1085 | 2 | 3 | 0 | 23040 |
+| value-sequences-constant-fixture | 1085 | 3 | 6 | 0 | 23040 |
+| value-sequences-constant-fixture | 1085 | 4 | 9 | 0 | 23040 |
+| value-sequences-constant-fixture | 1126 | 1 | 1 | 0 | 61440 |
+| value-sequences-constant-fixture | 1126 | 2 | 3 | 0 | 61440 |
+| value-sequences-constant-fixture | 1126 | 3 | 6 | 0 | 61440 |
+| value-sequences-constant-fixture | 1126 | 4 | 9 | 0 | 61440 |
+| dense-sum-compacted-query-fixture | 1036 | 1 | 1 | 0 | 5120 |
+| dense-sum-compacted-query-fixture | 1036 | 2 | 4 | 1 | 5120 |
+| dense-sum-compacted-query-fixture | 1036 | 3 | 6 | 0 | 5120 |
+| dense-sum-compacted-query-fixture | 1036 | 4 | 5 | 1 | 5120 |
+| dense-sum-compacted-query-fixture | 1038 | 1 | 1 | 0 | 2560 |
+| dense-sum-compacted-query-fixture | 1038 | 2 | 4 | 1 | 2560 |
+| dense-sum-compacted-query-fixture | 1038 | 3 | 6 | 0 | 2560 |
+| dense-sum-compacted-query-fixture | 1038 | 4 | 5 | 1 | 2560 |
+| dense-sum-compacted-query-fixture | 1085 | 1 | 1 | 0 | 3840 |
+| dense-sum-compacted-query-fixture | 1085 | 2 | 4 | 1 | 3840 |
+| dense-sum-compacted-query-fixture | 1085 | 3 | 6 | 0 | 3840 |
+| dense-sum-compacted-query-fixture | 1085 | 4 | 5 | 1 | 3840 |
+| dense-sum-compacted-query-fixture | 1126 | 1 | 1 | 0 | 10240 |
+| dense-sum-compacted-query-fixture | 1126 | 2 | 4 | 1 | 10240 |
+| dense-sum-compacted-query-fixture | 1126 | 3 | 6 | 0 | 10240 |
+| dense-sum-compacted-query-fixture | 1126 | 4 | 5 | 1 | 10240 |

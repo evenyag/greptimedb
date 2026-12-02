@@ -1,0 +1,27 @@
+{
+  "statement": "ADMIN COMPACT_TABLE('greptime_physical_table', 'strict_window', '86400')",
+  "elapsed_seconds": 78.6634596560034,
+  "response": {
+    "output": [
+      {
+        "records": {
+          "schema": {
+            "column_schemas": [
+              {
+                "name": "ADMIN COMPACT_TABLE('greptime_physical_table', 'strict_window', '86400')",
+                "data_type": "UInt64"
+              }
+            ]
+          },
+          "rows": [
+            [
+              0
+            ]
+          ],
+          "total_rows": 1
+        }
+      }
+    ],
+    "execution_time_ms": 78644
+  }
+}
