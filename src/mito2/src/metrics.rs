@@ -834,6 +834,19 @@ pub(crate) struct ColumnarReadMetrics {
     pub(crate) counts: std::collections::BTreeMap<&'static str, u64>,
     pub(crate) bytes: std::collections::BTreeMap<&'static str, u64>,
     elapsed: std::collections::BTreeMap<&'static str, Duration>,
+    pub(crate) dense_blocks: DenseBlockReadCounters,
+}
+
+#[derive(Default)]
+pub(crate) struct DenseBlockReadCounters {
+    pub(crate) blocks: u64,
+    pub(crate) key_only_blocks: u64,
+    pub(crate) key_only_rows: u64,
+    pub(crate) sample_payload_rows: u64,
+    pub(crate) decoded_rows: u64,
+    pub(crate) scalar_put_blocks: u64,
+    pub(crate) batches: u64,
+    pub(crate) output_rows: u64,
 }
 
 /// Records a stage's elapsed time even when an awaited operation fails or is cancelled.
@@ -885,6 +898,21 @@ impl Drop for ColumnarReadMetrics {
             COLUMNAR_READ_COUNT
                 .with_label_values(&[kind])
                 .inc_by(*count);
+        }
+        let dense = &self.dense_blocks;
+        for (kind, count) in [
+            ("blocks", dense.blocks),
+            ("key_only_blocks", dense.key_only_blocks),
+            ("key_only_rows", dense.key_only_rows),
+            ("sample_payload_rows", dense.sample_payload_rows),
+            ("decoded_rows", dense.decoded_rows),
+            ("sample_scalar_put_blocks", dense.scalar_put_blocks),
+            ("batches", dense.batches),
+            ("output_rows", dense.output_rows),
+        ] {
+            if count != 0 {
+                COLUMNAR_READ_COUNT.with_label_values(&[kind]).inc_by(count);
+            }
         }
         for (kind, bytes) in &self.bytes {
             COLUMNAR_READ_BYTES

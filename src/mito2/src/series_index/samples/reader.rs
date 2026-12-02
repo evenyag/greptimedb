@@ -915,17 +915,17 @@ impl SamplesFormatReader for SamplesReader {
                                     drop(std::mem::take(&mut prefetched));
                                     prefetched = prefetch_blocks(&payload, blocks, &selected_blocks, block_index, &field_ids, &request, &projection, borrow_pages, scratch.prefetch_boundary_columns, &mut metrics).await?;
                                 }
-                                *metrics.counts.entry("blocks").or_default() += 1;
+                                metrics.dense_blocks.blocks += 1;
                                 let key_only_block = projection.is_empty()
                                     && request.start.is_none_or(|start| start <= block.min)
                                     && request.end.is_none_or(|end| end > block.max);
                                 if key_only_block {
-                                    *metrics.counts.entry("key_only_blocks").or_default() += 1;
-                                    *metrics.counts.entry("key_only_rows").or_default() += u64::from(block.rows);
+                                    metrics.dense_blocks.key_only_blocks += 1;
+                                    metrics.dense_blocks.key_only_rows += u64::from(block.rows);
                                 } else {
-                                    *metrics.counts.entry("sample_payload_rows").or_default() += u64::from(block.rows);
+                                    metrics.dense_blocks.sample_payload_rows += u64::from(block.rows);
                                 }
-                                *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
+                                metrics.dense_blocks.decoded_rows += u64::from(block.rows);
                                 read_block(&payload, block, &manifest, &request, allow_scalar_put, buffers_consumer.as_ref(), &projection, &field_ids, projected.clone(), &mut prefetched, &mut scratch, &mut decoder, &mut metrics).await?
                                     .map(|(batch, reservation)| (batch, reservation, key))
                             } else { None };
@@ -934,7 +934,7 @@ impl SamplesFormatReader for SamplesReader {
                             scratch.release();
                             if let Some((batch, _reservation, key)) = batch {
                                 let key = key.clone();
-                                *metrics.counts.entry("batches").or_default() += 1;
+                                metrics.dense_blocks.batches += 1;
                                 let (samples, rows) = match batch {
                                     DecodedBlock::Arrow(batch) => {
                                         let rows = batch.num_rows();
@@ -945,7 +945,7 @@ impl SamplesFormatReader for SamplesReader {
                                         (MergeSamples::ScalarPut { key, block }, rows)
                                     }
                                 };
-                                *metrics.counts.entry("output_rows").or_default() += rows as u64;
+                                metrics.dense_blocks.output_rows += rows as u64;
                                 yield samples;
                             }
                             previous = Some(order); adjacent = true;
@@ -2076,10 +2076,7 @@ async fn read_block(
                 sequence,
             };
             metrics.add_elapsed("columnar_decode", decode_started.elapsed());
-            *metrics
-                .counts
-                .entry("sample_scalar_put_blocks")
-                .or_default() += 1;
+            metrics.dense_blocks.scalar_put_blocks += 1;
             return Ok(Some((DecodedBlock::ScalarPut(block), reservation)));
         }
     }
