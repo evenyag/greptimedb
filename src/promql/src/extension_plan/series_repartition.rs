@@ -2292,7 +2292,8 @@ async fn read_raw_chains(
     read_ahead: &MemoryReservation,
 ) -> Stop {
     loop {
-        let mut chain: Vec<(RawSeriesChunk, MemoryReservation)> = Vec::new();
+        let mut chain = Vec::new();
+        let mut charge = read_ahead.new_empty();
         let mut destination: Option<usize> = None;
         let mut discarding = false;
         loop {
@@ -2300,7 +2301,7 @@ async fn read_raw_chains(
             let next = match (destination, discarding) {
                 (Some(output), false) if !chain.is_empty() => tokio::select! {
                     biased;
-                    _ = senders[output].closed() => { chain.clear(); discarding = true; continue; }
+                    _ = senders[output].closed() => { chain.clear(); charge.free(); discarding = true; continue; }
                     item = stream.next() => item,
                 },
                 _ => stream.next().await,
@@ -2327,6 +2328,7 @@ async fn read_raw_chains(
                     let final_chunk = chunk.is_last;
                     if senders[output].is_closed() {
                         chain.clear();
+                        charge.free();
                         discarding = true;
                         if final_chunk {
                             break;
@@ -2339,7 +2341,6 @@ async fn read_raw_chains(
                         }
                         continue;
                     }
-                    let charge = read_ahead.new_empty();
                     let bytes = match raw_chunk_slice_bytes(&chunk) {
                         Ok(bytes) => bytes,
                         Err(error) => return Stop::Failed(Arc::new(error)),
@@ -2347,7 +2348,7 @@ async fn read_raw_chains(
                     if let Err(error) = charge.try_grow(bytes) {
                         return Stop::Failed(Arc::new(error));
                     }
-                    chain.push((chunk, charge));
+                    chain.push(chunk);
                     if final_chunk {
                         break;
                     }
@@ -2379,7 +2380,7 @@ async fn read_raw_chains(
             if senders[output]
                 .send(Queued::Chain {
                     input: partition,
-                    chain: RoutedChain::Raw(chain),
+                    chain: RoutedChain::Raw(chain, charge),
                     _metadata: metadata,
                 })
                 .is_err()
@@ -2474,7 +2475,7 @@ enum RoutedInput {
 
 enum RoutedChain {
     Evaluated(Vec<(Series, bool, MemoryReservation)>),
-    Raw(Vec<(RawSeriesChunk, MemoryReservation)>),
+    Raw(Vec<RawSeriesChunk>, MemoryReservation),
 }
 
 /// What one output queue carries: a whole chain and its memory charge.
@@ -2665,7 +2666,11 @@ fn raw_chunk_slice_bytes(chunk: &RawSeriesChunk) -> DataFusionResult<usize> {
     let mut fields_bytes = 0usize;
     for segment in field_segments(&chunk.fields) {
         let field_bytes = match segment.dense() {
-            Some(DenseSamplesRef::Float(values)) => values.to_data().get_slice_memory_size()?,
+            Some(DenseSamplesRef::Float(values)) => {
+                // Arrow charges fixed-width slices by logical values and validity bits.
+                values.values().len() * std::mem::size_of::<f64>()
+                    + values.nulls().map_or(0, |_| values.len().div_ceil(8))
+            }
             Some(DenseSamplesRef::Histogram(histograms)) => histograms
                 .indices()
                 .to_data()
@@ -3239,11 +3244,11 @@ impl Stream for RepartitionStream {
                             let key = exact_identity(&first.0);
                             (OwnerKey::Evaluated(key), RoutedChain::Evaluated(chain))
                         }
-                        RoutedChain::Raw(chain) => {
+                        RoutedChain::Raw(chain, charge) => {
                             let Some(first) = chain.first() else {
                                 continue;
                             };
-                            let key = raw_identity(&first.0);
+                            let key = raw_identity(first);
                             if let OwnerKey::Raw(raw_key) = &key
                                 && this.ordering == SeriesOrdering::KeyThenTime
                             {
@@ -3252,7 +3257,7 @@ impl Stream for RepartitionStream {
                                     *last = Some(raw_key.clone());
                                 }
                             }
-                            (key, RoutedChain::Raw(chain))
+                            (key, RoutedChain::Raw(chain, charge))
                         }
                     };
                     // One tree search answers all three questions a message asks of the identity
@@ -3329,11 +3334,9 @@ impl Stream for RepartitionStream {
                                         group.charges.push(charge);
                                     }
                                 }
-                                RoutedChain::Raw(chain) => {
-                                    for (chunk, charge) in chain {
-                                        group.raw_chunks.push(chunk);
-                                        group.charges.push(charge);
-                                    }
+                                RoutedChain::Raw(chain, charge) => {
+                                    group.raw_chunks.extend(chain);
+                                    group.charges.push(charge);
                                 }
                             }
                         }
