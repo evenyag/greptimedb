@@ -19,3 +19,16 @@ versions outside the compaction input. In the four-table descriptor audit,
 compacted sequences use compressed delta encoding and Q10/Q11 values
 change from uncompressed linear encoding to compressed encoding 5.
 The output therefore changes both the number of blocks and decode work.
+
+## Warm decode subtimers
+
+| Query | Fixture | Total decode | Timestamp numbers | Sequence numbers | Operation values | Float numbers |
+|---|---|---:|---:|---:|---:|---:|
+| Q10 | Original | 30.18 | 5.11 | — | — | 5.86 |
+| Q10 | Compacted | 105.69 | 2.59 | 13.93 | 0.41 | 26.85 |
+| Q11 | Original | 43.59 | 6.52 | — | — | 11.11 |
+| Q11 | Compacted | 149.69 | 4.07 | 20.91 | 0.59 | 47.30 |
+
+The instrumented runs used one warm observation after three warmups.
+The number timers cover the inner decoders. Compressed payload preparation,
+checksumming, and remaining decode work are outside those inner timers.

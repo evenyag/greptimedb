@@ -1,0 +1,107 @@
+{
+  "month": "2025_03",
+  "index_parts": [
+    "18ECDBC9BBF4B258",
+    "18ECDBC9BBF4B259",
+    "18ECDBC9BBF4B25A",
+    "18ECDBC9BBF4B25B",
+    "18ECDBC9BBF4B25C"
+  ],
+  "sample_parts": {
+    "Small": {
+      "18ECDBC9BBF850BE": {
+        "RowsCount": 69679,
+        "BlocksCount": 69679,
+        "MinTimestamp": 1742556330000,
+        "MaxTimestamp": 1742556330000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF8513F": {
+        "RowsCount": 470327,
+        "BlocksCount": 368452,
+        "MinTimestamp": 1742567880000,
+        "MaxTimestamp": 1742567970000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85140": {
+        "RowsCount": 1969301,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742567940000,
+        "MaxTimestamp": 1742568120000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85141": {
+        "RowsCount": 1223334,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568090000,
+        "MaxTimestamp": 1742568180000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85142": {
+        "RowsCount": 373320,
+        "BlocksCount": 336025,
+        "MinTimestamp": 1742568180000,
+        "MaxTimestamp": 1742568210000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85143": {
+        "RowsCount": 1300000,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568210000,
+        "MaxTimestamp": 1742568300000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85144": {
+        "RowsCount": 1734078,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568300000,
+        "MaxTimestamp": 1742568450000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85145": {
+        "RowsCount": 1398096,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568450000,
+        "MaxTimestamp": 1742568540000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85146": {
+        "RowsCount": 1167826,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568540000,
+        "MaxTimestamp": 1742568630000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85147": {
+        "RowsCount": 1398096,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568630000,
+        "MaxTimestamp": 1742568720000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF85148": {
+        "RowsCount": 2601904,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742568720000,
+        "MaxTimestamp": 1742568930000,
+        "MinDedupInterval": 0
+      }
+    },
+    "Big": {
+      "18ECDBC9BBF850E0": {
+        "RowsCount": 109089334,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742550300000,
+        "MaxTimestamp": 1742559570000,
+        "MinDedupInterval": 0
+      },
+      "18ECDBC9BBF8513E": {
+        "RowsCount": 129804705,
+        "BlocksCount": 406610,
+        "MinTimestamp": 1742553360000,
+        "MaxTimestamp": 1742567940000,
+        "MinDedupInterval": 0
+      }
+    }
+  }
+}
