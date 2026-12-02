@@ -1,0 +1,6 @@
+greptime-dense-reader-next-server.incoming: OK
+GreptimeDB 
+branch: 
+commit: 02f8fb7e0c2ad6bfe1231b08bc4f6c8cdd84b0af
+clean: true
+version: 1.4.0-alpha.0

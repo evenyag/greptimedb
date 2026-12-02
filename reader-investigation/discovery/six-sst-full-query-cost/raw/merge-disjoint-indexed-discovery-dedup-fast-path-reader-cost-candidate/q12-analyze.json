@@ -1,0 +1,43 @@
+{
+  "output": [
+    {
+      "records": {
+        "schema": {
+          "column_schemas": [
+            {
+              "name": "stage",
+              "data_type": "UInt32"
+            },
+            {
+              "name": "node",
+              "data_type": "UInt32"
+            },
+            {
+              "name": "plan",
+              "data_type": "String"
+            }
+          ]
+        },
+        "rows": [
+          [
+            0,
+            0,
+            " FusedSeriesExec metrics=[]\n native_tree=[\n Aggregate: sum without [instance, node] complete, metrics=[input_batches: 16, output_batches: 1, input_samples: 611, evaluated_grid_points: 611, output_values: 611, completed_series: 1, self_compute_time_ns: 103us, peak_reserved_bytes: 35.4KiB]\n   Vector: topk 1 by [], metrics=[input_batches: 16, output_batches: 16, input_samples: 9776, evaluated_grid_points: 611, output_values: 611, completed_series: 16, self_compute_time_ns: 529us, peak_reserved_bytes: 597.2KiB]\n     Input: evaluated samples source=0, contiguous, metrics=[input_batches: 16, output_batches: 16, input_samples: 9776, evaluated_grid_points: 9776, output_values: 9776, completed_series: 16, self_compute_time_ns: 962ns, peak_reserved_bytes: 67.2KiB]\n ]\n  CooperativeExec metrics=[]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], metrics={\"partition_0\":{\"regions\":1,\"total_poll_duration\":\"15.016759ms\",\"total_do_get_cost\":\"1.851877ms\",\"ready_time\":\"1.873226ms\",\"first_consume_time\":\"15.010659ms\",\"finish_time\":\"17.066987ms\",\"region_metrics\":[{\"region_id\":\"4398046511104(1024, 0)\",\"poll_duration\":\"15.016759ms\",\"do_get_cost\":\"1.851877ms\",\"total_cost\":\"17.010061ms\"}]}} metrics=[output_rows: 16, greptime_exec_read_cost: 0ns, finish_time: 17ms, first_consume_time: 15ms, ready_time: 1.9ms, ]\n"
+          ],
+          [
+            1,
+            0,
+            " SeriesRepartitionExec metrics=[]\n  FusedSeriesExec: (output: series_frame) metrics=[]\n  native_tree=[\n  Instant: lookback 300000ms offset 0 on grid 1742550600000/30000x611, metrics=[input_batches: 16, output_batches: 16, input_samples: 9920, evaluated_grid_points: 9776, output_values: 9776, completed_series: 16, self_compute_time_ns: 186us, peak_reserved_bytes: 53.2KiB]\n    Input: raw samples source=0, contiguous, metrics=[input_batches: 16, output_batches: 16, input_samples: 9920, output_values: 9920, completed_series: 16, self_compute_time_ns: 2.2us, peak_reserved_bytes: 17.6KiB]\n  ]\n    CooperativeExec metrics=[]\n      SeriesScanExec: source=primary_key, fields=1, partitions=4 metrics=[output_rows: 9920, elapsed_compute: 4ns, output_bytes: 0B, build_parts_cost: 4ns, build_reader_cost: 4ns, convert_cost: 4ns, dynamic_filter_cost: 4ns, elapsed_await: 52ms, elapsed_poll: 7.9ms, scan_cost: 4ns, yield_cost: 4ns, ]\n"
+          ],
+          [
+            null,
+            null,
+            "Total rows: 611"
+          ]
+        ],
+        "total_rows": 3
+      }
+    }
+  ],
+  "execution_time_ms": 20
+}

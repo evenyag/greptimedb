@@ -1,0 +1,348 @@
+{
+  "output": [
+    {
+      "records": {
+        "schema": {
+          "column_schemas": [
+            {
+              "name": "plan_type",
+              "data_type": "String"
+            },
+            {
+              "name": "plan",
+              "data_type": "String"
+            }
+          ]
+        },
+        "rows": [
+          [
+            "initial_logical_plan",
+            "FusedSeries\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  FusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n    TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, node, pod, prometheus, prometheus_replica, replica, container], partial_filters=[greptime_physical_table.__table_id = UInt32(1124), cluster = Utf8(\"eks-us-east-1-qa1\"), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]\n  FusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n    TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, prometheus, prometheus_replica, replica], partial_filters=[greptime_physical_table.__table_id = UInt32(1095), cluster = Utf8(\"eks-us-east-1-qa1\"), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]"
+          ],
+          [
+            "logical_plan after apply_function_rewrites",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after count_wildcard_to_time_index_rule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after StringNormalizationRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after TranscribeAtatRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after resolve_grouping_function",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after type_coercion",
+            "FusedSeries\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  FusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n    TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, node, pod, prometheus, prometheus_replica, replica, container], partial_filters=[greptime_physical_table.__table_id = UInt32(1124), cluster = CAST(Utf8(\"eks-us-east-1-qa1\") AS Dictionary(UInt32, Utf8)), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]\n  FusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n    TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, prometheus, prometheus_replica, replica], partial_filters=[greptime_physical_table.__table_id = UInt32(1095), cluster = CAST(Utf8(\"eks-us-east-1-qa1\") AS Dictionary(UInt32, Utf8)), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]"
+          ],
+          [
+            "logical_plan after ConstNormalizationRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after DistPlannerAnalyzer",
+            "FusedSeries\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  MergeScan [is_placeholder=false, remote_input=[\nFusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n  TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, node, pod, prometheus, prometheus_replica, replica, container], partial_filters=[greptime_physical_table.__table_id = UInt32(1124), cluster = Utf8(\"eks-us-east-1-qa1\"), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]\n]]\n  MergeScan [is_placeholder=false, remote_input=[\nFusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n  TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, prometheus, prometheus_replica, replica], partial_filters=[greptime_physical_table.__table_id = UInt32(1095), cluster = Utf8(\"eks-us-east-1-qa1\"), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]\n]]"
+          ],
+          [
+            "logical_plan after JsonSchemaConcretizeRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after FixStateUdafOrderingAnalyzer",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after expr_depth",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "analyzed_logical_plan",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after rewrite_set_comparison",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after optimize_unions",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after unions_to_filter",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after simplify_expressions",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after replace_distinct_aggregate",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_join",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after decorrelate_predicate_subquery",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after scalar_subquery_to_join",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after decorrelate_lateral_join",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after extract_equijoin_predicate",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_duplicated_expr",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_filter",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_cross_join",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_limit",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after propagate_empty_relation",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after filter_null_join_keys",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_outer_join",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after push_down_limit",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after infer_aggregate_input_bounds",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after push_down_filter",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after single_distinct_aggregation_to_group_by",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after eliminate_group_by_constant",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after common_sub_expression_eliminate",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after extract_leaf_expressions",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after push_down_leaf_projections",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after optimize_projections",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after merge_scan_projection",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after ScanHintRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after JsonTypeConcretizeRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan after factorized_join_agg_rewrite",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "logical_plan",
+            "FusedSeries\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  MergeScan [is_placeholder=false, remote_input=[\nFusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n  TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, node, pod, prometheus, prometheus_replica, replica, container], partial_filters=[greptime_physical_table.__table_id = UInt32(1124), cluster = Utf8(\"eks-us-east-1-qa1\"), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]\n]]\n  MergeScan [is_placeholder=false, remote_input=[\nFusedSeries: (output: series_frame)\nnative_tree=[\nInstant: lookback 300000ms offset 0 on grid 1742550600000/30000x611\n  Input: raw samples source=0, contiguous\n]\n  TableScan: greptime_physical_table projection=[greptime_value, greptime_timestamp, __table_id, __tsid, cluster, env, holiday, namespace, prometheus, prometheus_replica, replica], partial_filters=[greptime_physical_table.__table_id = UInt32(1095), cluster = Utf8(\"eks-us-east-1-qa1\"), greptime_timestamp > TimestampMillisecond(1742550300000, None) AND greptime_timestamp <= TimestampMillisecond(1742568900000, None)]\n]]"
+          ],
+          [
+            "initial_physical_plan",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  MergeScanExec: peers=[4398046511104(1024, 0), ]\n  MergeScanExec: peers=[4398046511104(1024, 0), ]\n"
+          ],
+          [
+            "initial_physical_plan_with_stats",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n], statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:)]]\n  MergeScanExec: peers=[4398046511104(1024, 0), ], statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:),(Col[4]:),(Col[5]:)]]\n  MergeScanExec: peers=[4398046511104(1024, 0), ], statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:),(Col[4]:),(Col[5]:)]]\n"
+          ],
+          [
+            "initial_physical_plan_with_schema",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n], schema=[greptime_timestamp:Timestamp(ms), sum by (namespace) (max by (cluster, namespace, pod, container) (node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m{cluster=\"eks-us-east-1-qa1\"})) / sum by (namespace) (namespace_cpu:kube_pod_container_resource_requests:sum{cluster=\"eks-us-east-1-qa1\"}):Float64;N, namespace:Utf8;N, __name__:Utf8;N]\n  MergeScanExec: peers=[4398046511104(1024, 0), ], schema=[read_key:Binary;N, is_last:Boolean, time:Struct(\"spans\": non-null List(non-null Struct(\"start\": non-null UInt64, \"len\": non-null UInt64))), fields:Struct(\"greptime_value\": non-null Struct(\"float_values\": List(Float64), \"histogram\": Struct(\"indices\": non-null List(UInt32), \"table\": non-null List(non-null Struct(\"schema\": non-null Int32, \"zero_threshold\": non-null Float64, \"sum\": non-null Float64, \"count\": non-null Float64, \"zero_count\": non-null Float64, \"reset_hint\": non-null Int32, \"start_timestamp\": Int64, \"custom_values\": non-null List(non-null Float64), \"positive_span_offsets\": non-null List(non-null Int32), \"positive_span_lengths\": non-null List(non-null Int32), \"positive_buckets\": non-null List(non-null Float64), \"negative_span_offsets\": non-null List(non-null Int32), \"negative_span_lengths\": non-null List(non-null Int32), \"negative_buckets\": non-null List(non-null Float64)))))), name:Utf8;N, labels:List(non-null Struct(\"name\": non-null Utf8, \"value\": non-null Utf8))]\n  MergeScanExec: peers=[4398046511104(1024, 0), ], schema=[read_key:Binary;N, is_last:Boolean, time:Struct(\"spans\": non-null List(non-null Struct(\"start\": non-null UInt64, \"len\": non-null UInt64))), fields:Struct(\"greptime_value\": non-null Struct(\"float_values\": List(Float64), \"histogram\": Struct(\"indices\": non-null List(UInt32), \"table\": non-null List(non-null Struct(\"schema\": non-null Int32, \"zero_threshold\": non-null Float64, \"sum\": non-null Float64, \"count\": non-null Float64, \"zero_count\": non-null Float64, \"reset_hint\": non-null Int32, \"start_timestamp\": Int64, \"custom_values\": non-null List(non-null Float64), \"positive_span_offsets\": non-null List(non-null Int32), \"positive_span_lengths\": non-null List(non-null Int32), \"positive_buckets\": non-null List(non-null Float64), \"negative_span_offsets\": non-null List(non-null Int32), \"negative_span_lengths\": non-null List(non-null Int32), \"negative_buckets\": non-null List(non-null Float64)))))), name:Utf8;N, labels:List(non-null Struct(\"name\": non-null Utf8, \"value\": non-null Utf8))]\n"
+          ],
+          [
+            "physical_plan after OutputRequirements",
+            "OutputRequirementExec: order_by=[], dist_by=Unspecified\n  FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n    MergeScanExec: peers=[4398046511104(1024, 0), ]\n    MergeScanExec: peers=[4398046511104(1024, 0), ]\n"
+          ],
+          [
+            "physical_plan after aggregate_statistics",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after join_selection",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after LimitedDistinctAggregation",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after FilterPushdown",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after parallelize_scan",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after PromqlTsidNarrowJoin",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after EnforceSorting",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after WindowTopN",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after EnsureRequirements",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after CombinePartialFinalAggregate",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after OptimizeAggregateOrder",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after ProjectionPushdown",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after OutputRequirements",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  MergeScanExec: peers=[4398046511104(1024, 0), ]\n  MergeScanExec: peers=[4398046511104(1024, 0), ]\n"
+          ],
+          [
+            "physical_plan after LimitAggregation",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after LimitPushPastWindows",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after HashJoinBuffering",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after LimitPushdown",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after TopKRepartition",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after ProjectionPushdown",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after PushdownSort",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after EnsureCooperative",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  CooperativeExec\n    MergeScanExec: peers=[4398046511104(1024, 0), ]\n  CooperativeExec\n    MergeScanExec: peers=[4398046511104(1024, 0), ]\n"
+          ],
+          [
+            "physical_plan after FilterPushdown(Post)",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after WindowedSortRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after MatchesConstantTerm",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after EnsureGlobalLimitForFetch",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after TopKFilterBatchSize",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after GlobalTopKOverFilteredScan",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after RemoveDuplicateRule",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after SeriesFrameOutput",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan after SanityCheckPlan",
+            "SAME TEXT AS ABOVE"
+          ],
+          [
+            "physical_plan",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n]\n  CooperativeExec\n    MergeScanExec: peers=[4398046511104(1024, 0), ]\n  CooperativeExec\n    MergeScanExec: peers=[4398046511104(1024, 0), ]\n"
+          ],
+          [
+            "physical_plan_with_stats",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n], statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:)]]\n  CooperativeExec, statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:),(Col[4]:),(Col[5]:)]]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:),(Col[4]:),(Col[5]:)]]\n  CooperativeExec, statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:),(Col[4]:),(Col[5]:)]]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], statistics=[Rows=Absent, Bytes=Absent, [(Col[0]:),(Col[1]:),(Col[2]:),(Col[3]:),(Col[4]:),(Col[5]:)]]\n"
+          ],
+          [
+            "physical_plan_with_schema",
+            "FusedSeriesExec\nnative_tree=[\nBinary: / ignoring [] one-to-one\n  Aggregate: sum by [namespace] complete\n    Aggregate: max by [cluster, namespace, pod, container] complete\n      Input: evaluated samples source=0, contiguous\n  Aggregate: sum by [namespace] complete\n    Input: evaluated samples source=1, contiguous\n], schema=[greptime_timestamp:Timestamp(ms), sum by (namespace) (max by (cluster, namespace, pod, container) (node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m{cluster=\"eks-us-east-1-qa1\"})) / sum by (namespace) (namespace_cpu:kube_pod_container_resource_requests:sum{cluster=\"eks-us-east-1-qa1\"}):Float64;N, namespace:Utf8;N, __name__:Utf8;N]\n  CooperativeExec, schema=[read_key:Binary;N, is_last:Boolean, time:Struct(\"spans\": non-null List(non-null Struct(\"start\": non-null UInt64, \"len\": non-null UInt64))), fields:Struct(\"greptime_value\": non-null Struct(\"float_values\": List(Float64), \"histogram\": Struct(\"indices\": non-null List(UInt32), \"table\": non-null List(non-null Struct(\"schema\": non-null Int32, \"zero_threshold\": non-null Float64, \"sum\": non-null Float64, \"count\": non-null Float64, \"zero_count\": non-null Float64, \"reset_hint\": non-null Int32, \"start_timestamp\": Int64, \"custom_values\": non-null List(non-null Float64), \"positive_span_offsets\": non-null List(non-null Int32), \"positive_span_lengths\": non-null List(non-null Int32), \"positive_buckets\": non-null List(non-null Float64), \"negative_span_offsets\": non-null List(non-null Int32), \"negative_span_lengths\": non-null List(non-null Int32), \"negative_buckets\": non-null List(non-null Float64)))))), name:Utf8;N, labels:List(non-null Struct(\"name\": non-null Utf8, \"value\": non-null Utf8))]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], schema=[read_key:Binary;N, is_last:Boolean, time:Struct(\"spans\": non-null List(non-null Struct(\"start\": non-null UInt64, \"len\": non-null UInt64))), fields:Struct(\"greptime_value\": non-null Struct(\"float_values\": List(Float64), \"histogram\": Struct(\"indices\": non-null List(UInt32), \"table\": non-null List(non-null Struct(\"schema\": non-null Int32, \"zero_threshold\": non-null Float64, \"sum\": non-null Float64, \"count\": non-null Float64, \"zero_count\": non-null Float64, \"reset_hint\": non-null Int32, \"start_timestamp\": Int64, \"custom_values\": non-null List(non-null Float64), \"positive_span_offsets\": non-null List(non-null Int32), \"positive_span_lengths\": non-null List(non-null Int32), \"positive_buckets\": non-null List(non-null Float64), \"negative_span_offsets\": non-null List(non-null Int32), \"negative_span_lengths\": non-null List(non-null Int32), \"negative_buckets\": non-null List(non-null Float64)))))), name:Utf8;N, labels:List(non-null Struct(\"name\": non-null Utf8, \"value\": non-null Utf8))]\n  CooperativeExec, schema=[read_key:Binary;N, is_last:Boolean, time:Struct(\"spans\": non-null List(non-null Struct(\"start\": non-null UInt64, \"len\": non-null UInt64))), fields:Struct(\"greptime_value\": non-null Struct(\"float_values\": List(Float64), \"histogram\": Struct(\"indices\": non-null List(UInt32), \"table\": non-null List(non-null Struct(\"schema\": non-null Int32, \"zero_threshold\": non-null Float64, \"sum\": non-null Float64, \"count\": non-null Float64, \"zero_count\": non-null Float64, \"reset_hint\": non-null Int32, \"start_timestamp\": Int64, \"custom_values\": non-null List(non-null Float64), \"positive_span_offsets\": non-null List(non-null Int32), \"positive_span_lengths\": non-null List(non-null Int32), \"positive_buckets\": non-null List(non-null Float64), \"negative_span_offsets\": non-null List(non-null Int32), \"negative_span_lengths\": non-null List(non-null Int32), \"negative_buckets\": non-null List(non-null Float64)))))), name:Utf8;N, labels:List(non-null Struct(\"name\": non-null Utf8, \"value\": non-null Utf8))]\n    MergeScanExec: peers=[4398046511104(1024, 0), ], schema=[read_key:Binary;N, is_last:Boolean, time:Struct(\"spans\": non-null List(non-null Struct(\"start\": non-null UInt64, \"len\": non-null UInt64))), fields:Struct(\"greptime_value\": non-null Struct(\"float_values\": List(Float64), \"histogram\": Struct(\"indices\": non-null List(UInt32), \"table\": non-null List(non-null Struct(\"schema\": non-null Int32, \"zero_threshold\": non-null Float64, \"sum\": non-null Float64, \"count\": non-null Float64, \"zero_count\": non-null Float64, \"reset_hint\": non-null Int32, \"start_timestamp\": Int64, \"custom_values\": non-null List(non-null Float64), \"positive_span_offsets\": non-null List(non-null Int32), \"positive_span_lengths\": non-null List(non-null Int32), \"positive_buckets\": non-null List(non-null Float64), \"negative_span_offsets\": non-null List(non-null Int32), \"negative_span_lengths\": non-null List(non-null Int32), \"negative_buckets\": non-null List(non-null Float64)))))), name:Utf8;N, labels:List(non-null Struct(\"name\": non-null Utf8, \"value\": non-null Utf8))]\n"
+          ]
+        ],
+        "total_rows": 81
+      }
+    }
+  ],
+  "execution_time_ms": 7
+}
