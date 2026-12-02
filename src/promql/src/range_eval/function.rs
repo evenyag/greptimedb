@@ -847,8 +847,67 @@ impl std::hash::Hash for RangeFunction {
 mod tests {
     use super::{
         ExtrapolationSpan, extrapolated_rate_batch, extrapolated_rate_of, extrapolation_factor,
+        try_regular_rate_batch,
     };
     use crate::range_eval::{CounterReset, FloatWindows};
+
+    #[test]
+    fn steady_rate_batch_matches_scalar_and_preserves_fallback() {
+        let timestamps = [0, 1_000, 2_000, 3_000, 4_000, 5_000];
+        let values = [0.0, 1.0, 5.0, 7.0, 7.0, 9.0];
+        let eval_ts = [2_250, 3_250, 4_250, 5_250];
+        let windows = [0..3, 1..4, 2..5, 3..6];
+        let batch = FloatWindows {
+            timestamps: &timestamps,
+            values: &values,
+            resets: &[],
+            base: 0,
+            windows: &windows,
+            eval_ts: &eval_ts,
+            range_ms: 3_000,
+            regular: true,
+        };
+        let mut actual = Vec::new();
+        assert!(try_regular_rate_batch(&batch, &mut actual));
+        for (index, span) in windows.iter().enumerate() {
+            let expected = extrapolated_rate_of(
+                (timestamps[span.start], timestamps[span.end - 1]),
+                (values[span.start], values[span.end - 1]),
+                span.len() - 1,
+                std::iter::empty(),
+                eval_ts[index],
+                batch.range_ms,
+                (true, true),
+            );
+            assert_eq!(actual[index].map(f64::to_bits), expected.map(f64::to_bits));
+        }
+
+        let clipped = FloatWindows {
+            windows: &[0..2, 0..3, 1..4, 2..5],
+            ..batch
+        };
+        let reset = [CounterReset {
+            position: 2,
+            previous_value: 1.0,
+        }];
+        let with_reset = FloatWindows {
+            resets: &reset,
+            ..batch
+        };
+        for fallback in [clipped, with_reset] {
+            assert!(!try_regular_rate_batch(&fallback, &mut actual));
+            extrapolated_rate_batch::<true, true>(&fallback, &mut actual);
+            let mut expected = Vec::new();
+            extrapolated_rate_batch::<true, true>(
+                &FloatWindows {
+                    regular: false,
+                    ..fallback
+                },
+                &mut expected,
+            );
+            assert_eq!(actual, expected);
+        }
+    }
 
     #[test]
     fn ordered_counter_reset_windows_match_scalar_rate() {
