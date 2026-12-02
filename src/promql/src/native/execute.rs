@@ -34,7 +34,7 @@ use datatypes::series::samples::{
     DenseSamplesRef, FieldSpec, RowCursor, SampleRef, Samples, Series, SeriesFields, SeriesSchema,
 };
 use datatypes::series::time::{EvalGrid, GridRange, GridSpan, GridSpec, TimeAxis};
-use datatypes::series::{SeriesLabels, SeriesOrdering};
+use datatypes::series::{Label, SeriesLabels, SeriesOrdering};
 
 use crate::aggregate;
 use crate::grid_series::{
@@ -672,13 +672,10 @@ impl Drop for NodeBuffer {
 
 /// The bytes a metric name holds: its name and each tag's name and value, one row per label.
 fn metric_bytes(metric: &SeriesLabels) -> usize {
-    metric.name().map_or(0, |name| name.len())
-        + std::mem::size_of_val(metric.tags())
-        + metric
-            .tags()
-            .iter()
-            .map(|tag| tag.name.len() + tag.value.len())
-            .sum::<usize>()
+    metric
+        .name()
+        .map_or(0, str::len)
+        .saturating_add(metric.tag_bytes(std::mem::size_of::<Label>()))
 }
 
 /// What a map node applies.

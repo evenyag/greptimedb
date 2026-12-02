@@ -260,6 +260,38 @@ impl SeriesLabels {
         }
     }
 
+    /// Estimates ordinary label text and per-label overhead from the current storage.
+    pub fn tag_bytes(&self, per_label: usize) -> usize {
+        let add_label = |bytes: usize, name: &str, value: &str| {
+            bytes
+                .saturating_add(per_label)
+                .saturating_add(name.len())
+                .saturating_add(value.len())
+        };
+        let add_owned = |tags: &[Label]| {
+            tags.iter()
+                .fold(0, |bytes, tag| add_label(bytes, &tag.name, &tag.value))
+        };
+        match &self.tags {
+            LabelStorage::Owned(tags) => add_owned(tags),
+            LabelStorage::Batch(labels) => {
+                if let Some(tags) = labels.materialized.get() {
+                    return add_owned(tags);
+                }
+                labels
+                    .batch
+                    .columns
+                    .iter()
+                    .fold(0, |bytes, (name, column)| {
+                        match labels.batch.value(*column, labels.row) {
+                            Some(value) => add_label(bytes, name, value),
+                            None => bytes,
+                        }
+                    })
+            }
+        }
+    }
+
     /// Creates a shared row view without encoding keys or allocating owned label strings.
     pub fn from_batch(
         name: Option<Arc<str>>,

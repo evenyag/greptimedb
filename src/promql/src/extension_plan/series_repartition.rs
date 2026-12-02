@@ -2650,12 +2650,8 @@ fn raw_chunk_slice_bytes(chunk: &RawSeriesChunk) -> DataFusionResult<usize> {
     let metric_bytes = chunk.metric.as_ref().map_or(0, |metric| {
         metric
             .name()
-            .map_or(0, |name| name.len())
-            .saturating_add(metric.tags().iter().fold(0usize, |bytes, tag| {
-                bytes
-                    .saturating_add(tag.name.len())
-                    .saturating_add(tag.value.len())
-            }))
+            .map_or(0, str::len)
+            .saturating_add(metric.tag_bytes(0))
     });
     // A field is one or more dense segments - a merged chunk carries one per source piece - so this
     // walks them and measures each. Asking the field for a single dense view instead answered `None`

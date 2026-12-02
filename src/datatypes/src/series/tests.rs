@@ -131,7 +131,19 @@ fn batch_labels_borrow_values_and_retain_owner() {
     let LabelStorage::Batch(view) = &empty.tags else {
         panic!("expected row view")
     };
+    let overhead = std::mem::size_of::<Label>();
+    assert_eq!(empty.tag_bytes(0), "host".len());
+    assert_eq!(empty.tag_bytes(overhead), "host".len() + overhead);
+    assert_eq!(absent.tag_bytes(overhead), 0);
     assert!(view.materialized.get().is_none());
+    assert_eq!(
+        empty.tag_bytes(overhead),
+        empty
+            .tags()
+            .iter()
+            .map(|tag| tag.name.len() + tag.value.len() + overhead)
+            .sum()
+    );
     let mut clone = empty.clone();
     clone.set("host", Arc::from("other")).unwrap();
     assert_eq!(empty.get("host"), Some(""));
