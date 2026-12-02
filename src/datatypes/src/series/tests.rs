@@ -150,7 +150,7 @@ fn batch_labels_borrow_values_and_retain_owner() {
             .tags()
             .iter()
             .map(|tag| tag.name.len() + tag.value.len() + overhead)
-            .sum()
+            .sum::<usize>()
     );
     // Representation changes must preserve keyed collections and persisted labels.
     let owned = SeriesLabels::try_new(Some(Arc::from("cpu")), vec![label("host", "")]).unwrap();
