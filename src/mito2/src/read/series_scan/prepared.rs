@@ -265,11 +265,17 @@ pub(crate) struct ColumnarPreparedSource {
     dedup_append_raw: bool,
     sample_partition: Option<Arc<SamplePartitionFilter>>,
     candidates: Arc<Vec<Candidate>>,
-    samples: Arc<Vec<Arc<dyn SamplesFormatReader>>>,
+    samples: Arc<Vec<PreparedSamplesSource>>,
     metrics: PartitionMetrics,
     scan_pool: Arc<dyn MemoryPool>,
     // Readers retain this reservation with the candidate set.
     reservation: Arc<MemoryReservation>,
+}
+
+pub(crate) struct PreparedSamplesSource {
+    reader: Arc<dyn SamplesFormatReader>,
+    // The SST reader clips the requested bounds before yielding rows.
+    clips_time_range: bool,
 }
 
 /// Only Narthex index readers carry a coverage window. A failed index read can
@@ -705,11 +711,12 @@ impl ColumnarPreparedSource {
             let _reservation = reservation;
             if range.is_empty() { return; }
             let mut sources = Vec::<BoxedRecordBatchStream>::new();
-            for reader in samples.iter() {
+            for source in samples.iter() {
                 let candidates = candidates.clone();
                 let range = range.clone();
                 let context = context.clone();
-                let reader = reader.clone();
+                let reader = source.reader.clone();
+                let clips_time_range = source.clips_time_range;
                 let sample_schema = sample_schema.clone();
                 let scan_pool = scan_pool.clone();
                 let sample_partition = sample_partition.clone();
@@ -761,6 +768,14 @@ impl ColumnarPreparedSource {
                     if page_batches && let Some(merge_schema) = &sample_schema {
                         projection.retain(|name| merge_schema.index_of(name).is_ok());
                     }
+                    // A failed conversion leaves a bound unset. Keep the original
+                    // check in that case and when the adapter casts the time index.
+                    let time_range_applied = clips_time_range
+                        && unit == metadata.time_index_type().unit()
+                        && bounds.is_none_or(|range| {
+                            (range.start().is_none() || start.is_some())
+                                && (range.end().is_none() || end.is_some())
+                        });
                     let mut batches = reader.read(SamplesReadRequest {
                         projection,
                         page_batches,
@@ -789,7 +804,7 @@ impl ColumnarPreparedSource {
                                 }
                             }
                         };
-                        let mut flat = filter_visibility(flat, &context)?;
+                        let mut flat = filter_visibility(flat, &context, time_range_applied)?;
                         for filter in time_filters.iter() {
                             flat = common_recordbatch::filter::batch_filter(&flat, filter)
                                 .map_err(|error| invalid(error.to_string()))?;
@@ -1055,7 +1070,16 @@ fn sample_to_flat(
     RecordBatch::try_new(schema, arrays).context(NewRecordBatchSnafu)
 }
 
-fn filter_visibility(batch: RecordBatch, context: &StreamContext) -> Result<RecordBatch> {
+fn filter_visibility(
+    batch: RecordBatch,
+    context: &StreamContext,
+    time_range_applied: bool,
+) -> Result<RecordBatch> {
+    let time_range = if time_range_applied {
+        None
+    } else {
+        context.input.time_range.as_ref()
+    };
     let sequence_column = batch
         .column_by_name(SEQUENCE_COLUMN_NAME)
         .ok_or_else(|| invalid("missing sequence column __sequence"))?;
@@ -1113,7 +1137,7 @@ fn filter_visibility(batch: RecordBatch, context: &StreamContext) -> Result<Reco
                         && min(sequence).is_some_and(|value| value > lower)
                 }
             });
-        let time_visible = context.input.time_range.as_ref().is_none_or(|range| {
+        let time_visible = time_range.is_none_or(|range| {
             min(&time).zip(max(&time)).is_some_and(|(lower, upper)| {
                 range.contains(&common_time::Timestamp::new(lower, unit))
                     && range.contains(&common_time::Timestamp::new(upper, unit))
@@ -1141,7 +1165,7 @@ fn filter_visibility(batch: RecordBatch, context: &StreamContext) -> Result<Reco
                     && sequence_filter
                         .as_ref()
                         .is_none_or(|filter| filter.value(i))
-                    && context.input.time_range.as_ref().is_none_or(|range| {
+                    && time_range.is_none_or(|range| {
                         range.contains(&common_time::Timestamp::new(time.value(i), unit))
                     })
             })
