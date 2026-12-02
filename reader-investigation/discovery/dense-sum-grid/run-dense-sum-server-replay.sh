@@ -33,3 +33,4 @@ done
 python3 summarize-dense-sum-server.py --queries $(seq 1 12) >dense-sum-server-summary.md
 "$runner" scan-queries-dense-sum-server.py "${pass[@]}" --only 10 11 --cpu 4
 "$runner" scan-queries-dense-sum-server.py "${pass[@]}" --profile 10 11
+python3 summarize-dense-sum-cpu.py --classifier scan-benchmark-evidence/reader-investigation/discovery/scan-fast-path-server/summarize-key-join-framing.py >dense-sum-server-cpu.md

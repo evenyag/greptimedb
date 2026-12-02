@@ -1,0 +1,6 @@
+greptime-dense-sum-server.incoming: OK
+GreptimeDB 
+branch: 
+commit: 5d60b47b0bb5f3a39950f6060685daffdd78ac9e
+clean: true
+version: 1.4.0-alpha.0

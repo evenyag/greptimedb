@@ -1,0 +1,76 @@
+From https://github.com/evenyag/greptimedb
+ * branch              poc/narthex-dense-sum-grid -> FETCH_HEAD
+Previous HEAD position was ec84aaef test(promql): cover steady rate geometry and fallback
+HEAD is now at 5d60b47b perf(promql): specialize compensated sum for dense float grids
+warning: ignoring `registry.global-min-publish-age` without `-Zmin-publish-age`
+   Compiling common-version v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/version)
+   Compiling common-telemetry v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/telemetry)
+   Compiling servers v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/servers)
+   Compiling common-runtime v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/runtime)
+   Compiling datatypes v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/datatypes)
+   Compiling object-store v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/object-store)
+   Compiling common-config v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/config)
+   Compiling common-recordbatch v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/recordbatch)
+   Compiling api v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/api)
+   Compiling common-grpc v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/grpc)
+   Compiling common-sql v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/sql)
+   Compiling common-wal v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/wal)
+   Compiling store-api v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/store-api)
+   Compiling common-query v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/query)
+   Compiling common-datasource v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/datasource)
+   Compiling table v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/table)
+   Compiling common-event-recorder v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/event-recorder)
+   Compiling common-workload v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/workload)
+   Compiling common-procedure v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/procedure)
+   Compiling common-grpc-expr v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/grpc-expr)
+   Compiling common-meta v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/meta)
+   Compiling sql v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/sql)
+   Compiling common-options v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/options)
+   Compiling auth v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/auth)
+   Compiling session v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/session)
+   Compiling mito-codec v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/mito-codec)
+   Compiling common-stat v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/stat)
+   Compiling promql v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/promql)
+   Compiling meta-client v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/meta-client)
+   Compiling common-frontend v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/frontend)
+   Compiling partition v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/partition)
+   Compiling catalog v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/catalog)
+   Compiling log-query v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/log-query)
+   Compiling common-test-util v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/test-util)
+   Compiling puffin v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/puffin)
+   Compiling index v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/index)
+   Compiling log-store v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/log-store)
+   Compiling file-engine v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/file-engine)
+   Compiling common-greptimedb-telemetry v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/greptimedb-telemetry)
+   Compiling relational-engine v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/relational-engine)
+   Compiling common-function v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/function)
+   Compiling cache v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/cache)
+   Compiling substrait v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/common/substrait)
+   Compiling query v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/query)
+   Compiling mito2 v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/mito2)
+warning: method `writer` is never used
+   --> src/mito2/src/series_index/samples.rs:246:19
+    |
+245 | impl ColumnarSamplesFormat {
+    | -------------------------- method in this implementation
+246 |     pub(crate) fn writer(
+    |                   ^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling client v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/client)
+   Compiling operator v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/operator)
+   Compiling pipeline v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/pipeline)
+   Compiling metric-engine v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/metric-engine)
+warning: `mito2` (lib) generated 1 warning
+   Compiling frontend v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/frontend)
+   Compiling datanode v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/datanode)
+   Compiling flow v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/flow)
+   Compiling meta-srv v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/meta-srv)
+   Compiling standalone v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/standalone)
+   Compiling cli v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/cli)
+   Compiling plugins v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/plugins)
+   Compiling cmd v1.4.0-alpha.0 (/home/ecs-user/narthex-e6784fbfb-build/source/src/cmd)
+    Finished `nightly` profile [optimized] target(s) in 41m 28s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

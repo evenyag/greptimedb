@@ -18,3 +18,21 @@ path. The measured code excludes grouping, reservation, and scan work.
 The optimized extracted regression passed for first samples, compensation,
 signed zero, overflow, and NaN propagation. Server activation and latency
 still need validation.
+
+## Nightly replay
+
+Nightly 5d60b47 preserved the exact result digests on all 12 queries.
+The query parallelism was four and the file fixture, durations and cache
+settings were identical between the Narthex arms. Both orders ran ten
+warm requests and one fresh-process first request per query. The filesystem
+cache stayed in place.
+
+Q05, Q10 and Q11 improved 3.3%, 4.2% and 2.4% warm, in the same direction
+in both orders. Q03 and Q07 were 2.9% and 4.6% slower. The warm geometric mean
+over all 12 moved from 1.000 to 0.997 relative to the steady-rate control.
+Estimated native aggregation CPU on Q10 fell from 37.50 to 19.64 ms
+and Q11 fell from 45.90 to 21.39 ms per request. The named generic float
+state update disappeared from both profiles.
+
+The full tables, CPU attribution and refreshed Parquet and VictoriaMetrics
+comparisons are in the adjacent summary files.
