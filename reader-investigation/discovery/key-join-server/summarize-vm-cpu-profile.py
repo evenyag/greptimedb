@@ -82,16 +82,17 @@ def sample_counts(path):
         shares[group] += cpu
     return shares, leaf
 
-for path in map(Path,sys.argv[1:]):
-    print(f"## {path.name}\n")
-    shares, leaf = sample_counts(path)
-    total = sum(shares.values())
-    assert total == sum(leaf.values()) and total > 0
-    print(f"Total attributed CPU time is {total / 1e9:.2f} s.\n")
-    print("| Stack category | CPU share |\n|---|---:|")
-    for name,weight in shares.most_common():
-        print(f"| {name} | {weight/total:.1%} |")
-    print("\n| Top leaf function | CPU share |\n|---|---:|")
-    for name,weight in leaf.most_common(10):
-        print(f"| `{name}` | {weight/total:.1%} |")
-    print()
+if __name__ == "__main__":
+    for path in map(Path,sys.argv[1:]):
+        print(f"## {path.name}\n")
+        shares, leaf = sample_counts(path)
+        total = sum(shares.values())
+        assert total == sum(leaf.values()) and total > 0
+        print(f"Total attributed CPU time is {total / 1e9:.2f} s.\n")
+        print("| Stack category | CPU share |\n|---|---:|")
+        for name,weight in shares.most_common():
+            print(f"| {name} | {weight/total:.1%} |")
+        print("\n| Top leaf function | CPU share |\n|---|---:|")
+        for name,weight in leaf.most_common(10):
+            print(f"| `{name}` | {weight/total:.1%} |")
+        print()
