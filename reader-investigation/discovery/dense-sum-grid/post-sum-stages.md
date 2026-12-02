@@ -11,7 +11,7 @@ thus includes work beyond encoding and decoding.
 | Q11 | 451.75 | 109.37 | 97.04 | 102.00 | 74.32 | 21.39 | 29.25 | 25.14 |
 
 Aggregation now accounts for less than 6% of either query's CPU. The reader,
-repartitioning, and merge collectively account for about half. The named
+repartitioning, and merge collectively account for about 63%. The named
 sample stream and block-reader closures also contain inlined setup work.
 An isolated change should be timed on retained SSTs before another server
 build. The previous gap-accounting and prefetch-lookup probes each found
