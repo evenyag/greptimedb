@@ -1,0 +1,6 @@
+greptime-steady-rate-server.incoming: OK
+GreptimeDB 
+branch: 
+commit: ec84aaef95987b1be9c0430e3e011a719ebace8d
+clean: true
+version: 1.4.0-alpha.0

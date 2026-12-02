@@ -42,3 +42,20 @@ test at ec84aae also passed against the extracted kernel. It checks exact
 scalar output on a shifted grid, including counter-zero correction, then
 checks fallback with clipped windows and reset metadata. Server results
 and the full crate test suite remain pending.
+
+## Nightly query replay
+
+The verified nightly at ec84aae ran on the same mixed-layout fixture as
+the control at 9327024. The exact result digests matched for all 12 queries.
+Both arms ran in both orders. Each query has 20 warm and two first-request
+measurements. First requests start a fresh server with the filesystem cache
+left in place. Narthex result and decoded float caches were disabled.
+VictoriaMetrics ran with its result cache disabled, and Parquet ran with
+its range cache enabled.
+
+The all-query warm geometric mean is 0.994× control, 0.605× Parquet and
+2.272× VictoriaMetrics. Q05, Q10 and Q11 improved 5.5%, 5.0% and 4.1% in
+the main replay. The estimated Q11 rate kernel fell from 51.53 to 17.47 CPU
+ms per request and total sampled workload CPU fell from 506.01 to 474.83 ms.
+See the separate repeat table for Q03, Q05, Q06, Q10 and Q11. The latest
+run has yet to reach VictoriaMetrics on any query's warm mean.
