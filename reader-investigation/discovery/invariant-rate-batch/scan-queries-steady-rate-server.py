@@ -256,7 +256,7 @@ for arm in args.arms:
             elif arm.startswith("merge-disjoint-indexed-discovery-dedup-fast-path-steady-candidate"):
                 binary = out / "greptime-steady-rate-server"
             elif arm.startswith("merge-disjoint-indexed-discovery-dedup-fast-path-steady-control"):
-                binary = out / "greptime-lazy-label-server"
+                binary = out / "greptime-range-dual-server"
             elif arm.startswith("merge-disjoint-indexed-discovery-dedup-fast-path-label-candidate"):
                 binary = out / "greptime-lazy-label-server"
             elif arm.startswith("merge-disjoint-indexed-discovery-dedup-fast-path-label-control"):

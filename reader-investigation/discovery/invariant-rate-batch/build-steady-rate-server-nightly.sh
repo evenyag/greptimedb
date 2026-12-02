@@ -10,7 +10,7 @@ cd "$HOME/narthex-e6784fbfb-build/source"
 test -z "$(git status --porcelain)"
 export PATH="$HOME/.cargo/bin:$PATH"
 if [[ -d ../cargo-cache/git ]]; then export CARGO_HOME="$(realpath ../cargo-cache)"; fi
-git fetch https://github.com/evenyag/greptimedb.git refs/heads/poc/narthex-label-and-rate-replay
+git fetch https://github.com/evenyag/greptimedb.git refs/heads/poc/narthex-invariant-rate-batch
 git switch --detach "$1"
 test "$(git rev-parse 'HEAD^{tree}')" = "$2"
 cargo build --locked --jobs 3 --bin greptime --profile nightly --features servers/dashboard,mito2/test

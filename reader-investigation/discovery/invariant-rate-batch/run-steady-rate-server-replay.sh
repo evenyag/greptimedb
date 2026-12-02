@@ -4,9 +4,9 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 exec 9>../../benchmark-vm.lock
 flock 9
 read -r candidate _ <steady-rate-server-build.pin
-read -r control _ <lazy-label-server-build.pin
+read -r control _ <range-dual-server-build.pin
 ./greptime-steady-rate-server --version | grep -Fxq "commit: $candidate"
-./greptime-lazy-label-server --version | grep -Fxq "commit: $control"
+./greptime-range-dual-server --version | grep -Fxq "commit: $control"
 runner="$HOME/bench-runs/o11ybench/narthex-e6784fbfb-setup/venv/bin/python"
 base=merge-disjoint-indexed-discovery-dedup-fast-path
 prior="$base-range-dual"
