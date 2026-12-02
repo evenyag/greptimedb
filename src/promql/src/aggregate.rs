@@ -1315,9 +1315,14 @@ impl Group {
                     retained = admitted;
                     let (selected, tail) = remaining.split_at(count);
                     remaining = tail;
-                    for (index, &sample) in selected.iter().enumerate() {
-                        let start = fold.state_start(offset + index);
-                        FloatState::new(&mut states[start..start + words], fold.op).update(sample);
+                    if width == 1 && op == AggregateOp::Sum {
+                        fold_dense_sum(states, offset, selected);
+                    } else {
+                        for (index, &sample) in selected.iter().enumerate() {
+                            let start = fold.state_start(offset + index);
+                            FloatState::new(&mut states[start..start + words], fold.op)
+                                .update(sample);
+                        }
                     }
                     position += count;
                 }
@@ -1918,6 +1923,24 @@ fn histogram_backing_bytes(entries: usize) -> usize {
 struct FloatState<'a> {
     words: &'a mut [f64],
     op: AggregateOp,
+}
+
+/// Folds a contiguous, null-free float field into one sum state per grid point.
+fn fold_dense_sum(states: &mut [f64], offset: usize, samples: &[f64]) {
+    let words = AggregateOp::Sum.state_words();
+    let start = offset * words;
+    let states = &mut states[start..start + samples.len() * words];
+    for ([sum, compensation, seen], &sample) in
+        states.as_chunks_mut::<3>().0.iter_mut().zip(samples)
+    {
+        if *seen == 0.0 {
+            *sum = sample;
+            *compensation = 0.0;
+            *seen = 1.0;
+        } else {
+            (*sum, *compensation) = kahan_inc(sample, *sum, *compensation);
+        }
+    }
 }
 
 /// Whether the state in `words` has seen a sample: its presence word is set.

@@ -5088,3 +5088,24 @@ fn a_histogram_row_whose_compensation_carries_another_layout_never_shifts_the_va
     let expected = answered_row(&direct);
     assert_histogram_bits(&answer, &expected.view(0).expect("one answer row"));
 }
+
+#[test]
+fn dense_sum_matches_scalar_states_with_offset() {
+    use super::{FloatState, fold_dense_sum};
+
+    let mut scalar = [0.0; 18];
+    let mut dense = scalar;
+    for values in [
+        [1.0, -0.0, f64::MAX, f64::INFINITY],
+        [1e30, -0.0, f64::MAX, f64::NEG_INFINITY],
+        [-1e30, 0.0, -1.0, f64::NAN],
+    ] {
+        for (state, value) in scalar[3..15].as_chunks_mut::<3>().0.iter_mut().zip(values) {
+            FloatState::new(state, AggregateOp::Sum).update(value);
+        }
+        fold_dense_sum(&mut dense, 1, &values);
+        for (scalar, dense) in scalar.iter().zip(&dense) {
+            assert!(scalar.to_bits() == dense.to_bits() || scalar.is_nan() && dense.is_nan());
+        }
+    }
+}
