@@ -1,0 +1,9 @@
+6 tags, 1 sizing calls per row: 283.8 -> 36.6 ns per row
+6 tags, 2 sizing calls per row: 302.7 -> 74.5 ns per row
+6 tags, 4 sizing calls per row: 326.4 -> 148.3 ns per row
+12 tags, 1 sizing calls per row: 511.6 -> 73.3 ns per row
+12 tags, 2 sizing calls per row: 637.8 -> 144.9 ns per row
+12 tags, 4 sizing calls per row: 576.8 -> 288.3 ns per row
+18 tags, 1 sizing calls per row: 833.9 -> 106.0 ns per row
+18 tags, 2 sizing calls per row: 870.2 -> 212.8 ns per row
+18 tags, 4 sizing calls per row: 1035.7 -> 426.8 ns per row

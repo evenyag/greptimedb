@@ -1,0 +1,10 @@
+
+running 5 tests
+test tests::batch_labels_borrow_values_and_retain_owner ... ok
+test tests::keep_only_and_remove_all_handle_metric_name_and_ordinary_labels ... ok
+test tests::metric_identity_uses_contents_and_distinguishes_absent_from_empty ... ok
+test tests::metric_name_edits_retain_shared_labels_and_labels_are_copy_on_write ... ok
+test tests::metric_name_sorts_labels_and_rejects_ambiguous_identity ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
