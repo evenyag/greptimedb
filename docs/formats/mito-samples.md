@@ -87,9 +87,13 @@ stored length equals its logical length and Zstd-compressed otherwise.
 | --- | --- |
 | Timestamp | 1 constant step, 2 delta of delta |
 | Sequence | 3 constant, 4 delta |
-| Float64 | 5 nullable XOR, 9 byte-shuffled Zstd |
+| Float64 | 5 nullable XOR, 11 byte-shuffled Zstd |
 | Operation | 6 constant, 7 raw |
 | Native histogram | 8 Arrow struct encoded by child |
+
+Encoding 11 applies to null-free Float64 blocks with at least 32 rows. After
+Zstd decompression, the payload contains eight byte planes from least to most
+significant. Each plane stores one byte from each IEEE-754 value in row order.
 
 ### Arrow IPC pages
 
