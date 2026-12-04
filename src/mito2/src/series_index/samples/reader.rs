@@ -1336,17 +1336,28 @@ async fn read_block(
             let time = times
                 .as_ref()
                 .ok_or_else(|| invalid("missing decoded sample time"))?;
+            let encoding = value.payload.encoding;
             let value = load_column_chunk(&scratch.buffers, value, decoder)?;
-            let values = codec::decode_nonnull_float(value, block.rows as usize)?;
             let start = scratch.selected[0];
             let len = scratch.selected.len();
+            let rows = block.rows as usize;
+            let values = match encoding {
+                FLOAT64_ENCODING => {
+                    ScalarBuffer::from(codec::decode_nonnull_float(value, rows)?).slice(start, len)
+                }
+                SHUFFLED_FLOAT64_ENCODING => ScalarBuffer::from(codec::decode_shuffled_float(
+                    value,
+                    rows,
+                    start..start + len,
+                )?),
+                _ => return Err(unsupported("scalar Put Float64 encoding")),
+            };
             let time = ScalarBuffer::from(
                 time[start..start + len]
                     .iter()
                     .map(|&t| t as i64)
                     .collect::<Vec<_>>(),
             );
-            let values = ScalarBuffer::from(values).slice(start, len);
             metrics.add_elapsed("columnar_decode", decode_started.elapsed());
             return Ok(Some((
                 DecodedBlock::ScalarPut(ScalarPutBlock {

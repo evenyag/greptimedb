@@ -35,7 +35,7 @@ use super::metadata::{Bounds, Group, HEADER_SIZE, Page, PayloadReference, TAIL_T
 use super::*;
 use crate::series_index::columnar::codec as columnar_codec;
 use crate::series_index::format::{
-    FormatWriter, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
+    FormatWriter, MergeSamples, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
 };
 use crate::series_index::identity::ExactSeriesKey;
 use crate::sst::file::{
@@ -776,6 +776,87 @@ async fn shuffled_float_sst_and_bulk_round_trip() {
             .filter(|row| (1..30).contains(&row.2))
             .collect::<Vec<_>>()
     );
+}
+
+#[tokio::test]
+async fn scalar_put_reads_shuffled_float_bits() {
+    let store = store();
+    let metadata = metadata();
+    let format = ColumnarSamplesFormat::default();
+    let bits = [
+        0,
+        1 << 63,
+        0x7ff8_0000_0000_0042,
+        1,
+        f64::INFINITY.to_bits(),
+    ];
+    let rows = (0..32)
+        .map(|row| {
+            (
+                1,
+                0,
+                row as i64,
+                42,
+                api::v1::OpType::Put as u8,
+                Some(bits[row % bits.len()]),
+            )
+        })
+        .collect::<Vec<Sample>>();
+    let input = batch(&metadata, &rows, true);
+    let handle = build(&format, &store, metadata, &[input]).await;
+    let (_, _, page, _) = root_page(&store, &handle).await;
+    let Page::Leaf(blocks) = page else {
+        panic!("expected leaf")
+    };
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(
+        blocks[0].columns[3].payload.encoding,
+        SHUFFLED_FLOAT64_ENCODING
+    );
+
+    let reader = format.reader(store, handle).await.unwrap();
+    for request in [
+        full_request(),
+        SamplesReadRequest {
+            start: Some(3),
+            end: Some(29),
+            ..full_request()
+        },
+    ] {
+        let generic = reader
+            .read(request.clone())
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        let expected = collect_rows(&generic);
+        let mut scalar = reader
+            .read_for_merge(request, true)
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert_eq!(scalar.len(), 1);
+        let MergeSamples::ScalarPut { block, .. } = scalar.pop().unwrap() else {
+            panic!("expected the scalar Put fast path");
+        };
+        assert_eq!(block.sequence, 42);
+        assert_eq!(
+            block.time.as_ref(),
+            expected.iter().map(|row| row.2).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            block
+                .values
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>(),
+            expected
+                .iter()
+                .map(|row| row.5.unwrap())
+                .collect::<Vec<_>>()
+        );
+    }
 }
 
 #[test]
