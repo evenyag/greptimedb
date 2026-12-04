@@ -147,7 +147,10 @@ async fn key_longer_than_one_page_round_trips() {
         .unwrap();
     // Both rows belong to one exact series, so they come back as one batch carrying that key.
     assert_eq!(vec![(1, 7, 100), (1, 7, 200)], collect_times(&batches));
-    assert_eq!(selection.bytes().as_ptr(), batches[0].key.bytes().as_ptr());
+    assert_eq!(
+        selection.bytes().as_ptr(),
+        batches[0].key().bytes().as_ptr()
+    );
     assert_eq!(vec![selection], exact_keys(&batches));
     // The stored key is the writer's key byte for byte.
     let (_, trailer, page, bytes) = root_page(&store, &handle).await;
@@ -355,7 +358,10 @@ async fn colliding_series_keep_their_own_exact_keys() {
             .await
             .unwrap();
         assert_eq!(expected, collect_times(&batches));
-        assert_eq!(selection.bytes().as_ptr(), batches[0].key.bytes().as_ptr());
+        assert_eq!(
+            selection.bytes().as_ptr(),
+            batches[0].key().bytes().as_ptr()
+        );
         assert_eq!(vec![selection], exact_keys(&batches));
     }
     // One copy per series: two references, in block order, and the area holds both keys.
@@ -1457,5 +1463,5 @@ async fn carried_key_with_a_different_final_frame_keeps_its_own_identity() {
         .await
         .unwrap();
     assert_eq!(vec![(1, 7, 10)], collect_times(&batches));
-    assert_eq!(selected.bytes().as_ptr(), batches[0].key.bytes().as_ptr());
+    assert_eq!(selected.bytes().as_ptr(), batches[0].key().bytes().as_ptr());
 }

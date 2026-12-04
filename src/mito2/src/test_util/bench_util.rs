@@ -337,12 +337,14 @@ impl DenseReadAheadBench {
         use store_api::codec::PrimaryKeyEncoding;
         use store_api::storage::FileId;
 
-        use crate::series_index::format::{FormatWriter, SamplesFormatReader, SamplesReadRequest};
+        use crate::series_index::format::{
+            FormatWriter, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
+        };
         use crate::series_index::identity::ExactSeriesKey;
         use crate::series_index::samples::reader::SamplesReader;
         use crate::series_index::samples::writer::SamplesWriter;
         use crate::sst::file::{
-            FileFormat, FileHandle, FileMeta, NarthexPartMeta, NarthexSamplesMeta,
+            FileFormat, FileHandle, FileMeta, NarthexSamplePartMeta, NarthexSamplesMeta,
         };
         use crate::test_util::{new_noop_file_purger, sst_util};
 
@@ -411,19 +413,16 @@ impl DenseReadAheadBench {
             }
         }
         let artifact = Box::new(writer).finish().await.unwrap();
-        let (manifest, parts) = artifact.objects.split_first().unwrap();
         let handle = FileHandle::new(
             FileMeta {
                 region_id: meta.region_id,
                 file_id,
-                file_size: manifest.file_size + parts.iter().map(|p| p.file_size).sum::<u64>(),
+                file_size: artifact.file_size,
                 format: FileFormat::NarthexSamples(Box::new(NarthexSamplesMeta {
-                    manifest_size: manifest.file_size,
-                    parts: parts
+                    parts: artifact
+                        .objects
                         .iter()
-                        .map(|p| NarthexPartMeta {
-                            file_size: p.file_size,
-                        })
+                        .map(|part| NarthexSamplePartMeta::try_from(part).unwrap())
                         .collect(),
                 })),
                 ..Default::default()
@@ -438,10 +437,12 @@ impl DenseReadAheadBench {
                 .map(str::to_owned)
                 .to_vec(),
             keys: scattered.then(|| {
-                expected
-                    .iter()
-                    .map(|(key, _)| key.clone())
-                    .collect::<BTreeSet<_>>()
+                Arc::new(
+                    expected
+                        .iter()
+                        .map(|(key, _)| key.clone())
+                        .collect::<BTreeSet<_>>(),
+                )
             }),
             ..Default::default()
         };
@@ -453,7 +454,10 @@ impl DenseReadAheadBench {
             .unwrap();
         assert_eq!(batches.len(), expected.len());
         for (batch, (key, values)) in batches.iter().zip(expected) {
-            assert_eq!(batch.key, key);
+            let SamplesBatch::Series { key: actual, .. } = batch else {
+                panic!("expected a dense sample batch");
+            };
+            assert_eq!(actual, &key);
             assert_eq!(
                 batch.column(0).as_ref(),
                 times.as_ref() as &dyn datatypes::arrow::array::Array
