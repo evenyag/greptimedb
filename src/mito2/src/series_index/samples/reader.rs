@@ -501,10 +501,20 @@ impl SamplesFormatReader for SamplesReader {
                             move || async move { tail_groups[descriptor.part_id as usize].all(&descriptor) },
                         ).await?
                     };
-                    // A full sample scan can stream adjacent groups with one bounded read.
-                    // Keys-only discovery leaves samples on disk and uses group-local ranges.
-                    let read_ahead = complete
-                        && projection.iter().any(|&column| column >= 2);
+                    // Batch adjacent selected groups, while leaving keys-only and sparse
+                    // selections on the group-local path.
+                    let filtered_read_ahead = !cfg!(feature = "test")
+                        || std::env::var_os("MITO_BENCH_DISABLE_FILTERED_IPC_READ_AHEAD").is_none();
+                    let read_ahead = projection.iter().any(|&column| column >= 2)
+                        && (complete || filtered_read_ahead);
+                    let selected_for_read_ahead = |group: &metadata::Group| {
+                        complete || (matches(group.root.bounds, &request, ids.as_ref())
+                            && ids.as_ref().is_none_or(|ids| {
+                                ids.range(group.root.bounds.first..=group.root.bounds.last)
+                                    .nth(3)
+                                    .is_some()
+                            }))
+                    };
                     let mut window = None;
                     let window_reservation = consumer("Narthex IPC read-ahead");
                     let mut window_offset = 0;
@@ -518,14 +528,14 @@ impl SamplesFormatReader for SamplesReader {
                             if let Some(reservation) = &window_reservation {
                                 reservation.free();
                             }
-                            if read_ahead {
+                            if read_ahead && selected_for_read_ahead(group) {
                                 let start = group.start;
                                 let cap = start.saturating_add(ipc_pages::MAX_COALESCED_GROUP);
                                 let mut limit = index;
                                 let mut end = start;
                                 for next in &groups[index..] {
                                     let next_end = next.root.payload.end()?;
-                                    if next_end > cap { break; }
+                                    if next_end > cap || !selected_for_read_ahead(next) { break; }
                                     limit += 1;
                                     end = next_end;
                                 }
