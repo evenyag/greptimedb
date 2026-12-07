@@ -37,16 +37,16 @@ use crate::error::{ComputeArrowSnafu, Result, SerdeJsonSnafu};
 use crate::series_index::artifact::{ArtifactFormat, ArtifactMetadata, ArtifactObject};
 use crate::series_index::artifact_writer::Outputs;
 use crate::series_index::format::FormatWriter;
-use crate::series_index::identity::{ExactSeriesKey, IdentityEncoding};
+use crate::series_index::identity::{ExactSeriesKey, IdentityEncoding, SampleIdentity};
 use crate::series_index::samples::bulk::NarthexBulkPart;
 use crate::series_index::samples::histogram::ChunkBound;
 use crate::series_index::samples::ipc_pages;
 use crate::series_index::samples::metadata::{self, Block, Column, KeyRef, Page, PageReference};
 use crate::series_index::samples::{
     ColumnarSamplesFormat, FLOAT64_ENCODING, MANIFEST_LIMIT, MAX_ROWS, Manifest, MemoryArtifact,
-    MemorySamplePart, MetricSeriesId, Part, SHUFFLED_FLOAT64_ENCODING, SamplesLayout, TimestampColumn,
-    TimestampUnit,
-    ValueColumn, codec, histogram, invalid, require, valid_rows, validate_narthex_metadata,
+    MemorySamplePart, MetricSeriesId, Part, SHUFFLED_FLOAT64_ENCODING, SamplesLayout,
+    TimestampColumn, TimestampUnit, ValueColumn, codec, histogram, invalid, require, valid_rows,
+    validate_narthex_metadata,
 };
 use crate::sst::file::NarthexSamplePartMeta;
 use crate::sst::location::narthex_part_path;
@@ -238,7 +238,9 @@ pub(crate) struct SamplesWriter {
     scratch: BlockScratch,
     descriptor: DescriptorScratch,
     /// Canonical sparse key of the series that owns `rows` and `last`.
-    series_key: Option<ExactSeriesKey>,
+    series_key: Option<SampleIdentity>,
+    #[cfg(any(test, feature = "test"))]
+    benchmark_id_input: bool,
     rows: Vec<Row>,
     /// Field values of `rows`, one entry per manifest field.
     fields: Vec<PendingField>,
@@ -356,6 +358,8 @@ impl SamplesWriter {
             scratch: BlockScratch::default(),
             descriptor: DescriptorScratch::default(),
             series_key: None,
+            #[cfg(any(test, feature = "test"))]
+            benchmark_id_input: false,
             rows: Vec::new(),
             fields: pending_fields,
             last: None,
@@ -567,8 +571,7 @@ impl SamplesWriter {
                 .as_ref()
                 .is_none_or(|current| current.bytes() != key);
             if new_series {
-                let exact = ExactSeriesKey::from_prevalidated_sparse_key(key)
-                    .ok_or_else(|| invalid("truncated sample key prefix"))?;
+                let exact = self.input_identity(key)?;
                 if self.last.is_some() {
                     // Rows arrive in canonical sparse-key order.
                     let previous = self
@@ -579,6 +582,12 @@ impl SamplesWriter {
                         exact > *previous,
                         "sample input is not sorted by primary key",
                     )?;
+                    if self.manifest.layout.omits_sample_keys() {
+                        require(
+                            exact.id() != previous.id(),
+                            "benchmark samples cannot omit a colliding key",
+                        )?;
+                    }
                     // A different key that shares `(table_id, tsid)` is a different
                     // series: it opens its own block, which records its exact key, so
                     // timestamps and ordinals may restart.
@@ -677,12 +686,22 @@ impl SamplesWriter {
         )?;
         self.rows.clear();
         self.fields.iter_mut().for_each(PendingField::clear);
-        let key_len = key.bytes().len() as u64;
+        let omit_keys = self.manifest.layout.omits_sample_keys();
+        let key_len = if omit_keys {
+            0
+        } else {
+            key.bytes().len() as u64
+        };
         self.ordinal = self
             .ordinal
             .checked_add(1)
             .ok_or_else(|| invalid("sample ordinal overflow"))?;
-        let size = metadata::descriptor_bytes(block.columns.len());
+        let size = metadata::descriptor_bytes(block.columns.len())
+            - if omit_keys {
+                metadata::KEY_REF_BYTES
+            } else {
+                0
+            };
         // The descriptor carries a fixed-size key reference, not the key, so this bound is a
         // function of the field count only: a key longer than a whole metadata page is no
         // longer a build failure, and only a narrower configured page can reject a descriptor.
@@ -725,7 +744,14 @@ impl SamplesWriter {
         self.output_buffer
             .write(&mut self.outputs, &self.scratch.encoded)
             .await?;
-        if !new_series && let Some(previous) = self.leaves.last().and_then(|leaf| leaf.last()) {
+        if omit_keys {
+            block.key = KeyRef {
+                offset: 0,
+                length: 0,
+            };
+        } else if !new_series
+            && let Some(previous) = self.leaves.last().and_then(|leaf| leaf.last())
+        {
             block.key = previous.key;
         } else {
             let key = self
@@ -756,9 +782,39 @@ impl SamplesWriter {
         }
         Ok(())
     }
+    fn input_identity(&self, key: &[u8]) -> Result<SampleIdentity> {
+        #[cfg(any(test, feature = "test"))]
+        if self.benchmark_id_input {
+            return SampleIdentity::decode_id(key)
+                .map(SampleIdentity::from_id)
+                .ok_or_else(|| invalid("invalid compact sample identity"));
+        }
+        ExactSeriesKey::from_prevalidated_sparse_key(key)
+            .map(SampleIdentity::Exact)
+            .ok_or_else(|| invalid("truncated sample key prefix"))
+    }
+
+    /// Enable the benchmark layout before writing any samples to object storage.
+    #[cfg(any(test, feature = "test"))]
+    pub(crate) fn omit_benchmark_sample_keys(&mut self, compact_input: bool) -> Result<()> {
+        require(
+            self.manifest.layout == SamplesLayout::SeriesBlocks
+                && self.outputs.part_count() == 0
+                && self.series_key.is_none()
+                && !matches!(self.outputs, Destination::Memory { .. }),
+            "benchmark key omission requires an empty dense object-store writer",
+        )?;
+        self.manifest.layout = SamplesLayout::BenchmarkIdOnlyBlocks;
+        self.benchmark_id_input = compact_input;
+        Ok(())
+    }
+
     async fn write_page(&mut self, page: Page) -> Result<PageReference> {
         let bounds = page.bounds()?;
-        page.encode_into(&mut self.descriptor.raw);
+        page.encode_layout_into(
+            &mut self.descriptor.raw,
+            self.manifest.layout.omits_sample_keys(),
+        );
         let (payload, bytes) = metadata::pack_page_into(
             &mut self.compressor,
             &self.descriptor.raw,
@@ -777,7 +833,11 @@ impl SamplesWriter {
         let logical_key_end = payload_end
             .checked_add(self.keys.len() as u64)
             .ok_or_else(|| invalid("sample key offset overflow"))?;
-        let frames = super::key_pages::encode(&self.keys, &mut self.compressor)?;
+        let frames = if self.manifest.layout.omits_sample_keys() {
+            Vec::new()
+        } else {
+            super::key_pages::encode(&self.keys, &mut self.compressor)?
+        };
         if let Destination::Memory {
             blocks,
             parts,
@@ -944,7 +1004,7 @@ const MIN_SHUFFLED_FLOAT_ROWS: usize = 32;
 fn encode_block(
     rows: &[Row],
     fields: &[PendingField],
-    key: &ExactSeriesKey,
+    key: &SampleIdentity,
     manifest: &Manifest,
     ordinal: u64,
     compressor: &mut zstd::bulk::Compressor<'_>,

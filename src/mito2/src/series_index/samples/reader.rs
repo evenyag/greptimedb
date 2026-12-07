@@ -346,8 +346,12 @@ impl SamplesReader {
                 "sample tail part inventory mismatch",
             )?;
             let expected = &descriptor.files[0];
-            let directory =
-                metadata::PartTailIndex::new(tail.slice(..directory_len), start, expected)?;
+            let directory = metadata::PartTailIndex::new(
+                tail.slice(..directory_len),
+                start,
+                expected,
+                descriptor.layout.omits_sample_keys(),
+            )?;
             let first = expected.first;
             if let Some(manifest) = &mut manifest {
                 require(
@@ -411,6 +415,20 @@ impl SamplesFormatReader for SamplesReader {
         request: SamplesReadRequest,
         allow_scalar_put: bool,
     ) -> Result<BoxStream<'static, Result<MergeSamples>>> {
+        #[cfg(any(test, feature = "test"))]
+        require(
+            !self.manifest.layout.omits_sample_keys()
+                || request.audited_keys.is_some()
+                || request.benchmark_ids.is_some(),
+            "ID-only sample files require an audited series index",
+        )?;
+        #[cfg(any(test, feature = "test"))]
+        require(
+            request.benchmark_ids.is_none() || self.manifest.layout.omits_sample_keys(),
+            "benchmark IDs require an ID-only sample file",
+        )?;
+        #[cfg(any(test, feature = "test"))]
+        let allow_scalar_put = allow_scalar_put && request.benchmark_ids.is_none();
         let schema = self.schema();
         let mut projection = Vec::new();
         let mut seen = HashSet::new();
@@ -433,11 +451,13 @@ impl SamplesFormatReader for SamplesReader {
                 .is_none_or(|(start, end)| start <= end),
             "reversed sample time range",
         )?;
-        let ids: Option<BTreeSet<_>> = request
+        let ids: Option<Arc<BTreeSet<_>>> = request
             .keys
             .as_ref()
-            .map(|keys| keys.iter().map(ExactSeriesKey::id).collect());
-        let empty = ids.as_ref().is_some_and(BTreeSet::is_empty)
+            .map(|keys| Arc::new(keys.iter().map(ExactSeriesKey::id).collect()));
+        #[cfg(any(test, feature = "test"))]
+        let ids = request.benchmark_ids.clone().or(ids);
+        let empty = ids.as_deref().is_some_and(BTreeSet::is_empty)
             || request.start.zip(request.end).is_some_and(|(a, b)| a == b);
         let complete = ids.is_none()
             && request.table_id.is_none()
@@ -478,7 +498,7 @@ impl SamplesFormatReader for SamplesReader {
                 let mut metrics = ColumnarReadMetrics::default();
                 for part in &manifest.files {
                     let bounds = Bounds { first: part.first, last: part.last, min: part.min_timestamp, max: part.max_timestamp };
-                    if !matches(bounds, &request, ids.as_ref()) { continue; }
+                    if !matches(bounds, &request, ids.as_deref()) { continue; }
                     let path = location::narthex_part_path(&prefix, part.part_id as usize, "samples");
                     let reader = parts[part.part_id as usize].get_or_try_init(|| async {
                         let part_open_started = Instant::now();
@@ -490,7 +510,7 @@ impl SamplesFormatReader for SamplesReader {
                     let reader = reader.clone().with_refill();
                     let object = MetadataPart { samples_location: Some((handle.region_id(), prefix.clone())), generation: manifest.generation, part_id: part.part_id };
                     let descriptor = part.clone();
-                    let point = ids.as_ref().filter(|ids| ids.len() == 1).and_then(|ids| ids.first()).copied();
+                    let point = ids.as_deref().filter(|ids| ids.len() == 1).and_then(|ids| ids.first()).copied();
                     let groups = if let Some(id) = point {
                         Arc::new(tail_groups[part.part_id as usize].point(id)?)
                     } else {
@@ -508,8 +528,8 @@ impl SamplesFormatReader for SamplesReader {
                     let read_ahead = projection.iter().any(|&column| column >= 2)
                         && (complete || filtered_read_ahead);
                     let selected_for_read_ahead = |group: &metadata::Group| {
-                        complete || (matches(group.root.bounds, &request, ids.as_ref())
-                            && ids.as_ref().is_none_or(|ids| {
+                        complete || (matches(group.root.bounds, &request, ids.as_deref())
+                            && ids.as_deref().is_none_or(|ids| {
                                 ids.range(group.root.bounds.first..=group.root.bounds.last)
                                     .nth(3)
                                     .is_some()
@@ -522,7 +542,7 @@ impl SamplesFormatReader for SamplesReader {
                     // Adjacent groups can share an exact-key boundary. Keep both
                     // ends inclusive so we retain every fragment of a selected series.
                     for (index, group) in groups.iter().enumerate() {
-                        if !matches(group.root.bounds, &request, ids.as_ref()) { continue; }
+                        if !matches(group.root.bounds, &request, ids.as_deref()) { continue; }
                         if index >= window_limit {
                             window = None;
                             if let Some(reservation) = &window_reservation {
@@ -562,7 +582,7 @@ impl SamplesFormatReader for SamplesReader {
                             )),
                             None => None,
                         };
-                        for batch in decoder.read_group(&reader, group, prefetched, &request, ids.as_ref(), &projection, projected.clone(), disk_schema.clone(), page_schema.as_ref(), &mut metrics, reservation.as_ref()).await? {
+                        for batch in decoder.read_group(&reader, group, prefetched, &request, ids.as_deref(), &projection, projected.clone(), disk_schema.clone(), page_schema.as_ref(), &mut metrics, reservation.as_ref()).await? {
                             yield MergeSamples::Batch(batch);
                         }
                     }
@@ -570,6 +590,10 @@ impl SamplesFormatReader for SamplesReader {
             }));
         }
         Ok(Box::pin(async_stream::try_stream! {
+            let keyless = manifest.layout.omits_sample_keys();
+            let key_slot = |id: MetricSeriesId, reference: metadata::KeyRef| {
+                if keyless { (id.tsid, id.table_id) } else { (reference.offset, reference.length) }
+            };
             let mut metrics = ColumnarReadMetrics::default();
             if empty { return; }
             let samples = samples_meta(&handle)?;
@@ -608,7 +632,7 @@ impl SamplesFormatReader for SamplesReader {
             let mut group_id = 0u64;
             for part in &manifest.files {
                 let bounds = Bounds { first: part.first, last: part.last, min: part.min_timestamp, max: part.max_timestamp };
-                if !matches(bounds, &request, ids.as_ref()) { adjacent = false; continue; }
+                if !matches(bounds, &request, ids.as_deref()) { adjacent = false; continue; }
                 let path = location::narthex_part_path(&prefix, part.part_id as usize, "samples");
                 // One lazy reader per accessed part, shared across this query's streams.
                 let reader = parts[part.part_id as usize].get_or_try_init(|| async {
@@ -626,7 +650,7 @@ impl SamplesFormatReader for SamplesReader {
                 metrics.add_elapsed("columnar_metadata_wall", metadata_started.elapsed());
                 for (index, group) in groups.iter().enumerate() {
                     group_id = group_id.checked_add(1).ok_or_else(|| invalid("too many sample groups"))?;
-                    if !matches(group.root.bounds, &request, ids.as_ref()) { adjacent = false; continue; }
+                    if !matches(group.root.bounds, &request, ids.as_deref()) { adjacent = false; continue; }
                     let metadata_started = Instant::now();
 
                     let payload = PartArea::new(reader.clone(), cache.clone(), object.clone(), group.start..group.payload_end);
@@ -650,7 +674,7 @@ impl SamplesFormatReader for SamplesReader {
                     loop {
                         let page = if let Some(page) = active.take() { page } else {
                             let Some(child) = children.next() else { break; };
-                            if !matches(child.bounds, &request, ids.as_ref()) { adjacent = false; continue; }
+                            if !matches(child.bounds, &request, ids.as_deref()) { adjacent = false; continue; }
                             let started = Instant::now();
                             let page = load_metadata_page(cache.as_ref(), reader, object.clone(), &child, 1, group.areas(), &manifest).await?;
                             metrics.add_elapsed("columnar_metadata_wall", started.elapsed());
@@ -678,19 +702,46 @@ impl SamplesFormatReader for SamplesReader {
                                 column.payload.validate(payload_position, group.payload_end, false)?;
                                 payload_position = column.payload.end()?;
                             }
-                            // Ownership is exact, so it needs the block's key rather than its
-                            // coarse identifier. Pruned blocks never load one, and every key this
-                            // page selects was already fetched in one merged read.
-                            let key_id = (block.key.offset, block.key.length);
-                            let mut owner = false;
-                            if matches(block.bounds(), &request, ids.as_ref()) {
+                            #[cfg(any(test, feature = "test"))]
+                            let id_only = request.benchmark_ids.is_some();
+                            #[cfg(not(any(test, feature = "test")))]
+                            let id_only = false;
+                            if id_only
+                                && let Some(prior) = &previous
+                                && prior.group() != order.group()
+                            {
+                                if prior.id() == order.id() {
+                                    prior.continues(&order, adjacent)?;
+                                } else if adjacent {
+                                    require(block.ordinal == 0, "first sample block has nonzero ordinal")?;
+                                }
+                            }
+                            let key_id = key_slot(block.id, block.key);
+                            // A coarse match is sufficient only for an audited ID-only file.
+                            let selected = matches(block.bounds(), &request, ids.as_deref());
+                            let mut owner = id_only && selected;
+                            if selected && !id_only {
                                 if let std::collections::hash_map::Entry::Vacant(slot) =
                                     group_keys.entry(key_id)
                                 {
                                     let carried = spanning_key.as_ref().filter(|key|
                                         loaded_key.as_ref().is_some_and(|last| last.group() != group_id)
-                                        && key.id() == block.id && key.bytes().len() == block.key.length as usize);
-                                    let key = frames.key(&keys, group, block, carried, keys_reservation.as_ref(), &mut metrics).await?;
+                                        && key.id() == block.id && (keyless || key.bytes().len() == block.key.length as usize));
+                                    #[cfg(any(test, feature = "test"))]
+                                    let audited_key = request.audited_keys.as_ref().map(|audited| {
+                                        audited.get(&block.id)
+                                            .ok_or_else(|| invalid("sample identity is missing from the audited index"))
+                                    }).transpose()?;
+                                    #[cfg(not(any(test, feature = "test")))]
+                                    let audited_key: Option<Arc<ExactSeriesKey>> = None;
+                                    let key = if let Some(key) = audited_key {
+                                        if carried.is_none_or(|prior| !Arc::ptr_eq(prior, &key)) {
+                                            reserve_scan(keys_reservation.as_ref(), retained_key_bytes(key.bytes().len() as u32))?;
+                                        }
+                                        key
+                                    } else {
+                                        frames.key(&keys, group, block, carried, keys_reservation.as_ref(), &mut metrics).await?
+                                    };
                                     slot.insert(key);
                                 }
                                 let key = group_keys
@@ -714,7 +765,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if let Some(prior) = &loaded_key {
                                     let prior_key = if prior.group() == order.group() {
                                         let reference = prior.key();
-                                        group_keys.get(&(reference.offset, reference.length))
+                                        group_keys.get(&key_slot(prior.id(), reference))
                                     } else {
                                         spanning_key.as_ref()
                                     };
@@ -741,7 +792,7 @@ impl SamplesFormatReader for SamplesReader {
                                 if block_index >= prefetched.end {
                                     // Release the previous window before reserving the next one.
                                     drop(std::mem::take(&mut prefetched));
-                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_ref(), &projection, group.areas(), &mut metrics).await?;
+                                    prefetched = prefetch_blocks(&payload, blocks, block_index, &field_ids, &request, ids.as_deref(), &projection, group.areas(), &mut metrics).await?;
                                 }
                                 *metrics.counts.entry("blocks").or_default() += 1;
                                 *metrics.counts.entry("decoded_rows").or_default() += u64::from(block.rows);
@@ -752,6 +803,16 @@ impl SamplesFormatReader for SamplesReader {
                             // reservation is then the only charge alive with the batch.
                             scratch.release();
                             if let Some((batch, _reservation)) = batch {
+                                #[cfg(any(test, feature = "test"))]
+                                if id_only {
+                                    let DecodedBlock::Arrow(batch) = batch else { unreachable!() };
+                                    *metrics.counts.entry("batches").or_default() += 1;
+                                    *metrics.counts.entry("output_rows").or_default() += batch.num_rows() as u64;
+                                    yield MergeSamples::Batch(SamplesBatch::BenchmarkId { batch, id: block.id });
+                                    previous = Some(order);
+                                    adjacent = true;
+                                    continue;
+                                }
                                 // `read_block` reserves the key bytes the batch can retain
                                 // after the group or selection is released.
                                 let key = group_keys
@@ -777,7 +838,7 @@ impl SamplesFormatReader for SamplesReader {
                     if let Some(loaded) = loaded_key.filter(|loaded| loaded.group() == group_id) {
                         let reference = loaded.key();
                         let more_groups = index + 1 < groups.len() || part.part_id as usize + 1 < manifest.files.len();
-                        let retain = group_keys.get(&(reference.offset, reference.length)).filter(|_| more_groups);
+                        let retain = group_keys.get(&key_slot(loaded.id(), reference)).filter(|_| more_groups);
                         retain_boundary_key(
                             boundary_reservation.as_ref(),
                             &mut spanning_bytes,

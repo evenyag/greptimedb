@@ -779,6 +779,198 @@ async fn shuffled_float_sst_and_bulk_round_trip() {
 }
 
 #[tokio::test]
+async fn audited_sample_keys_match_dense_reads_and_reject_invalid_identity() {
+    use crate::series_index::format::AuditedSampleKeys;
+
+    let store = store();
+    let meta = metadata();
+    let format = ColumnarSamplesFormat {
+        block_rows: 1,
+        metadata_bytes: 256,
+        ..Default::default()
+    };
+    let selected = exact(&meta, &["a", "b"], 1, 7);
+    let collision = exact(&meta, &["a", "c"], 1, 7);
+    assert!(AuditedSampleKeys::new([selected.clone(), collision]).is_err());
+    let rows = [
+        (1, 7, 10, 1, 0, Some(1.0f64.to_bits())),
+        (1, 7, 20, 2, 0, Some(2.0f64.to_bits())),
+    ];
+    let input = batch(&meta, &rows, true);
+    let handle = build(&format, &store, meta, &[input]).await;
+    let reader = format.reader(store, handle).await.unwrap();
+    let request = SamplesReadRequest {
+        keys: Some(Arc::new(BTreeSet::from([selected.clone()]))),
+        ..full_request()
+    };
+    let keyed = reader
+        .read(request.clone())
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(collect_rows(&keyed), rows);
+    let audited = SamplesReadRequest {
+        audited_keys: Some(Arc::new(AuditedSampleKeys::new([selected]).unwrap())),
+        ..request.clone()
+    };
+    let from_index = reader
+        .read(audited)
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(from_index, keyed);
+    let missing = SamplesReadRequest {
+        audited_keys: Some(Arc::new(AuditedSampleKeys::new([]).unwrap())),
+        ..request
+    };
+    assert!(
+        reader
+            .read(missing)
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .is_err()
+    );
+}
+
+#[rstest::rstest]
+#[case::exact_input(false)]
+#[case::compact_input(true)]
+#[tokio::test]
+async fn id_only_dense_writer_requires_index_and_preserves_samples(#[case] compact_input: bool) {
+    use crate::series_index::format::AuditedSampleKeys;
+
+    let store = store();
+    let meta = metadata();
+    let format = ColumnarSamplesFormat {
+        block_rows: 1,
+        metadata_bytes: 256,
+        ..Default::default()
+    };
+    let rows = [
+        (1, 7, 10, 1, 0, Some(1.0f64.to_bits())),
+        (1, 7, 20, 2, 1, None),
+        (2, 7, 10, 3, 0, Some(2.0f64.to_bits())),
+    ];
+    let file_id = FileId::random();
+    let prefix = location::narthex_file_dir(REGION_DIR, file_id);
+    let mut writer = writer::SamplesWriter::new(
+        format.clone(),
+        meta.clone(),
+        store.clone(),
+        &prefix,
+        file_id,
+        file_id,
+    )
+    .unwrap();
+    writer.omit_benchmark_sample_keys(compact_input).unwrap();
+    let input = if compact_input {
+        let keys = rows
+            .iter()
+            .map(|row| {
+                crate::series_index::identity::SampleIdentity::from_id(MetricSeriesId {
+                    table_id: row.0,
+                    tsid: row.1,
+                })
+                .bytes()
+                .to_vec()
+            })
+            .collect::<Vec<_>>();
+        sample_batch(
+            &meta,
+            &keys,
+            rows.iter().map(|r| r.2).collect(),
+            rows.iter().map(|r| r.3).collect(),
+            rows.iter().map(|r| r.4).collect(),
+            rows.iter().map(|r| r.5.map(f64::from_bits)).collect(),
+            true,
+        )
+    } else {
+        batch(&meta, &rows, true)
+    };
+    writer.write(&input).await.unwrap();
+    let artifact = Box::new(writer).finish().await.unwrap();
+    let handle = samples_handle(
+        RegionFileId::new(meta.region_id, file_id),
+        artifact
+            .objects
+            .iter()
+            .map(NarthexSamplePartMeta::try_from)
+            .collect::<Result<_>>()
+            .unwrap(),
+    );
+    let reader = format.reader(store, handle).await.unwrap();
+    assert!(reader.read(full_request()).is_err());
+
+    let keys = AuditedSampleKeys::new([
+        exact(&meta, &["a", "b"], 1, 7),
+        exact(&meta, &["a", "b"], 2, 7),
+    ])
+    .unwrap();
+    let request = SamplesReadRequest {
+        audited_keys: Some(Arc::new(keys)),
+        ..full_request()
+    };
+    let output = reader
+        .read(request)
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(collect_rows(&output), rows);
+
+    let selected = MetricSeriesId {
+        table_id: 1,
+        tsid: 7,
+    };
+    let output = reader
+        .read(SamplesReadRequest {
+            benchmark_ids: Some(Arc::new(BTreeSet::from([selected]))),
+            ..full_request()
+        })
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(collect_rows(&output), rows[..2]);
+    assert!(output.iter().all(|batch| matches!(batch,
+        SamplesBatch::BenchmarkId { id, .. } if *id == selected
+    )));
+}
+
+#[tokio::test]
+async fn id_only_dense_writer_rejects_tsid_collision() {
+    let meta = metadata();
+    let keys = [
+        new_sparse_primary_key(&["a", "b"], &meta, 1, 7),
+        new_sparse_primary_key(&["a", "c"], &meta, 1, 7),
+    ];
+    let input = keyed_batch(&meta, &keys, &[10, 20], true);
+    let file_id = FileId::random();
+    let mut writer = writer::SamplesWriter::new(
+        ColumnarSamplesFormat::default(),
+        meta,
+        store(),
+        &location::narthex_file_dir(REGION_DIR, file_id),
+        file_id,
+        file_id,
+    )
+    .unwrap();
+    writer.omit_benchmark_sample_keys(false).unwrap();
+    assert!(
+        writer
+            .write(&input)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("benchmark samples cannot omit a colliding key")
+    );
+    Box::new(writer).abort().await.unwrap();
+}
+
+#[tokio::test]
 async fn scalar_put_reads_shuffled_float_bits() {
     let store = store();
     let metadata = metadata();

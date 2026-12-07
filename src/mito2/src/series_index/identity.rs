@@ -391,3 +391,80 @@ mod tests {
         );
     }
 }
+
+/// Identity carried by the prepared reader and dense writer.
+#[derive(Clone, Debug)]
+pub(crate) enum SampleIdentity {
+    Exact(ExactSeriesKey),
+    #[cfg(any(test, feature = "test"))]
+    BenchmarkId(MetricSeriesId, Bytes),
+}
+
+impl SampleIdentity {
+    #[cfg(any(test, feature = "test"))]
+    pub(crate) fn from_id(id: MetricSeriesId) -> Self {
+        let mut bytes = [0; 12];
+        bytes[..4].copy_from_slice(&id.table_id.to_be_bytes());
+        bytes[4..].copy_from_slice(&id.tsid.to_be_bytes());
+        Self::BenchmarkId(id, Bytes::copy_from_slice(&bytes))
+    }
+
+    #[cfg(any(test, feature = "test"))]
+    pub(crate) fn decode_id(bytes: &[u8]) -> Option<MetricSeriesId> {
+        let bytes: &[u8; 12] = bytes.try_into().ok()?;
+        Some(MetricSeriesId {
+            table_id: u32::from_be_bytes(bytes[..4].try_into().ok()?),
+            tsid: u64::from_be_bytes(bytes[4..].try_into().ok()?),
+        })
+    }
+
+    pub(crate) fn id(&self) -> MetricSeriesId {
+        match self {
+            Self::Exact(key) => key.id(),
+            #[cfg(any(test, feature = "test"))]
+            Self::BenchmarkId(id, _) => *id,
+        }
+    }
+
+    pub(crate) fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Exact(key) => key.bytes(),
+            #[cfg(any(test, feature = "test"))]
+            Self::BenchmarkId(_, bytes) => bytes,
+        }
+    }
+
+    pub(crate) fn buffer(&self) -> Buffer {
+        match self {
+            Self::Exact(key) => key.buffer(),
+            #[cfg(any(test, feature = "test"))]
+            Self::BenchmarkId(_, bytes) => Buffer::from(bytes.clone()),
+        }
+    }
+}
+
+impl std::borrow::Borrow<[u8]> for SampleIdentity {
+    fn borrow(&self) -> &[u8] {
+        self.bytes()
+    }
+}
+
+impl PartialEq for SampleIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes() == other.bytes()
+    }
+}
+
+impl Eq for SampleIdentity {}
+
+impl PartialOrd for SampleIdentity {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SampleIdentity {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.bytes().cmp(other.bytes())
+    }
+}

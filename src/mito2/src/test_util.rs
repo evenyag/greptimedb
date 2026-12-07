@@ -22,6 +22,9 @@ pub mod sst_util;
 pub mod version_util;
 pub mod wal_util;
 
+#[cfg(feature = "test")]
+pub use crate::read::series_scan::prepared::keyless_bench::run_narthex_sample_keys;
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;

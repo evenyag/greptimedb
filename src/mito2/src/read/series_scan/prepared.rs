@@ -14,6 +14,8 @@
 
 //! Scanner-wide columnar candidates and independent, lazy sample reads.
 
+#[cfg(feature = "test")]
+pub(crate) mod keyless_bench;
 mod narthex;
 #[cfg(test)]
 mod tests;
@@ -72,7 +74,7 @@ use crate::series_index::format::{
     self, FormatReader, MergeSamples, SamplesBatch, SamplesFormatReader, SamplesReadRequest,
     SeriesReadRequest,
 };
-use crate::series_index::identity::ExactSeriesKey;
+use crate::series_index::identity::{ExactSeriesKey, SampleIdentity};
 use crate::series_index::{MetricSeriesId, ROW_COUNT_COLUMN};
 use crate::sst::file::{FileTimeRange, WindowSequence};
 
@@ -115,6 +117,7 @@ impl Preparation {
                     raw,
                     metrics,
                     scan_pool,
+                    false,
                 )
                 .await
                 .map(Arc::new)
@@ -148,10 +151,12 @@ impl Preparation {
         let result = self
             .source
             .get_or_init(|| async {
-                ColumnarPreparedSource::prepare(context, ranges, labels, raw, metrics, scan_pool)
-                    .await
-                    .map(Arc::new)
-                    .map_err(Arc::new)
+                ColumnarPreparedSource::prepare(
+                    context, ranges, labels, raw, metrics, scan_pool, false,
+                )
+                .await
+                .map(Arc::new)
+                .map_err(Arc::new)
             })
             .await;
         drop(acquire_timer);
@@ -304,12 +309,13 @@ impl DiscoveryBatches {
     }
 }
 
+#[cfg_attr(any(test, feature = "test"), derive(Clone))]
 struct Candidate {
     /// The canonical sparse key: the identity every comparison, sample attribution and output
     /// chunk uses. It must not be qualified by region: every region holding a fragment of one
     /// series has to report the same identity, or the fragments never meet in one owner above
     /// the regions.
-    key: ExactSeriesKey,
+    key: SampleIdentity,
     tags: HashMap<u32, Option<String>>,
     metric: Option<SeriesLabels>,
 }
@@ -324,6 +330,10 @@ pub(crate) struct ColumnarPreparedSource {
     dedup_append_raw: bool,
     sample_partition: Option<Arc<SamplePartitionFilter>>,
     candidates: Arc<Vec<Candidate>>,
+    #[cfg(any(test, feature = "test"))]
+    audited_sample_keys: Option<Arc<crate::series_index::format::AuditedSampleKeys>>,
+    #[cfg(any(test, feature = "test"))]
+    benchmark_id_only: bool,
     samples: Arc<Vec<PreparedSamplesSource>>,
     metrics: PartitionMetrics,
     scan_pool: Arc<dyn MemoryPool>,
@@ -353,6 +363,7 @@ impl ColumnarPreparedSource {
         raw: RawScanPreparation,
         metrics: PartitionMetrics,
         scan_pool: Arc<dyn MemoryPool>,
+        benchmark_id_only: bool,
     ) -> Result<Self> {
         let _prepare_timer = crate::metrics::READ_STAGE_ELAPSED
             .with_label_values(&["columnar_prepare_wall"])
@@ -370,6 +381,11 @@ impl ColumnarPreparedSource {
         preparation_metrics
             .counts
             .insert("prepare_series_indexes", series.readers.len() as u64);
+        if benchmark_id_only && series.readers.iter().any(|(_, window)| window.is_none()) {
+            return Err(invalid(
+                "ID-only preparation requires complete series index coverage",
+            ));
+        }
         let reservation = MemoryConsumer::new("ColumnarPreparedSource").register(&scan_pool);
         let started = Instant::now();
         let mut raw = raw;
@@ -410,7 +426,9 @@ impl ColumnarPreparedSource {
             None => (None, None),
         };
         let mut retained_rows = 0_usize;
-        let mut candidates = BTreeMap::<ExactSeriesKey, Candidate>::new();
+        let mut candidates = BTreeMap::<SampleIdentity, Candidate>::new();
+        #[cfg(any(test, feature = "test"))]
+        let mut discovered_ids = HashSet::new();
         let mut discovery_batches = if series.readers.len() > 1 {
             DiscoveryBatches::new(&scan_pool)
         } else {
@@ -515,7 +533,7 @@ impl ColumnarPreparedSource {
                 drop(timer);
                 let batch = match (batch, window) {
                     (Ok(batch), _) => batch,
-                    (Err(error), Some(window)) => {
+                    (Err(error), Some(window)) if !benchmark_id_only => {
                         common_telemetry::warn!(
                             ?error,
                             ?window,
@@ -525,7 +543,7 @@ impl ColumnarPreparedSource {
                         series.fallback_to_samples(window, &samples, metadata, &scan_pool)?;
                         break;
                     }
-                    (Err(error), None) => return Err(error),
+                    (Err(error), _) => return Err(error),
                 };
                 let Some(mut batch) = batch else {
                     break;
@@ -599,9 +617,22 @@ impl ColumnarPreparedSource {
                 let mut offsets = mito_codec::row_converter::SparseOffsetsCache::new();
                 let mut identity = Vec::new();
                 let mut previous: Option<Vec<u8>> = None;
-                let mut fresh = Vec::<(ExactSeriesKey, usize)>::new();
+                let mut fresh = Vec::<(SampleIdentity, usize)>::new();
                 let mut encoded_key_bytes = 0_u64;
                 for row in 0..batch.num_rows() {
+                    #[cfg(any(test, feature = "test"))]
+                    if benchmark_id_only {
+                        let id = MetricSeriesId {
+                            table_id: table.value(row),
+                            tsid: tsid.value(row),
+                        };
+                        if discovered_ids.insert(id) {
+                            fresh.push((SampleIdentity::from_id(id), row));
+                        } else {
+                            duplicate_rows += 1;
+                        }
+                        continue;
+                    }
                     identity.clear();
                     codec
                         .encode_internal(table.value(row), tsid.value(row), &mut identity)
@@ -631,7 +662,7 @@ impl ColumnarPreparedSource {
                     }
                     let key = ExactSeriesKey::from_sparse_key(&identity, &mut offsets)?;
                     previous = Some(identity.clone());
-                    fresh.push((key, row));
+                    fresh.push((SampleIdentity::Exact(key), row));
                 }
                 // Retain only rows that introduce a new identity; the retained batch backs
                 // both explicit labels and the metadata rows of direct-label candidates.
@@ -769,6 +800,10 @@ impl ColumnarPreparedSource {
         candidates.sort_unstable_by(|a, b| a.key.cmp(&b.key));
         preparation_metrics.add_elapsed("columnar_prepare_sort", started.elapsed());
         Ok(Self {
+            #[cfg(any(test, feature = "test"))]
+            audited_sample_keys: None,
+            #[cfg(any(test, feature = "test"))]
+            benchmark_id_only,
             context,
             labels,
             raw: Arc::new(raw),
@@ -791,6 +826,55 @@ enum PreparedOutput {
 }
 
 impl ColumnarPreparedSource {
+    /// Replaces discovery's selection for a benchmark with audited IDs from the
+    /// same pinned input. Reuses the prepared labels and sample readers.
+    #[cfg(any(test, feature = "test"))]
+    pub(crate) fn select_benchmark_candidates(
+        &self,
+        selected: &BTreeSet<MetricSeriesId>,
+        skip_sample_keys: bool,
+    ) -> Result<Self> {
+        let candidates: Vec<_> = self
+            .candidates
+            .iter()
+            .filter(|candidate| selected.contains(&candidate.key.id()))
+            .cloned()
+            .collect();
+        if candidates.len() != selected.len() {
+            return Err(invalid(
+                "benchmark IDs are missing or ambiguous in the prepared index",
+            ));
+        }
+        let audited_sample_keys = skip_sample_keys
+            .then(|| {
+                crate::series_index::format::AuditedSampleKeys::new(candidates.iter().filter_map(
+                    |candidate| match &candidate.key {
+                        SampleIdentity::Exact(key) => Some(key.clone()),
+                        SampleIdentity::BenchmarkId(..) => None,
+                    },
+                ))
+                .map(Arc::new)
+            })
+            .transpose()?;
+
+        Ok(Self {
+            context: self.context.clone(),
+            labels: self.labels.clone(),
+            raw: self.raw.clone(),
+            sample_schema: self.sample_schema.clone(),
+            merge_field_start: self.merge_field_start,
+            dedup_append_raw: self.dedup_append_raw,
+            sample_partition: self.sample_partition.clone(),
+            candidates: Arc::new(candidates),
+            audited_sample_keys,
+            benchmark_id_only: self.benchmark_id_only,
+            samples: self.samples.clone(),
+            metrics: self.metrics.clone(),
+            scan_pool: self.scan_pool.clone(),
+            reservation: self.reservation.clone(),
+        })
+    }
+
     pub(crate) fn read_batches(&self, range: Range<usize>) -> Result<BoxedRecordBatchStream> {
         Ok(Box::pin(self.read_output(range, false)?.and_then(
             |output| async move {
@@ -855,8 +939,14 @@ impl ColumnarPreparedSource {
             return Err(invalid("series range out of bounds"));
         }
         let context = self.context.clone();
+        #[cfg(any(test, feature = "test"))]
+        let benchmark_id_only = self.benchmark_id_only;
+        #[cfg(not(any(test, feature = "test")))]
+        let benchmark_id_only = false;
         let sample_schema = self.sample_schema.clone();
         let candidates = self.candidates.clone();
+        #[cfg(any(test, feature = "test"))]
+        let audited_sample_keys = self.audited_sample_keys.clone();
         let samples = self.samples.clone();
         let metrics = self.metrics.clone();
         let reservation = self.reservation.clone();
@@ -904,10 +994,19 @@ impl ColumnarPreparedSource {
             let sample_candidates = if samples.is_empty() { &[] } else { &candidates[range.clone()] };
             let selection_bytes = sample_candidates.len() * (std::mem::size_of::<ExactSeriesKey>() + 32);
             selection.try_grow(selection_bytes).context(crate::error::ScanMemoryExhaustedSnafu)?;
-            let keys = Arc::new(sample_candidates
+            let keys = (!benchmark_id_only).then(|| Arc::new(sample_candidates
                 .iter()
-                .map(|candidate| candidate.key.clone())
-                .collect::<BTreeSet<_>>());
+                .filter_map(|candidate| match &candidate.key {
+                    SampleIdentity::Exact(key) => Some(key.clone()),
+                    #[cfg(any(test, feature = "test"))]
+                    SampleIdentity::BenchmarkId(..) => None,
+                })
+                .collect::<BTreeSet<_>>()));
+            #[cfg(any(test, feature = "test"))]
+            let benchmark_ids = benchmark_id_only.then(|| Arc::new(sample_candidates
+                .iter()
+                .map(|candidate| candidate.key.id())
+                .collect::<BTreeSet<_>>()));
             let mut sources = Vec::<RawInputStream>::new();
             for source in samples.iter() {
                 let candidates = candidates.clone();
@@ -920,6 +1019,10 @@ impl ColumnarPreparedSource {
                 let sample_partition = sample_partition.clone();
                 let time_filters = time_filters.clone();
                 let keys = keys.clone();
+                #[cfg(any(test, feature = "test"))]
+                let audited_sample_keys = audited_sample_keys.clone();
+                #[cfg(any(test, feature = "test"))]
+                let benchmark_ids = benchmark_ids.clone();
                 sources.push(Box::pin(async_stream::try_stream! {
                     let reservation = MemoryConsumer::new("ColumnarSamplesRead").register(&scan_pool);
                     // Each sample reader derives its own coarse pruning set.
@@ -982,7 +1085,11 @@ impl ColumnarPreparedSource {
                         projection,
                         page_batches,
                         memory_pool: Some(scan_pool.clone()),
-                        keys: Some(keys),
+                        keys,
+                        #[cfg(any(test, feature = "test"))]
+                        audited_keys: audited_sample_keys,
+                        #[cfg(any(test, feature = "test"))]
+                        benchmark_ids,
                         start,
                         end,
                         ..Default::default()
@@ -1008,11 +1115,20 @@ impl ColumnarPreparedSource {
                                 batch,
                                 sample_schema.as_ref().ok_or_else(|| invalid("missing page merge schema"))?,
                             )?,
-                            SamplesBatch::Series { batch, key } => {
-                                let ordinal = candidates[range.clone()]
-                                    .binary_search_by(|candidate| candidate.key.bytes().cmp(key.bytes()))
-                                    .map_err(|_| invalid("sample contains an unselected series"))?
-                                    + range.start;
+                            series => {
+                                let (batch, ordinal) = match series {
+                                    SamplesBatch::Series { batch, key } => (
+                                        batch,
+                                        candidates[range.clone()].binary_search_by(|candidate| candidate.key.bytes().cmp(key.bytes())),
+                                    ),
+                                    #[cfg(any(test, feature = "test"))]
+                                    SamplesBatch::BenchmarkId { batch, id } => (
+                                        batch,
+                                        candidates[range.clone()].binary_search_by_key(&id, |candidate| candidate.key.id()),
+                                    ),
+                                    SamplesBatch::Page(_) => unreachable!(),
+                                };
+                                let ordinal = ordinal.map_err(|_| invalid("sample contains an unselected series"))? + range.start;
                                 if let Some(columns) = direct_columns
                                     && columns.iter().all(|&i| i < batch.num_columns())
                                     && columns[1..].iter().all(|&i| batch.column(i).null_count() == 0)

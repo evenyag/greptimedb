@@ -14,6 +14,8 @@
 
 //! Reader and writer interfaces for native series and samples files.
 
+#[cfg(any(test, feature = "test"))]
+use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -60,6 +62,40 @@ pub(crate) trait FormatReader: Send + Sync {
     fn read(&self, request: SeriesReadRequest) -> Result<BoxStream<'static, Result<RecordBatch>>>;
 }
 
+/// Exact identities for a benchmark fixture audited against its sample files.
+#[cfg(any(test, feature = "test"))]
+#[derive(Debug)]
+pub(crate) struct AuditedSampleKeys(BTreeMap<MetricSeriesId, Arc<ExactSeriesKey>>);
+
+#[cfg(any(test, feature = "test"))]
+impl AuditedSampleKeys {
+    /// Rejects ambiguous identities. The fixture audit must also verify coverage and
+    /// compare these keys with the original sample keys before constructing a request.
+    pub(crate) fn new(keys: impl IntoIterator<Item = ExactSeriesKey>) -> Result<Self> {
+        let mut by_id = BTreeMap::<_, Arc<ExactSeriesKey>>::new();
+        for key in keys {
+            use std::collections::btree_map::Entry;
+            match by_id.entry(key.id()) {
+                Entry::Vacant(entry) => {
+                    entry.insert(Arc::new(key));
+                }
+                Entry::Occupied(entry) if entry.get().as_ref() != &key => {
+                    return InvalidRecordBatchSnafu {
+                        reason: format!("ambiguous benchmark sample identity: {:?}", key.id()),
+                    }
+                    .fail();
+                }
+                Entry::Occupied(_) => {}
+            }
+        }
+        Ok(Self(by_id))
+    }
+
+    pub(crate) fn get(&self, id: &MetricSeriesId) -> Option<Arc<ExactSeriesKey>> {
+        self.0.get(id).cloned()
+    }
+}
+
 /// Selection in the stored timestamp unit. No visibility filtering is implicit.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SamplesReadRequest {
@@ -73,6 +109,12 @@ pub(crate) struct SamplesReadRequest {
     /// coarse `(table_id, tsid)` is present. The reader derives its coarse pruning set
     /// from these keys, so the selection cannot disagree with itself.
     pub(crate) keys: Option<Arc<BTreeSet<ExactSeriesKey>>>,
+    /// Resolve dense block identities without touching the sample key area.
+    #[cfg(any(test, feature = "test"))]
+    pub(crate) audited_keys: Option<Arc<AuditedSampleKeys>>,
+    /// Collision-free selection for the ID-only benchmark layout.
+    #[cfg(any(test, feature = "test"))]
+    pub(crate) benchmark_ids: Option<Arc<BTreeSet<MetricSeriesId>>>,
     pub(crate) start: Option<i64>,
     pub(crate) end: Option<i64>,
 }
@@ -85,12 +127,19 @@ pub(crate) enum SamplesBatch {
         key: ExactSeriesKey,
     },
     Page(RecordBatch),
+    #[cfg(any(test, feature = "test"))]
+    BenchmarkId {
+        batch: RecordBatch,
+        id: MetricSeriesId,
+    },
 }
 
 impl SamplesBatch {
     pub(crate) fn batch_mut(&mut self) -> &mut RecordBatch {
         match self {
             Self::Series { batch, .. } | Self::Page(batch) => batch,
+            #[cfg(any(test, feature = "test"))]
+            Self::BenchmarkId { batch, .. } => batch,
         }
     }
 
@@ -98,6 +147,8 @@ impl SamplesBatch {
         match self {
             Self::Series { key, .. } => Some(key),
             Self::Page(_) => None,
+            #[cfg(any(test, feature = "test"))]
+            Self::BenchmarkId { .. } => None,
         }
     }
 
@@ -105,7 +156,7 @@ impl SamplesBatch {
     pub(crate) fn key(&self) -> &ExactSeriesKey {
         match self {
             Self::Series { key, .. } => key,
-            Self::Page(_) => panic!("expected a series sample batch"),
+            _ => panic!("expected an exact series sample batch"),
         }
     }
 }
@@ -116,6 +167,8 @@ impl std::ops::Deref for SamplesBatch {
     fn deref(&self) -> &RecordBatch {
         match self {
             Self::Series { batch, .. } | Self::Page(batch) => batch,
+            #[cfg(any(test, feature = "test"))]
+            Self::BenchmarkId { batch, .. } => batch,
         }
     }
 }

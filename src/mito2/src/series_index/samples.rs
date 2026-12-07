@@ -281,6 +281,18 @@ impl Part {
 enum SamplesLayout {
     SeriesBlocks,
     ArrowIpc,
+    #[cfg(any(test, feature = "test"))]
+    BenchmarkIdOnlyBlocks,
+}
+
+impl SamplesLayout {
+    fn omits_sample_keys(self) -> bool {
+        #[cfg(any(test, feature = "test"))]
+        if self == Self::BenchmarkIdOnlyBlocks {
+            return true;
+        }
+        false
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

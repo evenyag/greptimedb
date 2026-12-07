@@ -522,6 +522,8 @@ async fn ordinal_range_batches_sample_requests_and_pushes_time_bounds() {
     let source = scan.prepared.source.get().unwrap().as_ref().unwrap();
     let requests = Arc::new(Mutex::new(Vec::new()));
     let source = ColumnarPreparedSource {
+        audited_sample_keys: None,
+        benchmark_id_only: false,
         dedup_append_raw: false,
         sample_partition: None,
         scan_pool: source.scan_pool.clone(),

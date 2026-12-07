@@ -34,6 +34,8 @@ pub(super) const CHUNK_LIMIT: usize = 1024 * 1024;
 /// the group's key area instead, so descriptor size is independent of key length and a key
 /// longer than a metadata page is representable.
 pub(super) const BLOCK_FIXED_BYTES: usize = 56;
+/// On-disk key reference size, consisting of the offset and length.
+pub(super) const KEY_REF_BYTES: usize = 8 + 4;
 /// Smallest possible block descriptor: the fixed part plus its three mandatory columns.
 const MIN_BLOCK_BYTES: usize = BLOCK_FIXED_BYTES + 3 * 36;
 
@@ -390,6 +392,15 @@ impl BlockOrder {
             "sample key references compared across groups",
         )?;
         require(self.id <= next.id, "unordered sample series keys")?;
+        #[cfg(any(test, feature = "test"))]
+        if self.key.length == 0 && next.key.length == 0 {
+            if self.id == next.id {
+                self.continues(next, adjacent)?;
+            } else if adjacent {
+                require(next.ordinal == 0, "first sample block has nonzero ordinal")?;
+            }
+            return Ok(());
+        }
         if next.key == self.key {
             self.continues(next, adjacent)?;
         } else {
@@ -462,10 +473,12 @@ impl Block {
             max: self.max,
         }
     }
-    pub fn encode(&self, out: &mut Vec<u8>) {
+    fn encode(&self, out: &mut Vec<u8>, omit_keys: bool) {
         put_u32(out, self.id.table_id);
         put_u64(out, self.id.tsid);
-        self.key.encode(out);
+        if !omit_keys {
+            self.key.encode(out);
+        }
         put_u64(out, self.min as u64);
         put_u64(out, self.max as u64);
         put_u64(out, self.ordinal);
@@ -492,8 +505,16 @@ impl Block {
         // descriptor never grows with the key and a request that prunes this block never
         // reads it; the reader validates the reference and its `(table_id, tsid)` prefix
         // when it fetches the key for a block it actually selects.
-        let key = KeyRef::decode(c)?;
-        key.validate(areas.keys)?;
+        let key = if manifest.layout.omits_sample_keys() {
+            KeyRef {
+                offset: 0,
+                length: 0,
+            }
+        } else {
+            let key = KeyRef::decode(c)?;
+            key.validate(areas.keys)?;
+            key
+        };
         let min = c.u64()? as i64;
         let max = c.u64()? as i64;
         let ordinal = c.u64()?;
@@ -628,14 +649,19 @@ impl Page {
         out
     }
 
+    #[cfg(test)]
     pub(super) fn encode_into(&self, out: &mut Vec<u8>) {
+        self.encode_layout_into(out, false);
+    }
+
+    pub(super) fn encode_layout_into(&self, out: &mut Vec<u8>, omit_keys: bool) {
         out.clear();
         match self {
             Self::Leaf(v) => {
                 put_u32(out, 0);
                 put_u64(out, v.len() as u64);
                 for block in v {
-                    block.encode(out);
+                    block.encode(out, omit_keys);
                 }
             }
             Self::Internal(v) => {
@@ -666,8 +692,13 @@ impl Page {
         require(count > 0, "empty sample page")?;
         let page = match (kind, depth) {
             (0, 1) => {
+                let min_block_bytes = if manifest.layout.omits_sample_keys() {
+                    MIN_BLOCK_BYTES - KEY_REF_BYTES
+                } else {
+                    MIN_BLOCK_BYTES
+                };
                 require(
-                    count <= c.remaining() / MIN_BLOCK_BYTES,
+                    count <= c.remaining() / min_block_bytes,
                     "sample block count exceeds page",
                 )?;
                 let mut blocks: Vec<Block> = Vec::with_capacity(count);
@@ -812,7 +843,12 @@ pub(super) fn decode_tail_trailer(trailer: &[u8]) -> Result<(u64, u64)> {
     Ok((index_len, descriptor_len))
 }
 
+#[cfg(test)]
 pub(super) fn decode_groups(bytes: &[u8], end: u64) -> Result<Vec<Group>> {
+    decode_layout_groups(bytes, end, false)
+}
+
+fn decode_layout_groups(bytes: &[u8], end: u64, keyless: bool) -> Result<Vec<Group>> {
     let mut start = HEADER_SIZE;
     let mut groups: Vec<Group> = Vec::with_capacity(bytes.len() / GROUP_BYTES);
     // The trailer already fixes the entry width. Decode the fixed offsets
@@ -820,7 +856,7 @@ pub(super) fn decode_groups(bytes: &[u8], end: u64) -> Result<Vec<Group>> {
     let (entries, remainder) = bytes.as_chunks::<GROUP_BYTES>();
     require(remainder.is_empty(), "truncated sample directory entry")?;
     for entry in entries {
-        let group = decode_group(entry, start, end)?;
+        let group = decode_group(entry, start, end, keyless)?;
         let next = group.root.payload.end()?;
         if let Some(previous) = groups.last() {
             require(
@@ -835,7 +871,7 @@ pub(super) fn decode_groups(bytes: &[u8], end: u64) -> Result<Vec<Group>> {
     Ok(groups)
 }
 
-fn decode_group(entry: &[u8; GROUP_BYTES], start: u64, end: u64) -> Result<Group> {
+fn decode_group(entry: &[u8; GROUP_BYTES], start: u64, end: u64, keyless: bool) -> Result<Group> {
     let u16_at = |offset| u16::from_le_bytes(entry[offset..][..2].try_into().unwrap());
     let u32_at = |offset| u32::from_le_bytes(entry[offset..][..4].try_into().unwrap());
     let u64_at = |offset| u64::from_le_bytes(entry[offset..][..8].try_into().unwrap());
@@ -877,8 +913,11 @@ fn decode_group(entry: &[u8; GROUP_BYTES], start: u64, end: u64) -> Result<Group
             && rows >= blocks
             && blocks > 0
             && start < payload_end
-            && payload_end < key_end
-            && payload_end < logical_key_end
+            && (if keyless {
+                payload_end == key_end && payload_end == logical_key_end
+            } else {
+                payload_end < key_end && payload_end < logical_key_end
+            })
             && next <= end,
         "invalid sample group boundaries",
     )?;
@@ -898,10 +937,16 @@ fn decode_group(entry: &[u8; GROUP_BYTES], start: u64, end: u64) -> Result<Group
 pub(super) struct PartTailIndex {
     bytes: bytes::Bytes,
     end: u64,
+    keyless: bool,
 }
 
 impl PartTailIndex {
-    pub(super) fn new(bytes: bytes::Bytes, end: u64, part: &super::Part) -> Result<Self> {
+    pub(super) fn new(
+        bytes: bytes::Bytes,
+        end: u64,
+        part: &super::Part,
+        keyless: bool,
+    ) -> Result<Self> {
         let (entries, remainder) = bytes.as_chunks::<GROUP_BYTES>();
         require(
             !entries.is_empty() && remainder.is_empty(),
@@ -913,7 +958,11 @@ impl PartTailIndex {
                 && Self::group_end(entries.last().unwrap())? == end,
             "sample tail index bounds mismatch",
         )?;
-        Ok(Self { bytes, end })
+        Ok(Self {
+            bytes,
+            end,
+            keyless,
+        })
     }
 
     pub(super) fn retained_size(&self) -> usize {
@@ -947,13 +996,13 @@ impl PartTailIndex {
                 } else {
                     Self::group_end(&entries[index - 1])?
                 };
-                decode_group(&entries[index], offset, self.end)
+                decode_group(&entries[index], offset, self.end, self.keyless)
             })
             .collect()
     }
 
     pub(super) fn all(&self, part: &super::Part) -> Result<Vec<Group>> {
-        let groups = decode_groups(&self.bytes, self.end)?;
+        let groups = decode_layout_groups(&self.bytes, self.end, self.keyless)?;
         let expected = super::Part::from_groups(part.part_id, &groups)?;
         require(*part == expected, "sample tail part inventory mismatch")?;
         Ok(groups)
