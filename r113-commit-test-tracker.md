@@ -1,6 +1,6 @@
 # R113 commit test tracker
 
-Snapshot 2026-12-09 17:02 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
+Snapshot 2026-12-09 17:03 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
 Task numbers follow benchmark priority and stay fixed as statuses change. Ready jobs can run in parallel on the eight build workers.
 Rows with the same task number share a build or must be tested together.
 Each comparison replays a control and a revert. If later changes depend on a commit, the row identifies the historical pair or the combined revert.
@@ -71,7 +71,7 @@ Six older PR commits are listed for the shared-base tests in addition to the 63 
 | 51 | [#10999](https://github.com/GreptimeTeam/greptimedb/pull/10999) | [`6b11ca727`](https://github.com/evenyag/greptimedb/commit/6b11ca7270213b9c23db22e289a3997dff406651) | retain fallback plans only when fallback is enabled | Exact revert on the standalone workload | Done |
 | 52 | [#10997](https://github.com/GreptimeTeam/greptimedb/pull/10997) | [`61a986939`](https://github.com/evenyag/greptimedb/commit/61a986939ba94a5ac01a5b770af6129ee93cbc93) | reuse state for Substrait encodability checks | Exact revert on the standalone workload | Done |
 | 53 | [#11000](https://github.com/GreptimeTeam/greptimedb/pull/11000) | [`b93f98dc5`](https://github.com/evenyag/greptimedb/commit/b93f98dc5c2f6b77bb201380e6e6a6384a612e94) | reuse distributed plan commutativity checks | Exact revert on the standalone workload | Done |
-| 54 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | [`f5630e1ae`](https://github.com/evenyag/greptimedb/commit/f5630e1aee38a5e1f9cc29f86de11432529f1e72) | reuse dictionary schemas within a scan adapter | Scoped removal with planning context kept | Replaying |
+| 54 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | [`f5630e1ae`](https://github.com/evenyag/greptimedb/commit/f5630e1aee38a5e1f9cc29f86de11432529f1e72) | reuse dictionary schemas within a scan adapter | Scoped removal with planning context kept | Done |
 | 55 | [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025) | [`6f68412e3`](https://github.com/evenyag/greptimedb/commit/6f68412e3d8b64ed655563efa119532ef6f43fda) | reuse planning context and region batch columns | Remove planning reuse with routing retained | Done |
 | 56 | [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986) | [`84458d52e`](https://github.com/evenyag/greptimedb/commit/84458d52eb2c21a82800ca545a99b2d4953c26c2) | split the inner aggregate of native query trees | Adjacent trees before outer-group routing | Done |
 | 57 | [#10993](https://github.com/GreptimeTeam/greptimedb/pull/10993) | [`3a29521fa`](https://github.com/evenyag/greptimedb/commit/3a29521fa4e109ad6f137b7a0dfff98028f8afec) | export single-field partial sums by grid run | Exact revert after the later state export was removed | Done |
@@ -153,6 +153,7 @@ The deltas are for the revert relative to its listed control. Positive means slo
 | 12-09 16:56 | 58 | [#10994](https://github.com/GreptimeTeam/greptimedb/pull/10994) | [`6764d823c`](https://github.com/evenyag/greptimedb/commit/6764d823c462fb0788a6d73eb66e8deb91eff88a) | remove the historical packed-key discovery cache before the later reader changes (control: history-with-packed-discovery-cache) | -5.01% | -0.46% | -0.80% to -0.28% | 2 |
 | 12-09 17:00 | 42 | [#10985](https://github.com/GreptimeTeam/greptimedb/pull/10985) | [`11734be57`](https://github.com/evenyag/greptimedb/commit/11734be574ece52512712a3e519019075e886447) | carry regular timestamps through raw merge (control: discovery-through-regular-timestamps) | -14.24% | +0.06% | +0.50% to +0.76% | 2 |
 | 12-09 17:01 | 56 | [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986) | [`84458d52e`](https://github.com/evenyag/greptimedb/commit/84458d52eb2c21a82800ca545a99b2d4953c26c2) | history-with-inner-aggregate-placement | -1.40% | +1.31% | +0.63% to +0.86% | 2 |
+| 12-09 17:03 | 54 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | [`f5630e1ae`](https://github.com/evenyag/greptimedb/commit/f5630e1aee38a5e1f9cc29f86de11432529f1e72) | Merged parity | -20.35% | +0.13% | -1.53% to -0.94% | 2 |
 
 See the [benchmark backlog](r113-individual-benchmark-backlog.md) for PR-level coverage and final-candidate checks.
 
