@@ -590,14 +590,16 @@ pub fn is_empty_discovered_input(plan: &LogicalPlan) -> bool {
     relation.schema.as_arrow() == frame.as_ref()
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+type SourceBinding = (Option<Arc<str>>, String, Vec<String>);
+
+#[allow(clippy::too_many_arguments)]
 fn build_evaluated_segment(
     promql: Arc<str>,
     node: &NativeNode,
     children: &[LogicalPlan],
     source_tags: &[Vec<String>],
     source_ids: &[Option<usize>],
-    per_source: &[(Option<Arc<str>>, String, Vec<String>)],
+    per_source: &[SourceBinding],
     grid: &Arc<EvalGrid>,
     time_index: &str,
     root_kind: FieldKind,
@@ -695,11 +697,10 @@ fn build_evaluated_segment(
 
 /// Builds one segment's plan from a subtree without cutting again, and returns it with its output
 /// tags. `None` when any part cannot be built.
-#[allow(clippy::type_complexity)]
 fn build_inner_segment(
     node: &NativeNode,
     bare_scans: &[LogicalPlan],
-    per_source: &[(Option<Arc<str>>, String, Vec<String>)],
+    per_source: &[SourceBinding],
     grid: &Arc<EvalGrid>,
     output_tags_of: OutputTags,
 ) -> Option<(LogicalPlan, Vec<String>)> {
@@ -784,7 +785,7 @@ fn build_inner_segment(
 fn build_aggregate_segment(
     node: &NativeNode,
     bare_scans: &[LogicalPlan],
-    per_source: &[(Option<Arc<str>>, String, Vec<String>)],
+    per_source: &[SourceBinding],
     split_series: &[bool],
     source_tags: &[Vec<String>],
     grid: &Arc<EvalGrid>,
@@ -858,14 +859,14 @@ fn build_aggregate_segment(
 ///
 /// Nested segments publish frames for their parents; only the statement root publishes rows, named
 /// through [`FieldNames`] and [`RootSchema`].
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub fn segment_tree(
     promql: Arc<str>,
     tree: &NativeTree,
     children: &[LogicalPlan],
     source_tags: &[Vec<String>],
     bare_scans: &[LogicalPlan],
-    per_source: &[(Option<Arc<str>>, String, Vec<String>)],
+    per_source: &[SourceBinding],
     split_series: &[bool],
     grid: &Arc<EvalGrid>,
     time_index: &str,
