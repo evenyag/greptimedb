@@ -25,6 +25,18 @@ Prepare all four from the same pinned upstream base. Five top-ten items were mer
 
 The three selected builds share storage support from #10974, #10981, #10982, #10984, #10985, #10988, #10992, #10994, #11001, #11002, #11008, #11013, #11014, and #11020. These are provisional dependencies for the first build round. #10953 supplies the typed block and sequence APIs used by #11003 in both shortlist variants. T4c bypasses #10977's IPC metadata reuse and #10987's decoded key-frame cache. T4d bypasses #10987's cache. The supporting APIs stay available to #11021. The builds retain #11003's mixed-unit and memory-allocation guards. T4b also carries #11023's split-series planner caller and evaluated-frame accounting guard. The provisional T4b compile found the missing planner argument and the guarded rebuild includes the fix.
 
+## Cold-latency follow-up
+
+Use T4b `83fa90cf7` as the common control. Replay each candidate twice with opposite starting arms. Compare per-query cold latency, warm latency, and warm CPU against T4b and VictoriaMetrics.
+
+| ID | Change from T4b | Revision | Build | Replay |
+| --- | --- | --- | --- | --- |
+| T6a | Remove the scoped #11023 changes. Keep #10987 enabled | `0143876bd` | Compiling on `.58` | Queued |
+| T6b | Disable #11003 sequence elision and deferral. Use eager sequence decoding and the earlier merge path | `2bf7d6ff2` | Compiling on `.57` | Queued |
+| T6c | T6b plus restore the pre-#10953 scalar Put eligibility. Read other blocks through Arrow | `d7c01236d` | Compiling on `.59` | Queued |
+
+T6b and T6c retain shared type and reader interfaces for the other storage optimizations. T6c also materializes timestamps on the scalar Put path, matching the prior scalar path.
+
 ## Results
 
 Use the same 12 standalone K8s queries. Verify response equivalence. Reverse the query order and arm order within each replay. Start the second replay with the opposite arm to balance first-sweep effects. Record absolute cold and warm latency and warm server CPU, plus deltas against each reference. Use **+10% warm latency versus merged parity** as the working limit. Give priority to gains in both latency measures that exceed observed run-to-run variation.
