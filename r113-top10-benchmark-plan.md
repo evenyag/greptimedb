@@ -37,6 +37,8 @@ Use T4b `83fa90cf7` as the common control. Replay each candidate twice with oppo
 
 T6b and T6c retain shared type and reader interfaces for the other storage optimizations. T6c also materializes timestamps on the scalar Put path, matching the prior scalar path.
 
+**Selected candidate: T6b `2bf7d6ff2`.** Drop #11003 from the reduced shortlist. Keep #11021, #10954, #10977, #10958, #10960, #10953, #11023, #10957, and #10987 with their shared storage support.
+
 [Follow-up results](r113-top10-benchmark-results.md#cold-latency-follow-up)
 
 ## Results

@@ -33,7 +33,7 @@ The candidates start from upstream main at `838521385`, with #11030 and #10961 r
 
 ## Cold-latency follow-up
 
-**Keep #11023 and #10953.** Disabling #11003 alone is the least costly option for simplifying the storage path. It saved no cold latency and increased warm latency by 2.9% and warm CPU by 4.8%. Reverting #11023 made Q09 18.6% slower cold and 41.3% slower warm. Also disabling #10953 raised warm CPU by 15.8% versus the full top ten.
+**Drop #11003 from the reduced shortlist and use T6b (`2bf7d6ff2`). Keep #11023 and #10953.** Against the full top ten, T6b measured +4.7% cold latency, +2.9% warm latency, and +4.8% warm CPU. This is the accepted cost of using eager sequence decoding and the earlier merge path. Reverting #11023 made Q09 18.6% slower cold and 41.3% slower warm. Also disabling #10953 raised warm CPU by 15.8% versus the full top ten.
 
 Deltas are cold latency / warm latency / warm CPU. Each candidate ran twice against the full top ten (`83fa90cf7`), with opposite starting arms. All 144 paired cases matched GreptimeDB response digests and agreed with VictoriaMetrics within `1e-9`.
 
