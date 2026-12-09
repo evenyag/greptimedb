@@ -1,6 +1,6 @@
 # R113 commit test tracker
 
-Snapshot 2026-12-09 16:40 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
+Snapshot 2026-12-09 16:41 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
 Task numbers follow benchmark priority and stay fixed as statuses change. Ready jobs can run in parallel on the eight build workers.
 Rows with the same task number share a build or must be tested together.
 Each comparison replays a control and a revert. If later changes depend on a commit, the row identifies the historical pair or the combined revert.
@@ -63,7 +63,7 @@ Six older PR commits are listed for the shared-base tests in addition to the 63 
 | 46 | [#11014](https://github.com/GreptimeTeam/greptimedb/pull/11014) | [`62cfc7578`](https://github.com/evenyag/greptimedb/commit/62cfc7578d467960e308848b7bff02965a2e37d9) | plan sample column projection once per stream | Adjacent projection trees | Done |
 | 47 | [#11002](https://github.com/GreptimeTeam/greptimedb/pull/11002) | [`d37624c38`](https://github.com/evenyag/greptimedb/commit/d37624c384371ea678d6a73efdbe4a89db80026b) | prune unindexed sample leaves by table span | Historical table-span comparison | Replaying |
 | 48 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`d0cb3345a`](https://github.com/evenyag/greptimedb/commit/d0cb3345a9c8891e15873486251a59da790af2fb) | omit sequence payloads for disjoint typed scans | Remove prepared omission with deferral retained | Done |
-| 49 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`6b21b001e`](https://github.com/evenyag/greptimedb/commit/6b21b001edc58582ba0900910a6bd18d450dd9de) | prune deferred sequence ties by exact key first | Exact revert | Compiling (ECS .54) |
+| 49 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`6b21b001e`](https://github.com/evenyag/greptimedb/commit/6b21b001edc58582ba0900910a6bd18d450dd9de) | prune deferred sequence ties by exact key first | Exact revert | Transfer queued (ECS .54) |
 | 50 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`8d21c1d85`](https://github.com/evenyag/greptimedb/commit/8d21c1d850082a63aa56e0c8d1a734fe6779b3d1) | skip raw sample sequence decoding outside cross-source ties | Complete historical #11003 pair, then split sequence handling where callers permit | Done |
 | 50 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`5504c518e`](https://github.com/evenyag/greptimedb/commit/5504c518eef749fad9a9475740fd22d334d3e0f0) | defer compressed Put sequences until merge inputs can tie | Complete historical #11003 pair, then split sequence handling where callers permit | Done |
 | 50 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`a27305580`](https://github.com/evenyag/greptimedb/commit/a273055803d50804ec598134c2119920a27176a6) | check flat sample keys before resolving sequences | Complete historical #11003 pair, then split sequence handling where callers permit | Done |
