@@ -7,7 +7,7 @@ Test the ten highest-ranked items first and look for a smaller combination that 
 | ID | Task | Depends on | Status |
 | --- | --- | --- | --- |
 | T1 | Pin upstream main at `838521385` and dry-run the #11030 revert (`f5104acb7`) | — | Done · clean revert |
-| T2 | Prepare unbundled main. Revert #11030 and #10961 (`ed7b401be`, rank 13). Check for equivalent bundled changes that survive | T1 | Base prepared at `e41db9c51` · candidate dependency checks underway |
+| T2 | Prepare unbundled main. Revert #11030 and #10961 (`ed7b401be`, rank 13). Check for equivalent bundled changes that survive | T1 | Done · base `e41db9c51` |
 | T3 | Verify merged parity (`d1e022f5d`) and the VictoriaMetrics fixture on the benchmark host. Record the cold same-binary control | — | Done · 24 matching cases |
 | T4 | Prepare, build, and replay the four candidates below | T2 for preparation. T3 for replays | In progress |
 | T5 | Compare all candidates with merged parity and VictoriaMetrics. Record which items to keep and drop | T4 replays | Pending |
@@ -18,7 +18,7 @@ Prepare all four from the same pinned upstream base. Five top-ten items were mer
 
 | ID | Candidate | Items | Source | Build | Replay |
 | --- | --- | --- | --- | --- | --- |
-| T4a | Unbundled main control | T2. Keeps all five separately merged top-ten items | Ready · `e41db9c51` | Compiling on `.54` | Queued |
+| T4a | Unbundled main control | T2. Keeps all five separately merged top-ten items | Ready · `e41db9c51` | Done on `.54` | Done · both orders |
 | T4b | Warm top ten | #11021, #10954, #10977, #10958, #10960, #10953, #11023, #10957, #11003, #10987 | Ready · `83fa90cf7` | Compiling on `.58` | Queued |
 | T4c | Cold and warm shortlist | #11021, #10954, #10958, #10957, #11003. Their ranked reverts raised both latency measures | Ready · `2722318b5` | Compiling on `.59` | Queued |
 | T4d | Shortlist plus warm leaders | T4c selection plus #10977 and #10960 | Ready · `d6775de1f` | Compiling on `.57` | Queued |
@@ -40,7 +40,7 @@ Same-binary cold deltas were −11.07% and −9.59% with the original starting a
 
 | Candidate | Commit | Cold / warm / CPU | Δ vs merged parity | Δ vs VictoriaMetrics | Replay evidence |
 | --- | --- | --- | --- | --- | --- |
-| T4a | `e41db9c51` | — | — | — | — |
+| T4a | `e41db9c51` | 80.05 ms / 49.05 ms / 31.06 s | +27.82% / +102.53% / +125.80% | +38.01% / +209.92% / +145.65% | 48 matched cases |
 | T4b | `83fa90cf7` | — | — | — | — |
 | T4c | `2722318b5` | — | — | — | — |
 | T4d | `d6775de1f` | — | — | — | — |
