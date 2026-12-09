@@ -2325,7 +2325,11 @@ mod tests {
             }
         }
 
-        for spans in [vec![], vec![2..5], vec![1..4, 4..4, 3..9, 0..1]] {
+        for spans in [
+            vec![],
+            std::iter::once(2..5).collect(),
+            vec![1..4, 4..4, 3..9, 0..1],
+        ] {
             let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let page = bytes::Bytes::from_owner(Page {
                 data: *b"0123456789",
@@ -2539,7 +2543,7 @@ mod tests {
                 // A single selected field may be absent from a block. Time clipping can
                 // still require the time payload even when it was not projected.
                 let projection = PayloadProjection::new(&[5 + index, 3], &fields);
-                let mut ranges = vec![100..108];
+                let mut ranges = std::iter::once(100..108).collect();
                 let charge = plan_block_payload(&block, &projection, true, &mut ranges).unwrap();
                 let mut expected_ranges = vec![100..108, 0..8, 8..16];
                 let mut expected_charge = 2 * (8 + 8 + 128);
