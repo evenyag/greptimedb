@@ -1,6 +1,6 @@
 # R113 commit test tracker
 
-Snapshot 2026-12-09 16:11 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
+Snapshot 2026-12-09 16:12 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
 Task numbers follow benchmark priority and stay fixed as statuses change. Ready jobs can run in parallel on the eight build workers.
 Rows with the same task number share a build or must be tested together.
 Each comparison replays a control and a revert. If later changes depend on a commit, the row identifies the historical pair or the combined revert.
@@ -73,10 +73,10 @@ Six older PR commits are listed for the shared-base tests in addition to the 63 
 | 53 | [#11000](https://github.com/GreptimeTeam/greptimedb/pull/11000) | [`b93f98dc5`](https://github.com/evenyag/greptimedb/commit/b93f98dc5c2f6b77bb201380e6e6a6384a612e94) | reuse distributed plan commutativity checks | Exact revert on the standalone workload | Done |
 | 54 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | [`f5630e1ae`](https://github.com/evenyag/greptimedb/commit/f5630e1aee38a5e1f9cc29f86de11432529f1e72) | reuse dictionary schemas within a scan adapter | Scoped removal with planning context kept | Build queued (ECS .57) |
 | 55 | [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025) | [`6f68412e3`](https://github.com/evenyag/greptimedb/commit/6f68412e3d8b64ed655563efa119532ef6f43fda) | reuse planning context and region batch columns | Remove planning reuse with routing retained | Done |
-| 56 | [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986) | [`84458d52e`](https://github.com/evenyag/greptimedb/commit/84458d52eb2c21a82800ca545a99b2d4953c26c2) | split the inner aggregate of native query trees | Adjacent trees before outer-group routing | Build queued (ECS .63) |
+| 56 | [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986) | [`84458d52e`](https://github.com/evenyag/greptimedb/commit/84458d52eb2c21a82800ca545a99b2d4953c26c2) | split the inner aggregate of native query trees | Adjacent trees before outer-group routing | Compiling (ECS .64) |
 | 57 | [#10993](https://github.com/GreptimeTeam/greptimedb/pull/10993) | [`3a29521fa`](https://github.com/evenyag/greptimedb/commit/3a29521fa4e109ad6f137b7a0dfff98028f8afec) | export single-field partial sums by grid run | Exact revert after the later state export was removed | Compiling (ECS .58) |
 | 58 | [#10994](https://github.com/GreptimeTeam/greptimedb/pull/10994) | [`6764d823c`](https://github.com/evenyag/greptimedb/commit/6764d823c462fb0788a6d73eb66e8deb91eff88a) | cache packed exact keys for Narthex fallback discovery | Historical PR revert before later readers and caches | Build queued (ECS .61) |
-| 59 | [#10998](https://github.com/GreptimeTeam/greptimedb/pull/10998) | [`6078f381b`](https://github.com/evenyag/greptimedb/commit/6078f381b8fb30a79ea0e09782f871f5612d628f) | batch arithmetic for dense grouped vector matches | Adjacent trees before the dependent capacity cap, tested separately in task 26 | Compiling (ECS .64) |
+| 59 | [#10998](https://github.com/GreptimeTeam/greptimedb/pull/10998) | [`6078f381b`](https://github.com/evenyag/greptimedb/commit/6078f381b8fb30a79ea0e09782f871f5612d628f) | batch arithmetic for dense grouped vector matches | Adjacent trees before the dependent capacity cap, tested separately in task 26 | Replaying |
 | 60 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`16bd34c1d`](https://github.com/evenyag/greptimedb/commit/16bd34c1d478f100185acc32906b9c908c6f1c5a) | charge retained sequence overlap bounds to the scan pool | Keep scan-pool accounting with active sequence bounds | Keep with sequence bounds |
 | 61 | [#11011](https://github.com/GreptimeTeam/greptimedb/pull/11011) | [`ecb0f28a0`](https://github.com/evenyag/greptimedb/commit/ecb0f28a0cc1ace812bc354a99c8690c71b5b865) | keep short extrema rows on the scalar path | Short extrema rows are outside the observed K8s path | Outside observed K8s path |
 
