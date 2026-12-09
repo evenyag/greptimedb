@@ -56,6 +56,17 @@ Build the original cold-and-warm shortlist T4c with #11003 removed. Keep #11021,
 | T7g | Replay the port against current main twice | T7c, T7d | Done | +5.72% / +1.96% / +21.02% |
 | T7h | Publish cold and warm latency, warm CPU, and per-query results, including the VictoriaMetrics comparison | T7e–T7g | Done | [Report and per-query data](r113-top10-benchmark-results.md#t4c-retest-before-pr) |
 
+## Upstream PR preparation
+
+The requested target is now the full top ten minus #11003 from T6b. Prepare one PR against main using the net diff so the selected additions and the unselected #11030 removals land together. Keep #11021, #10954, #10977, #10958, #10960, #10953, #11023, #10957, and #10987 with their shared dependencies. The source also drops #10961 to match the tested selection.
+
+| Task | Work | Status |
+| --- | --- | --- |
+| T8a | Port the selected behavior to upstream main `e6f7d06ad` | Done · `perf/r113-selected-main` at `c1f38fa12` |
+| T8b | Check formatting, unused dependencies, lint, and eager-sequence tests | In progress |
+| T8c | Build the PR revision and replay it against unmodified main twice | Queued after lint |
+| T8d | Document retained changes, removals, and the paired regression results in one upstream PR | Pending |
+
 ## Results
 
 Use the same 12 standalone K8s queries. Verify response equivalence. Reverse the query order and arm order within each replay. Start the second replay with the opposite arm to balance first-sweep effects. Record absolute cold and warm latency and warm server CPU, plus deltas against each reference. Use **+10% warm latency versus merged parity** as the working limit. Give priority to gains in both latency measures that exceed observed run-to-run variation.
