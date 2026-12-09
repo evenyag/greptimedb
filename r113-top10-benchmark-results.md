@@ -30,3 +30,21 @@ Two paired replays per candidate covered both starting-arm orders and all 12 sta
 Top-ten warm latency was +31.3% to +32.2% across the two replays. Its cold delta varied from +6.4% to +24.4%. The balanced same-binary controls still differed by 4.5–6.2% cold. The cold data did not establish a win for any shortlist.
 
 The candidates start from upstream main at `838521385`, with #11030 and #10961 reverted. All three reduced builds include shared storage dependencies and correctness guards. The [task tracker](r113-top10-benchmark-plan.md#candidates) lists the retained scope and exact build revisions.
+
+## Cold-latency follow-up
+
+**Keep #11023 and #10953.** Disabling #11003 alone is the least costly option for simplifying the storage path. It saved no cold latency and increased warm latency by 2.9% and warm CPU by 4.8%. Reverting #11023 made Q09 18.6% slower cold and 41.3% slower warm. Also disabling #10953 raised warm CPU by 15.8% versus the full top ten.
+
+Deltas are cold latency / warm latency / warm CPU. Each candidate ran twice against the full top ten (`83fa90cf7`), with opposite starting arms. All 144 paired cases matched GreptimeDB response digests and agreed with VictoriaMetrics within `1e-9`.
+
+| Change from top ten | Revision | Cold / warm / CPU | Δ vs top ten | Δ vs VictoriaMetrics | Cold delta by replay |
+| --- | --- | --- | --- | --- | --- |
+| Remove #11023 | `0143876bd` | 70.64 ms / 34.01 ms / 21.59 s | +1.14% / +4.97% / +1.13% | +21.77% / +114.86% / +70.72% | +2.14% / +0.09% |
+| Remove #11003 | `2bf7d6ff2` | 71.17 ms / 32.60 ms / 22.14 s | +4.68% / +2.89% / +4.78% | +22.69% / +105.98% / +75.05% | +3.55% / +6.01% |
+| Remove #10953 + #11003 | `d7c01236d` | 70.16 ms / 33.88 ms / 24.36 s | +4.60% / +8.32% / +15.81% | +20.96% / +114.07% / +92.66% | +2.73% / +6.48% |
+
+Pooling each same-binary control pair gave cold deltas of -2.61% and +1.77%. These measurements show no repeatable cold-latency improvement from any removal.
+
+The two sequence variants disable sequence elision, deferral, and overlap preparation while retaining shared reader APIs. The combined variant also uses the earlier scalar Put eligibility and materializes its timestamps. Other blocks use Arrow. Both variants recorded zero omitted ranges and deferred decodes, while the #10987 key-frame cache hit counts matched their controls.
+
+[Per-query results](r113-top10-followup-per-query.csv)

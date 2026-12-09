@@ -31,11 +31,13 @@ Use T4b `83fa90cf7` as the common control. Replay each candidate twice with oppo
 
 | ID | Change from T4b | Revision | Build | Replay |
 | --- | --- | --- | --- | --- |
-| T6a | Remove the scoped #11023 changes. Keep #10987 enabled | `0143876bd` | Compiling on `.58` | Queued |
-| T6b | Disable #11003 sequence elision and deferral. Use eager sequence decoding and the earlier merge path | `2bf7d6ff2` | Compiling on `.57` | Queued |
-| T6c | T6b plus restore the pre-#10953 scalar Put eligibility. Read other blocks through Arrow | `d7c01236d` | Compiling on `.59` | Queued |
+| T6a | Remove the scoped #11023 changes. Keep #10987 enabled | `0143876bd` | Done on `.58` | Done · both orders |
+| T6b | Disable #11003 sequence elision and deferral. Use eager sequence decoding and the earlier merge path | `2bf7d6ff2` | Done on `.57` | Done · both orders |
+| T6c | T6b plus restore the pre-#10953 scalar Put eligibility. Read other blocks through Arrow | `d7c01236d` | Done on `.59` | Done · both orders |
 
 T6b and T6c retain shared type and reader interfaces for the other storage optimizations. T6c also materializes timestamps on the scalar Put path, matching the prior scalar path.
+
+[Follow-up results](r113-top10-benchmark-results.md#cold-latency-follow-up)
 
 ## Results
 
