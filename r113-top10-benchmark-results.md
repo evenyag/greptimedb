@@ -15,6 +15,8 @@ Each cell lists cold latency / warm latency / warm CPU. Positive deltas mean slo
 | T4c · Cold and warm shortlist | `2722318b5` | 79.37 ms / 39.08 ms / 25.38 s | +17.01% / +59.21% / +84.18% | +36.82% / +146.91% / +100.73% |
 | T4d · Shortlist plus #10977 and #10960 | `d6775de1f` | 75.33 ms / 34.88 ms / 21.72 s | +17.78% / +42.35% / +57.89% | +29.86% / +120.37% / +71.72% |
 
+The [per-query CSV](r113-top10-per-query.csv) includes cold and warm latency, warm CPU for ten requests, and deltas against both references for all four candidates.
+
 ## Keep and drop
 
 - **Keep #10977 and #10960 in the reduced-build shortlist.** Adding them together cut warm latency by 10.7% and warm CPU by 14.5% versus the smaller shortlist. Adding #11023 and enabling #10987’s decoded key-frame cache cut another 6.8% of warm latency and 2.1% of CPU. These are combination comparisons using the measured candidate totals.
