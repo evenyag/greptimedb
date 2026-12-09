@@ -1,6 +1,6 @@
 # R113 commit test tracker
 
-Snapshot 2026-12-09 16:24 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
+Snapshot 2026-12-09 16:27 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
 Task numbers follow benchmark priority and stay fixed as statuses change. Ready jobs can run in parallel on the eight build workers.
 Rows with the same task number share a build or must be tested together.
 Each comparison replays a control and a revert. If later changes depend on a commit, the row identifies the historical pair or the combined revert.
@@ -56,8 +56,8 @@ Six older PR commits are listed for the shared-base tests in addition to the 63 
 | 40 | [#10977](https://github.com/GreptimeTeam/greptimedb/pull/10977) | [`8a2893ca8`](https://github.com/evenyag/greptimedb/commit/8a2893ca824ea55411eff245a342c76206a3e4b7) | retain IPC metadata identity after directory lookup | Revert the PR with its required identity fix | Done |
 | 41 | [#10982](https://github.com/GreptimeTeam/greptimedb/pull/10982) | [`3668bf6de`](https://github.com/evenyag/greptimedb/commit/3668bf6de9892872d3330a00cfe5a0db1c8b3c9f) | stream exact keys directly for sample discovery | Historical PR scope | Done |
 | 42 | [#10985](https://github.com/GreptimeTeam/greptimedb/pull/10985) | [`11734be57`](https://github.com/evenyag/greptimedb/commit/11734be574ece52512712a3e519019075e886447) | carry regular timestamps through raw merge | Historical PR scope | Compiling (ECS .58) |
-| 43 | [#10988](https://github.com/GreptimeTeam/greptimedb/pull/10988) | [`b1d59e4a5`](https://github.com/evenyag/greptimedb/commit/b1d59e4a58b1c411aa095bce663e8b263eee2a77) | reuse prefetched sample block plans | Revert prefetch planning with its byte-type fix | Compiling (ECS .57) |
-| 43 | [#10988](https://github.com/GreptimeTeam/greptimedb/pull/10988) | [`9eaf84c9c`](https://github.com/evenyag/greptimedb/commit/9eaf84c9ce545b59053790dee27132fe78bd428e) | match upstream prefetch limit byte type | Revert prefetch planning with its byte-type fix | Compiling (ECS .57) |
+| 43 | [#10988](https://github.com/GreptimeTeam/greptimedb/pull/10988) | [`b1d59e4a5`](https://github.com/evenyag/greptimedb/commit/b1d59e4a58b1c411aa095bce663e8b263eee2a77) | reuse prefetched sample block plans | Revert prefetch planning with its byte-type fix | Replaying |
+| 43 | [#10988](https://github.com/GreptimeTeam/greptimedb/pull/10988) | [`9eaf84c9c`](https://github.com/evenyag/greptimedb/commit/9eaf84c9ce545b59053790dee27132fe78bd428e) | match upstream prefetch limit byte type | Revert prefetch planning with its byte-type fix | Replaying |
 | 44 | [#10987](https://github.com/GreptimeTeam/greptimedb/pull/10987) | [`36b3d705a`](https://github.com/evenyag/greptimedb/commit/36b3d705a944c746e0cd975442c124e812ea7b1e) | retain compressed sample key metadata within the SST cache | Exact historical diff | Done |
 | 45 | [#11013](https://github.com/GreptimeTeam/greptimedb/pull/11013) | [`93c88bb8c`](https://github.com/evenyag/greptimedb/commit/93c88bb8cf58629119493d1ce9b4fa17eec44622) | use sorted series IDs for Narthex sample pruning | Adjacent series-pruning trees | Done |
 | 46 | [#11014](https://github.com/GreptimeTeam/greptimedb/pull/11014) | [`62cfc7578`](https://github.com/evenyag/greptimedb/commit/62cfc7578d467960e308848b7bff02965a2e37d9) | plan sample column projection once per stream | Adjacent projection trees | Done |
