@@ -45,11 +45,16 @@ T6b and T6c retain shared type and reader interfaces for the other storage optim
 
 Build the original cold-and-warm shortlist T4c with #11003 removed. Keep #11021, #10954, #10958, #10957, and #10953 with T4c’s shared storage support and cache settings. Compare with T4c and merged parity in both starting orders and report ratios versus VictoriaMetrics.
 
-| Candidate | Revision | Build | Replays |
-| --- | --- | --- | --- |
-| T4c minus #11003 | `8ac41546b` | Compiling on `.54` | Queued |
-| T4c minus #11003 ported to main | `949781e49` | Compiling on `.57` | Queued against current main |
-| Current main control | `e6f7d06ad` | Compiling on `.59` | Queued against the port |
+| Task | Work | Depends on | Status | Result |
+| --- | --- | --- | --- | --- |
+| T7a | Replay the original T4c binary against itself in both starting orders | — | Done | −0.5% pooled cold, +0.4% warm, +0.1% warm CPU |
+| T7b | Build T4c minus #11003 at `8ac41546b` | — | Compiling on `.54` | — |
+| T7c | Build the same shortlist ported to main at `949781e49` | — | Compiling on `.57` | — |
+| T7d | Build current main at `e6f7d06ad` | — | Compiling on `.59` | — |
+| T7e | Replay T4c minus #11003 against the original T4c twice | T7b | Queued | — |
+| T7f | Replay T4c minus #11003 against merged parity twice | T7b | Queued | — |
+| T7g | Replay the port against current main twice | T7c, T7d | Queued | — |
+| T7h | Publish cold and warm latency, warm CPU, and per-query results, including the VictoriaMetrics comparison | T7e–T7g | Pending | — |
 
 ## Results
 
