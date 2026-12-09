@@ -1,6 +1,6 @@
 # R113 commit test tracker
 
-Snapshot 2026-12-09 16:10 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
+Snapshot 2026-12-09 16:11 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
 Task numbers follow benchmark priority and stay fixed as statuses change. Ready jobs can run in parallel on the eight build workers.
 Rows with the same task number share a build or must be tested together.
 Each comparison replays a control and a revert. If later changes depend on a commit, the row identifies the historical pair or the combined revert.
@@ -62,7 +62,7 @@ Six older PR commits are listed for the shared-base tests in addition to the 63 
 | 45 | [#11013](https://github.com/GreptimeTeam/greptimedb/pull/11013) | [`93c88bb8c`](https://github.com/evenyag/greptimedb/commit/93c88bb8cf58629119493d1ce9b4fa17eec44622) | use sorted series IDs for Narthex sample pruning | Adjacent series-pruning trees | Done |
 | 46 | [#11014](https://github.com/GreptimeTeam/greptimedb/pull/11014) | [`62cfc7578`](https://github.com/evenyag/greptimedb/commit/62cfc7578d467960e308848b7bff02965a2e37d9) | plan sample column projection once per stream | Adjacent projection trees | Done |
 | 47 | [#11002](https://github.com/GreptimeTeam/greptimedb/pull/11002) | [`d37624c38`](https://github.com/evenyag/greptimedb/commit/d37624c384371ea678d6a73efdbe4a89db80026b) | prune unindexed sample leaves by table span | Historical table-span comparison | Compiling (ECS .63) |
-| 48 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`d0cb3345a`](https://github.com/evenyag/greptimedb/commit/d0cb3345a9c8891e15873486251a59da790af2fb) | omit sequence payloads for disjoint typed scans | Remove prepared omission with deferral retained | Replaying |
+| 48 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`d0cb3345a`](https://github.com/evenyag/greptimedb/commit/d0cb3345a9c8891e15873486251a59da790af2fb) | omit sequence payloads for disjoint typed scans | Remove prepared omission with deferral retained | Done |
 | 49 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`6b21b001e`](https://github.com/evenyag/greptimedb/commit/6b21b001edc58582ba0900910a6bd18d450dd9de) | prune deferred sequence ties by exact key first | Exact revert | Compiling (ECS .54) |
 | 50 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`8d21c1d85`](https://github.com/evenyag/greptimedb/commit/8d21c1d850082a63aa56e0c8d1a734fe6779b3d1) | skip raw sample sequence decoding outside cross-source ties | Complete historical #11003 pair, then split sequence handling where callers permit | Compiling (ECS .61) |
 | 50 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`5504c518e`](https://github.com/evenyag/greptimedb/commit/5504c518eef749fad9a9475740fd22d334d3e0f0) | defer compressed Put sequences until merge inputs can tie | Complete historical #11003 pair, then split sequence handling where callers permit | Compiling (ECS .61) |
@@ -143,6 +143,7 @@ The deltas are for the revert relative to its listed control. Positive means slo
 | 12-09 16:01 | 38 | [#10959](https://github.com/GreptimeTeam/greptimedb/pull/10959) | [`b3510f2c8`](https://github.com/evenyag/greptimedb/commit/b3510f2c80f35aca91e87f4dfffae803197ca5b6) | early-parity-with-prepared-rows | -16.45% | +0.39% | +0.62% to +0.86% | 2 |
 | 12-09 16:05 | 39 | [#10974](https://github.com/GreptimeTeam/greptimedb/pull/10974) | [`725950cc7`](https://github.com/evenyag/greptimedb/commit/725950cc7b42eedea22863802917a0344b3d19b1) | share coarse series selection across sample readers (control: early-parity-with-coarse-selection) | -19.00% | -0.63% | +0.00% to +0.69% | 2 |
 | 12-09 16:07 | 44 | [#10987](https://github.com/GreptimeTeam/greptimedb/pull/10987) | [`36b3d705a`](https://github.com/evenyag/greptimedb/commit/36b3d705a944c746e0cd975442c124e812ea7b1e) | discovery-without-prefetched-block-plans | -10.06% | +2.93% | +1.82% to +1.98% | 2 |
+| 12-09 16:10 | 48 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | [`d0cb3345a`](https://github.com/evenyag/greptimedb/commit/d0cb3345a9c8891e15873486251a59da790af2fb) | remove prepared sequence omission and keep deferred decoding (control: guarded-without-chunk-shortcut-and-dense-extrema) | -13.96% | +0.51% | +1.45% to +1.64% | 2 |
 
 See the [benchmark backlog](r113-individual-benchmark-backlog.md) for PR-level coverage and final-candidate checks.
 
