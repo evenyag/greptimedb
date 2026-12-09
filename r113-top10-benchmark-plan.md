@@ -19,11 +19,11 @@ Prepare all four from the same pinned upstream base. Five top-ten items were mer
 | ID | Candidate | Items | Source | Build | Replay |
 | --- | --- | --- | --- | --- | --- |
 | T4a | Unbundled main control | T2. Keeps all five separately merged top-ten items | Ready · `e41db9c51` | Compiling on `.54` | Queued |
-| T4b | Warm top ten | #11021, #10954, #10977, #10958, #10960, #10953, #11023, #10957, #11003, #10987 | Ready · `8b37bf40e` | Compiling on `.58` | Queued |
-| T4c | Cold and warm shortlist | #11021, #10954, #10958, #10957, #11003. Their ranked reverts raised both latency measures | Ready · `f1fdef2f4` | Compiling on `.59` | Queued |
-| T4d | Shortlist plus warm leaders | T4c selection plus #10977 and #10960 | Ready · `0e76b8c28` | Compiling on `.57` | Queued |
+| T4b | Warm top ten | #11021, #10954, #10977, #10958, #10960, #10953, #11023, #10957, #11003, #10987 | Ready · `83fa90cf7` | Compiling on `.58` | Queued |
+| T4c | Cold and warm shortlist | #11021, #10954, #10958, #10957, #11003. Their ranked reverts raised both latency measures | Ready · `2722318b5` | Compiling on `.59` | Queued |
+| T4d | Shortlist plus warm leaders | T4c selection plus #10977 and #10960 | Ready · `d6775de1f` | Compiling on `.57` | Queued |
 
-The three selected builds share storage support from #10974, #10981, #10982, #10984, #10985, #10988, #10992, #10994, #11001, #11002, #11008, #11013, #11014, and #11020. These are provisional dependencies for the first build round. #10953 supplies the typed block and sequence APIs used by #11003 in both shortlist variants. T4c bypasses #10977's IPC metadata reuse and #10987's decoded key-frame cache. T4d bypasses #10987's cache. The supporting APIs stay available to #11021.
+The three selected builds share storage support from #10974, #10981, #10982, #10984, #10985, #10988, #10992, #10994, #11001, #11002, #11008, #11013, #11014, and #11020. These are provisional dependencies for the first build round. #10953 supplies the typed block and sequence APIs used by #11003 in both shortlist variants. T4c bypasses #10977's IPC metadata reuse and #10987's decoded key-frame cache. T4d bypasses #10987's cache. The supporting APIs stay available to #11021. The builds retain #11003's mixed-unit and memory-allocation guards. T4b also carries #11023's split-series planner caller and evaluated-frame accounting guard. The provisional T4b compile found the missing planner argument and the guarded rebuild includes the fix.
 
 ## Results
 
@@ -41,6 +41,6 @@ The fresh same-binary check varied by −11.07% on cold latency. VictoriaMetrics
 | Candidate | Commit | Cold / warm / CPU | Δ vs merged parity | Δ vs VictoriaMetrics | Replay evidence |
 | --- | --- | --- | --- | --- | --- |
 | T4a | `e41db9c51` | — | — | — | — |
-| T4b | `8b37bf40e` | — | — | — | — |
-| T4c | `f1fdef2f4` | — | — | — | — |
-| T4d | `0e76b8c28` | — | — | — | — |
+| T4b | `83fa90cf7` | — | — | — | — |
+| T4c | `2722318b5` | — | — | — | — |
+| T4d | `d6775de1f` | — | — | — | — |
