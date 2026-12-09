@@ -4,6 +4,8 @@ Removing **#11021 sample read-ahead reuse (+25.34%)** or **#10954 sparse-key fil
 
 Ranked by warm-latency change after removal on the 12 standalone K8s queries. Positive values mean the revert took longer or used more CPU. Each row uses one verified comparison. Commits measured together share a row. Controls vary, and effects cannot be added together. The [tracker](r113-commit-test-tracker.md#finished-results) records the controls, alternate comparisons, and replay counts.
 
+**Cold latency.** 26 reverts lowered first-request latency by at least 10% in their ranked comparison. For example, reverting #11014's stream-level projection reduced cold latency by 22.31% and increased warm latency by 1.79% and warm CPU by 3.06–3.91%. The three same-binary A/A checks showed cold deltas of −21.75%, −16.50%, and −1.97%. Treat the cold results as candidates for confirmation against a matched A/A run before making keep or drop decisions.
+
 | Rank | Task | PR | Commit(s) | Change | Warm latency | Cold latency | Warm CPU |
 | ---: | ---: | --- | --- | --- | ---: | ---: | ---: |
 | 1 | 1 | [#11021](https://github.com/GreptimeTeam/greptimedb/pull/11021) | [`f93796d1b`](https://github.com/evenyag/greptimedb/commit/f93796d1bfca1780dff484721c991950e2c6c788) | reuse sample read-ahead plans and positional payloads | +25.34% | +1.98% | +29.23% to +29.43% |
