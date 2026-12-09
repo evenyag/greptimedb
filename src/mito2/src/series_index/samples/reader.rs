@@ -2540,8 +2540,7 @@ mod tests {
                 // still require the time payload even when it was not projected.
                 let projection = PayloadProjection::new(&[5 + index, 3], &fields);
                 let mut ranges = vec![100..108];
-                let charge =
-                    plan_block_payload(&block, &projection, true, false, &mut ranges).unwrap();
+                let charge = plan_block_payload(&block, &projection, true, &mut ranges).unwrap();
                 let mut expected_ranges = vec![100..108, 0..8, 8..16];
                 let mut expected_charge = 2 * (8 + 8 + 128);
                 if expected.is_some() {
@@ -2551,16 +2550,6 @@ mod tests {
                 }
                 assert_eq!(ranges, expected_ranges);
                 assert_eq!(charge, expected_charge);
-                let mut omitted_ranges = Vec::new();
-                let omitted_charge =
-                    plan_block_payload(&block, &projection, true, true, &mut omitted_ranges)
-                        .unwrap();
-                assert_eq!(omitted_charge, charge);
-                assert!(
-                    omitted_ranges
-                        .iter()
-                        .eq(ranges.iter().skip(1).filter(|range| range.start != 8))
-                );
             }
         }
     }
