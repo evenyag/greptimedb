@@ -65,7 +65,8 @@ The requested target is now the full top ten minus #11003 from T6b. Prepare one 
 | T8a | Port the selected behavior to upstream main `e6f7d06ad` | Done · `perf/r113-selected-main` at `3cea0837f` |
 | T8b | Check formatting, unused dependencies, lint, and eager-sequence tests | Done · format, dependency check, scoped Clippy, and eight targeted tests passed |
 | T8c | Build the PR revision and replay it against unmodified main twice | Done · [paired results](r113-top10-benchmark-results.md#upstream-pr-regression) |
-| T8d | Document retained changes, removals, and the paired regression results in one upstream PR | Pending |
+| T8d | Document retained changes, removals, and the paired regression results in one upstream PR | Done · [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075) |
+| T8e | Land #11075 through the upstream merge queue | Auto-merge enabled · waiting for review and CI |
 
 ## Results
 
