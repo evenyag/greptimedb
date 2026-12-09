@@ -48,6 +48,8 @@ Build the original cold-and-warm shortlist T4c with #11003 removed. Keep #11021,
 | Candidate | Revision | Build | Replays |
 | --- | --- | --- | --- |
 | T4c minus #11003 | `8ac41546b` | Compiling on `.54` | Queued |
+| T4c minus #11003 ported to main | `949781e49` | Compiling on `.57` | Queued against current main |
+| Current main control | `e6f7d06ad` | Compiling on `.59` | Queued against the port |
 
 ## Results
 
