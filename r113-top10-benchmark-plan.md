@@ -62,9 +62,9 @@ The requested target is now the full top ten minus #11003 from T6b. Prepare one 
 
 | Task | Work | Status |
 | --- | --- | --- |
-| T8a | Port the selected behavior to upstream main `e6f7d06ad` | Done · `perf/r113-selected-main` at `c1f38fa12` |
-| T8b | Check formatting, unused dependencies, lint, and eager-sequence tests | In progress |
-| T8c | Build the PR revision and replay it against unmodified main twice | Queued after lint |
+| T8a | Port the selected behavior to upstream main `e6f7d06ad` | Done · `perf/r113-selected-main` at `3cea0837f` |
+| T8b | Check formatting, unused dependencies, lint, and eager-sequence tests | Format, dependency check, and scoped Clippy passed. Targeted tests running |
+| T8c | Build the PR revision and replay it against unmodified main twice | Compiling on `.54` |
 | T8d | Document retained changes, removals, and the paired regression results in one upstream PR | Pending |
 
 ## Results
