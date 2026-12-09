@@ -1,23 +1,23 @@
 # R113 individual benchmark backlog
 
-Snapshot of no-SIMD results and the live test queue as of December 9, 2026, 14:10 CST. See the [grouped benchmark results](r113-group-results.md) for completed comparisons.
+Snapshot of no-SIMD results and the live test queue as of December 9, 2026, 14:39 CST. See the [grouped benchmark results](r113-group-results.md) for completed comparisons.
 
-**22 of 63 commits that change runtime code** have an individual comparison on at least one suite. The 41 below still need individual attribution, including fixes that must be tested with their implementations. **6** already measured commits still need a directly attributed count result. A complete PR test or a scoped switch can already exist for an entry in either list.
+**23 of 63 runtime commits** have an individual comparison on the standard K8s workload. The 40 below still need individual attribution, including fixes tested with their implementations. Some already have a PR-level or scoped switch result.
 
 The raw audit identifies 65 candidates by changed file. [`24abf8d71`](https://github.com/evenyag/greptimedb/commit/24abf8d71dfe3280d22d3b35f25615f2d3d4be76) only adds a test inside a production source file. [`9f182e3e4`](https://github.com/evenyag/greptimedb/commit/9f182e3e4377055fb29edb18244d0caf273c8aee) changes the import path for two types to their defining module. Both paths resolve to the same types. Neither commit needs a performance replay. Grouped coverage includes all 96 in-scope history entries. The SSE2 and AVX2 changes stay reverted.
 
 ## Builds and replays in the current queue
 
-Each benchmark records warm latency and total warm server CPU. A completed comparison has two paired replays per suite with matching responses. The suite-specific table below tracks the count-only gaps for already measured commits.
+The active benchmark records cold and warm latency and total warm server CPU for the 12 standalone K8s queries. Two paired replays with matching responses are required for a completed comparison. The two supplemental count queries remain in historical replay data.
 
 | Remaining test | Source commits and PRs | State at snapshot |
 | --- | --- | --- |
 | Sequence elision and deferral with correctness guards | `d0cb3345a`, `5504c518e` and dependent [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) changes | Switch binary `718f873c` built. The standard control passed. Replay elision off, deferral off, and both off on each suite. |
 | Remove alternating window factors on top of shortcut removal | `b22eda1e4` [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) and `3ddb3381a` [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | `80ff4f2c` built. Finish the comparison with shortcut-only `64f93f457` and the direct replays against original parity. |
-| Thread-local Zstd context with the later reader kept | `58c7d331a` [#11008](https://github.com/GreptimeTeam/greptimedb/pull/11008) | `372d6daa` built. Both suites passed. A cumulative removal is queued on the guarded candidate. |
-| Cumulative resident-key removal | `51067e0c7` [#11001](https://github.com/GreptimeTeam/greptimedb/pull/11001) | `5faed6ea` built on `61bc3f6b`. The incremental and original-parity comparisons are running. |
+| Thread-local Zstd context with the later reader kept | `58c7d331a` [#11008](https://github.com/GreptimeTeam/greptimedb/pull/11008) | `372d6daa` built. Both suites passed. A cumulative removal is building on the guarded candidate with resident-key lookup retained. |
+| Cumulative resident-key removal | `51067e0c7` [#11001](https://github.com/GreptimeTeam/greptimedb/pull/11001) | `5faed6ea` built on `61bc3f6b`. Both incremental K8s pairs matched. Original-parity comparisons are running. The current results favor keeping resident-key lookup because CPU rose in both removals. |
 | Prepared-label future | `af32af2fa` [#10992](https://github.com/GreptimeTeam/greptimedb/pull/10992) | `d4a4d10d` passed the test-target check. The optimized build is queued after the resident-key build. |
-| Early sample-decoder sequence | `4a3f74234`, `76051fb7b`, `b3510f2c8` [#10959](https://github.com/GreptimeTeam/greptimedb/pull/10959) | First intermediate binary built, second queued. Replay three adjacent pairs on both suites. The full PR already has a paired result. |
+| Early sample-decoder sequence | `4a3f74234`, `76051fb7b`, `b3510f2c8` [#10959](https://github.com/GreptimeTeam/greptimedb/pull/10959) | The first clipped-float comparison passed on K8s. The next two adjacent comparisons are pending. The full PR already has a paired result. |
 | Early grid spans and coarse series selection | `d443e902e`, `b40ae3252` [#10968](https://github.com/GreptimeTeam/greptimedb/pull/10968) and `725950cc7` [#10974](https://github.com/GreptimeTeam/greptimedb/pull/10974) | Test-target checks passed. Finish the two historical pairs with the grid-position fix retained. |
 | Discovery, sorted-page accounting, and regular timestamps | `3668bf6de` [#10982](https://github.com/GreptimeTeam/greptimedb/pull/10982), `df810a821` [#10984](https://github.com/GreptimeTeam/greptimedb/pull/10984), `11734be57` [#10985](https://github.com/GreptimeTeam/greptimedb/pull/10985), and the later [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986), [#10987](https://github.com/GreptimeTeam/greptimedb/pull/10987), [#10988](https://github.com/GreptimeTeam/greptimedb/pull/10988) range | The known-key filter comparison passed. The sorted-page comparison passed on both suites. Streamed keys and timestamp comparisons remain. |
 | Aggregate state export and nested aggregate routing | `37ffecb31` [#10993](https://github.com/GreptimeTeam/greptimedb/pull/10993) and `9df5c25ac` [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986) | State-export comparisons passed on both suites. The nested routing inverse is building. |
@@ -25,7 +25,6 @@ Each benchmark records warm latency and total warm server CPU. A completed compa
 | Table spans and complete historical sequence handling | `d37624c38` [#11002](https://github.com/GreptimeTeam/greptimedb/pull/11002) and merge `88cf0c729` [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | Scoped leaf build and the three historical endpoint builds are running. Compare adjacent trees for each full historical PR. |
 | Sample pruning and stream-level projection | `93c88bb8c` [#11013](https://github.com/GreptimeTeam/greptimedb/pull/11013) and `62cfc7578` [#11014](https://github.com/GreptimeTeam/greptimedb/pull/11014) | Column-projection endpoint building. Finish the two adjacent PR comparisons. |
 | Fallback copies, dictionary schema, planning context, and key-first ties | `6b11ca727` [#10999](https://github.com/GreptimeTeam/greptimedb/pull/10999), `f5630e1ae` [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024), `6f68412e3` [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025), and `6b21b001e` [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | Exact inverses queued. The planning-context test retains the newer routing prerequisite. |
-| Instant-selection count replays | The four [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) commits in the count table below | The existing switch binary is running the count suite. |
 | Complete historical packed IPC metadata reuse | `3b147ce91` and `8a2893ca8` in [#10977](https://github.com/GreptimeTeam/greptimedb/pull/10977) | The source matches the full merge reversal. The build and both suite comparisons are queued. |
 | Six removals on the shared base | The six shared-base PRs and commit IDs in the PR table below | `f6763845` matched responses on both suites. Three inverse builds have started. Three are queued. |
 
@@ -35,7 +34,6 @@ A clean inverse means the source change can be applied to the pinned merged pari
 
 | Commit | Change | PR | Standalone inverse | Remaining test |
 | --- | --- | --- | --- | --- |
-| [`4a3f74234`](https://github.com/evenyag/greptimedb/commit/4a3f74234c65e5ffb49aa7d1929016a3cc3cfe56) | decode shuffled floats with clipped byte planes | [#10959](https://github.com/GreptimeTeam/greptimedb/pull/10959) | Conflicts | First adjacent build finished. Replay clipped decoding against the earlier decoder. |
 | [`76051fb7b`](https://github.com/evenyag/greptimedb/commit/76051fb7b47dd325fa1f82fccb8358f687ec229c) | decompress bounded sample payloads directly | [#10959](https://github.com/GreptimeTeam/greptimedb/pull/10959) | Conflicts | Second adjacent build queued. Compare bounded decompression with clipped decoding already enabled. |
 | [`b3510f2c8`](https://github.com/evenyag/greptimedb/commit/b3510f2c80f35aca91e87f4dfffae803197ca5b6) | reuse initialized sample decode scratch | [#10959](https://github.com/GreptimeTeam/greptimedb/pull/10959) | Conflicts | Replay the last adjacent pair with bounded decompression already enabled. The complete #10959 binary is available. |
 | [`d443e902e`](https://github.com/evenyag/greptimedb/commit/d443e902e8fe475094f2eac169063dadee3f7641) | build evaluated grid spans directly | [#10968](https://github.com/GreptimeTeam/greptimedb/pull/10968) | Conflicts | Run the queued early grid-span comparison with the later writer and routing changes outside both arms. |
@@ -79,17 +77,6 @@ A clean inverse means the source change can be applied to the pinned merged pari
 
 The two grouped float-transpose commits `03ad98bce` and `da9d16e42` produce the same inverse tree and can share one exact build.
 
-## Measured commits still missing a directly attributed count result
-
-| Commit | Change | PR | Standard paired replays | Count test |
-| --- | --- | --- | ---: | --- |
-| [`65932f598`](https://github.com/evenyag/greptimedb/commit/65932f598389bdba65551f0f696be4368a6fd115) | inspect staleness only for eligible instant rows | [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | 2 | Queued in the instant-selection switch sweep. |
-| [`3e8b9f9fc`](https://github.com/evenyag/greptimedb/commit/3e8b9f9fc3b9cdd8f97305a65219adf386433570) | reuse single-chunk input for instant selection | [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | 2 | Queued in the instant-selection switch sweep. |
-| [`0432c736f`](https://github.com/evenyag/greptimedb/commit/0432c736fd58711839d222ff15ff2bac207a5952) | evaluate dense instant lookbacks in source milliseconds | [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | 2 | Queued in the instant-selection switch sweep. |
-| [`d417e9a3c`](https://github.com/evenyag/greptimedb/commit/d417e9a3ca0e67113d34685205abb21eedc85ee9) | select verified regular instant batches | [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | 2 | Queued in the instant-selection switch sweep. |
-| [`11722caab`](https://github.com/evenyag/greptimedb/commit/11722caabd8dc4021cbfbf99412eda61797dffcc) | reduce copies in series frames and paged reads | [#11020](https://github.com/GreptimeTeam/greptimedb/pull/11020) | 3 | Replay the complete historical frame/page change against its adjacent control. |
-| [`d05fda8fd`](https://github.com/evenyag/greptimedb/commit/d05fda8fd87b3e1d0affc9066db4281b1a21550e) | evaluate and publish contiguous range grid batches | [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) | 2 | Replay the exact range-grid change with routing held fixed. |
-
 ## PR comparisons with work remaining
 
 | PR | Benchmark status |
@@ -116,17 +103,17 @@ The two grouped float-transpose commits `03ad98bce` and `da9d16e42` produce the 
 | [#11002](https://github.com/GreptimeTeam/greptimedb/pull/11002) | The scoped leaf-table-span comparison passed twice per suite. The full historical endpoints are still in progress. |
 | [#11003](https://github.com/GreptimeTeam/greptimedb/pull/11003) | Removing elision and deferral together was measured on both suites. Replay them separately on the built guarded switch binary and finish the historical PR comparison. |
 | [#11008](https://github.com/GreptimeTeam/greptimedb/pull/11008) | Both historical and later-reader comparisons have two pairs per suite. The cumulative guarded removal is queued. |
-| [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | All five instant-selection commits have standard results. Four still need count isolation, using the existing switch binary. |
+| [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | All five instant-selection commits have standard results. The cumulative comparison with the other proposed removals remains. |
 | [#11011](https://github.com/GreptimeTeam/greptimedb/pull/11011) | The guarded dense-state removal passes the +10% cumulative gate with the shortcut also removed. The commit table tracks the remaining dense-extrema source attribution. |
 | [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) | The rate-window changes now have standard and count results. The combined effect with shortcut removal is still being replayed. |
 | [#11013](https://github.com/GreptimeTeam/greptimedb/pull/11013) | Sorted series-ID pruning has grouped evidence. Finish the adjacent comparison that isolates it. |
 | [#11014](https://github.com/GreptimeTeam/greptimedb/pull/11014) | Stream-level column projection has grouped evidence. Finish the adjacent comparison that isolates it. |
-| [#11020](https://github.com/GreptimeTeam/greptimedb/pull/11020) | Scoped paged-read and frame-decoding comparisons have both suites measured. The complete earlier frame change still needs an attributable count replay. The later empty-label fix falls outside those scopes. |
-| [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) | Contiguous range-grid batching has an individual standard result. A directly attributable count replay is still missing. |
+| [#11020](https://github.com/GreptimeTeam/greptimedb/pull/11020) | Scoped paged-read and frame-decoding comparisons have both suites measured. The complete earlier frame change has a directly attributed standard result. The later empty-label fix falls outside those scopes. |
+| [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) | Contiguous range-grid batching has an individual standard result. The standard result is available for the final ranking. |
 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | Dictionary reuse has grouped and independent Mac group evidence. The standalone Linux comparison is queued. |
 | [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025) | Planning-context and dictionary reuse were measured together. Finish the separate planning-context comparison. |
 
-## PR comparisons with both suites measured for the stated scope
+## PR comparisons with the stated K8s scope measured
 
 | PR | Benchmark status |
 | --- | --- |
