@@ -66,3 +66,16 @@ Each cell lists cold latency / warm latency / warm CPU.
 Current main measured 74.87 ms / 37.80 ms / 21.65 s in the paired replays. The original T4c same-binary check measured −0.5% pooled cold.
 
 [Per-query retest data](r113-t4c-retest-per-query.csv)
+
+## Upstream PR regression
+
+The PR revision `3cea0837f` ports T6b, the top ten without #11003, to the pinned upstream main `e6f7d06ad`. Two matched replays used opposite starting orders. All 48 paired cases matched response digests.
+
+| Build | Cold / warm / CPU | Δ vs paired main | Δ vs VictoriaMetrics |
+| --- | --- | --- | --- |
+| Main `e6f7d06ad` | 71.15 ms / 37.60 ms / 21.49 s | — | — |
+| PR `3cea0837f` | 67.71 ms / 31.78 ms / 21.94 s | -4.84% / -15.46% / +2.06% | +16.73% / +100.79% / +73.48% |
+
+The same-binary main control measured -5.17% pooled cold, +0.46% warm, and +0.03% CPU. The measured cold change falls within the observed cold variation. Warm latency improved 15.4–15.5% across the two replays.
+
+[Per-query PR regression data](r113-top-ten-pr-per-query.csv)
