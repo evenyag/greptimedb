@@ -1,5 +1,7 @@
 # R113 individual benchmark backlog
 
+The [commit test tracker](r113-commit-test-tracker.md) lists individual tests in benchmark order and shows verified performance deltas in completion order.
+
 Snapshot of no-SIMD results and the live test queue as of December 9, 2026, 14:39 CST. See the [grouped benchmark results](r113-group-results.md) for completed comparisons.
 
 **23 of 63 runtime commits** have an individual comparison on the standard K8s workload. The 40 below still need individual attribution, including fixes tested with their implementations. Some already have a PR-level or scoped switch result.
