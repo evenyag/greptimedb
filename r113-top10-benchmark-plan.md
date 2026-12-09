@@ -48,13 +48,13 @@ Build the original cold-and-warm shortlist T4c with #11003 removed. Keep #11021,
 | Task | Work | Depends on | Status | Result |
 | --- | --- | --- | --- | --- |
 | T7a | Replay the original T4c binary against itself in both starting orders | — | Done | −0.5% pooled cold, +0.4% warm, +0.1% warm CPU |
-| T7b | Build T4c minus #11003 at `8ac41546b` | — | Compiling on `.54` | — |
-| T7c | Build the same shortlist ported to main at `949781e49` | — | Compiling on `.57` | — |
-| T7d | Build current main at `e6f7d06ad` | — | Compiling on `.59` | — |
-| T7e | Replay T4c minus #11003 against the original T4c twice | T7b | Queued | — |
-| T7f | Replay T4c minus #11003 against merged parity twice | T7b | Queued | — |
-| T7g | Replay the port against current main twice | T7c, T7d | Queued | — |
-| T7h | Publish cold and warm latency, warm CPU, and per-query results, including the VictoriaMetrics comparison | T7e–T7g | Pending | — |
+| T7b | Build T4c minus #11003 at `8ac41546b` | — | Done | Verified binary |
+| T7c | Build the same shortlist ported to main at `949781e49` | — | Done | Verified binary |
+| T7d | Build current main at `e6f7d06ad` | — | Done | Verified binary |
+| T7e | Replay T4c minus #11003 against the original T4c twice | T7b | Done | -3.11% / +2.20% / +4.16% |
+| T7f | Replay T4c minus #11003 against merged parity twice | T7b | Done | +22.28% / +61.68% / +91.82% |
+| T7g | Replay the port against current main twice | T7c, T7d | Done | +5.72% / +1.96% / +21.02% |
+| T7h | Publish cold and warm latency, warm CPU, and per-query results, including the VictoriaMetrics comparison | T7e–T7g | Done | [Report and per-query data](r113-top10-benchmark-results.md#t4c-retest-before-pr) |
 
 ## Results
 

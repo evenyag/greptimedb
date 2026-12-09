@@ -48,3 +48,21 @@ Pooling each same-binary control pair gave cold deltas of -2.61% and +1.77%. The
 The two sequence variants disable sequence elision, deferral, and overlap preparation while retaining shared reader APIs. The combined variant also uses the earlier scalar Put eligibility and materializes its timestamps. Other blocks use Arrow. Both variants recorded zero omitted ranges and deferred decodes, while the #10987 key-frame cache hit counts matched their controls.
 
 [Per-query results](r113-top10-followup-per-query.csv)
+
+## T4c retest before PR
+
+**Hold the PR for the T4c replacement.** The port used 21.0% more warm CPU than current main in the paired comparison. Cold latency rose 5.7% and warm latency rose 2.0%. The isolated #11003 removal had a small warm cost and gave opposite cold results in the two replays.
+
+The retest keeps #11021, #10954, #10958, #10957, and #10953, along with T4c’s shared storage support and cache settings. The port applies that source selection to current main. All six paired replays matched response digests. Results agreed with the VictoriaMetrics reference within `1e-9`.
+
+Each cell lists cold latency / warm latency / warm CPU.
+
+| Candidate → control | Candidate cold / warm / CPU | Δ vs paired control | Δ vs VictoriaMetrics | Cold delta by replay |
+| --- | --- | --- | --- | --- |
+| `8ac41546b` → original T4c `2722318b5` | 77.97 ms / 38.27 ms / 25.98 s | -3.11% / +2.20% / +4.16% | +34.42% / +141.81% / +105.46% | -13.56% / +10.97% |
+| `8ac41546b` → merged parity `d1e022f5d` | 74.16 ms / 39.69 ms / 26.39 s | +22.28% / +61.68% / +91.82% | +27.85% / +150.76% / +108.72% | +21.19% / +23.49% |
+| Port `949781e49` → current main `e6f7d06ad` | 79.16 ms / 38.54 ms / 26.20 s | +5.72% / +1.96% / +21.02% | +36.46% / +143.51% / +107.21% | +1.89% / +9.60% |
+
+Current main measured 74.87 ms / 37.80 ms / 21.65 s in the paired replays. The original T4c same-binary check measured −0.5% pooled cold.
+
+[Per-query retest data](r113-t4c-retest-per-query.csv)
