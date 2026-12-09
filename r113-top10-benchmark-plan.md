@@ -36,7 +36,7 @@ References from the retained fixture. Latencies are geometric means across the 1
 | Merged parity | 66.28 ms | 23.90 ms | 13.73 s |
 | VictoriaMetrics | 58.01 ms | 15.83 ms | 12.65 s |
 
-The two fresh same-binary checks measured −11.07% and −9.59% cold deltas with the original arm order. The first sweep alone measured −19.38% and −18.69%. Flipping the starting arm gave +3.33%. Pooling that replay with the first check left a −4.49% cold delta. Use this observed spread when interpreting cold improvements. VictoriaMetrics responses matched merged parity on all 24 cases at the established numeric tolerance of `1e-9`.
+Same-binary cold deltas were −11.07% and −9.59% with the original starting arm, and +3.33% and −2.19% with the flipped order. The two pairs that each cover both orders measured −4.49% and −6.20% cold, with warm deltas within 1% and warm CPU deltas within 0.3%. Treat cold differences in this range as inconclusive. VictoriaMetrics responses matched merged parity on all 24 cases at the established numeric tolerance of `1e-9`.
 
 | Candidate | Commit | Cold / warm / CPU | Δ vs merged parity | Δ vs VictoriaMetrics | Replay evidence |
 | --- | --- | --- | --- | --- | --- |
