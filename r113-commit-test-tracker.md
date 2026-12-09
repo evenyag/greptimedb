@@ -1,6 +1,6 @@
 # R113 commit test tracker
 
-Snapshot 2026-12-09 16:57 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
+Snapshot 2026-12-09 17:00 CST. The benchmark uses the 12 standalone o11ybench K8s queries.
 Task numbers follow benchmark priority and stay fixed as statuses change. Ready jobs can run in parallel on the eight build workers.
 Rows with the same task number share a build or must be tested together.
 Each comparison replays a control and a revert. If later changes depend on a commit, the row identifies the historical pair or the combined revert.
@@ -71,7 +71,7 @@ Six older PR commits are listed for the shared-base tests in addition to the 63 
 | 51 | [#10999](https://github.com/GreptimeTeam/greptimedb/pull/10999) | [`6b11ca727`](https://github.com/evenyag/greptimedb/commit/6b11ca7270213b9c23db22e289a3997dff406651) | retain fallback plans only when fallback is enabled | Exact revert on the standalone workload | Done |
 | 52 | [#10997](https://github.com/GreptimeTeam/greptimedb/pull/10997) | [`61a986939`](https://github.com/evenyag/greptimedb/commit/61a986939ba94a5ac01a5b770af6129ee93cbc93) | reuse state for Substrait encodability checks | Exact revert on the standalone workload | Done |
 | 53 | [#11000](https://github.com/GreptimeTeam/greptimedb/pull/11000) | [`b93f98dc5`](https://github.com/evenyag/greptimedb/commit/b93f98dc5c2f6b77bb201380e6e6a6384a612e94) | reuse distributed plan commutativity checks | Exact revert on the standalone workload | Done |
-| 54 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | [`f5630e1ae`](https://github.com/evenyag/greptimedb/commit/f5630e1aee38a5e1f9cc29f86de11432529f1e72) | reuse dictionary schemas within a scan adapter | Scoped removal with planning context kept | Compiling (ECS .59) |
+| 54 | [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | [`f5630e1ae`](https://github.com/evenyag/greptimedb/commit/f5630e1aee38a5e1f9cc29f86de11432529f1e72) | reuse dictionary schemas within a scan adapter | Scoped removal with planning context kept | Replay queued |
 | 55 | [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025) | [`6f68412e3`](https://github.com/evenyag/greptimedb/commit/6f68412e3d8b64ed655563efa119532ef6f43fda) | reuse planning context and region batch columns | Remove planning reuse with routing retained | Done |
 | 56 | [#10986](https://github.com/GreptimeTeam/greptimedb/pull/10986) | [`84458d52e`](https://github.com/evenyag/greptimedb/commit/84458d52eb2c21a82800ca545a99b2d4953c26c2) | split the inner aggregate of native query trees | Adjacent trees before outer-group routing | Replay queued |
 | 57 | [#10993](https://github.com/GreptimeTeam/greptimedb/pull/10993) | [`3a29521fa`](https://github.com/evenyag/greptimedb/commit/3a29521fa4e109ad6f137b7a0dfff98028f8afec) | export single-field partial sums by grid run | Exact revert after the later state export was removed | Done |
