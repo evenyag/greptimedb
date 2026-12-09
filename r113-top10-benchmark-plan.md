@@ -27,7 +27,7 @@ The three selected builds share storage support from #10974, #10981, #10982, #10
 
 ## Results
 
-Use the same 12 standalone K8s queries. Verify response equivalence and run reversed-order pairs. Record absolute cold and warm latency and warm server CPU, plus deltas against each reference. Use **+10% warm latency versus merged parity** as the working limit. Give priority to gains in both latency measures that exceed observed run-to-run variation.
+Use the same 12 standalone K8s queries. Verify response equivalence. Reverse the query order and arm order within each replay. Start the second replay with the opposite arm to balance first-sweep effects. Record absolute cold and warm latency and warm server CPU, plus deltas against each reference. Use **+10% warm latency versus merged parity** as the working limit. Give priority to gains in both latency measures that exceed observed run-to-run variation.
 
 References from the retained fixture. Latencies are geometric means across the 12 queries. Warm CPU is summed per suite with ten warm requests per query.
 
@@ -36,7 +36,7 @@ References from the retained fixture. Latencies are geometric means across the 1
 | Merged parity | 66.28 ms | 23.90 ms | 13.73 s |
 | VictoriaMetrics | 58.01 ms | 15.83 ms | 12.65 s |
 
-The fresh same-binary check varied by −11.07% on cold latency. VictoriaMetrics responses matched merged parity on all 24 cases at the established numeric tolerance of `1e-9`.
+The two fresh same-binary checks measured −11.07% and −9.59% cold deltas with the original arm order. The first sweep alone measured −19.38% and −18.69%. A same-binary replay with the flipped arm order is underway. VictoriaMetrics responses matched merged parity on all 24 cases at the established numeric tolerance of `1e-9`.
 
 | Candidate | Commit | Cold / warm / CPU | Δ vs merged parity | Δ vs VictoriaMetrics | Replay evidence |
 | --- | --- | --- | --- | --- | --- |
