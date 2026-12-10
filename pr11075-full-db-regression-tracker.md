@@ -45,7 +45,8 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R3-B. Build, replay and verify the main batch-eligibility control.
 - [x] R3-C. Build and verify the candidate binary.
 - [x] R3-C. Finish both replay orders and verify Q04 plan, cost and response parity.
-- [ ] R3-C2. Explain Q09’s latency tradeoff and derive a selective `max` split rule. Collect Q04/Q09 native plans for both arms on the same database.
+- [x] R3-C2. Capture Q04/Q09 native plans for both arms and measure intermediate state volume.
+- [ ] R3-C3. Test a selective split rule that preserves Q09’s wall-latency gain.
 - [ ] R3-D. Finish the matched replay, rank rate-kernel versus grid-output candidates, and record the verdict.
 - [ ] R3-E. Finish the codec checks, replay and profiles, then record decode and query CPU separately.
 - [x] R3-F. Prepare the five-commit rate-kernel add-back on the #10961 control.
@@ -163,12 +164,12 @@ The variant restores the portable grouped transpose and codec boundary tests on 
 
 ### Q04 planner isolation
 
-`5832f580` changed Q04 p50 from 805.46 to 690.22 ms and server CPU from 2,727.57 to 2,073.41 ms per request, against main's earlier 698.7 ms and 2,003.4 ms. Both candidate plans used a single complete `max` (106–107 ms of operator self-compute), replacing the original partial and final operators and eliminating 5.12 million intermediate state points. All nine query digests matched. Q09 wall latency increased 12.9% even as CPU fell 9.6%, so keep the blanket bypass as a causal control and test a selective rule.
+`5832f580` changed Q04 p50 from 805.46 to 690.22 ms and server CPU from 2,727.57 to 2,073.41 ms per request, against main's earlier 698.7 ms and 2,003.4 ms. Both candidate plans used a single complete `max` (106–107 ms of operator self-compute), replacing the original partial and final operators and eliminating 5.12 million intermediate state points. All nine query digests matched. Q09 wall latency increased 12.9% even as CPU fell 9.6%, so keep the blanket bypass as a causal control and test a selective rule. In the follow-up plans, Q09’s partial stage reduced 4.42 million input points to 276,512 state points before exchange, a 16× reduction. Q04 reduced 11.06 million to 5.12 million, about 2.16×. This difference makes pre-exchange reduction a candidate predictor. The current plans establish the state counts and differing latency behavior.
 
 <!-- build-results:start -->
 ## Evaluation results by build
 
-Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas are against the reference in the table below. Response checks compare canonical digests across the paired experimental requests.
+Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the paired main rounds when main is the experimental baseline. Response checks compare canonical digests across the paired experimental requests.
 
 Reproduction, profiling, and the index-window control are reported in their sections above. This section records the commit-level experiments.
 
@@ -206,14 +207,14 @@ Baseline `main`. Candidate `f3b9b0fc`.
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Q03 | 1,168.93 | 1,173.57 | 1,182.26 | +1.1% | 3,641.46 | 3,679.33 | 3,695.45 | +1.5% | Exact match |
-| Q04 | 698.74 | 705.44 | 702.32 | +0.5% | 2,003.44 | 2,036.55 | 2,025.32 | +1.1% | Exact match |
-| Q05 | 1,526.90 | 1,599.96 | 1,542.91 | +1.0% | 5,220.25 | 5,271.74 | 5,257.98 | +0.7% | Exact match |
-| Q06 | 109.77 | 109.19 | 107.97 | -1.6% | 193.25 | 194.07 | 194.81 | +0.8% | Exact match |
-| Q07 | 82.12 | 83.77 | 86.16 | +4.9% | 189.04 | 191.47 | 200.18 | +5.9% | Exact match |
-| Q09 | 728.04 | 726.07 | 761.28 | +4.6% | 1,609.51 | 1,624.00 | 1,711.89 | +6.4% | Exact match |
-| Q10 | 1,155.78 | 1,158.81 | 1,159.29 | +0.3% | 3,865.79 | 3,931.71 | 3,897.48 | +0.8% | Exact match |
-| Q11 | 1,733.69 | 1,707.93 | 1,692.89 | -2.4% | 5,321.99 | 5,388.36 | 5,392.44 | +1.3% | Exact match |
+| Q03 | 1,173.57 | 1,173.57 | 1,182.26 | +0.7% | 3,679.33 | 3,679.33 | 3,695.45 | +0.4% | Exact match |
+| Q04 | 705.44 | 705.44 | 702.32 | -0.4% | 2,036.55 | 2,036.55 | 2,025.32 | -0.6% | Exact match |
+| Q05 | 1,599.96 | 1,599.96 | 1,542.91 | -3.6% | 5,271.74 | 5,271.74 | 5,257.98 | -0.3% | Exact match |
+| Q06 | 109.19 | 109.19 | 107.97 | -1.1% | 194.07 | 194.07 | 194.81 | +0.4% | Exact match |
+| Q07 | 83.77 | 83.77 | 86.16 | +2.9% | 191.47 | 191.47 | 200.18 | +4.5% | Exact match |
+| Q09 | 726.07 | 726.07 | 761.28 | +4.8% | 1,624.00 | 1,624.00 | 1,711.89 | +5.4% | Exact match |
+| Q10 | 1,158.81 | 1,158.81 | 1,159.29 | +0.0% | 3,931.71 | 3,931.71 | 3,897.48 | -0.9% | Exact match |
+| Q11 | 1,707.93 | 1,707.93 | 1,692.89 | -0.9% | 5,388.36 | 5,388.36 | 5,392.44 | +0.1% | Exact match |
 
 ### R3-C · Multi-input max split bypass
 
