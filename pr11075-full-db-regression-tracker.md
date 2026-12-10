@@ -196,7 +196,7 @@ The two Q05 diagnostic runs lowered cumulative `rate()` self-compute from 3.65�
 
 ### Rate kernel in isolation
 
-The [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and extrapolation-factor series returned exact digests across eight queries. The rate-only build recovered part of the remaining wide-`rate()` CPU after #10961. Tested separately with matched controls, the full range-and-grid build used another 6.7–6.8% less CPU than the rate-only build on Q05/Q10/Q11.
+The [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and extrapolation-factor series returned exact digests across eight queries. The rate-only build recovered part of the remaining wide-`rate()` CPU after #10961. Its main reference comes from the nearby R4 replay of the pinned main binary. Tested separately with matched controls, the full range-and-grid build used another 6.7–6.8% less CPU than the rate-only build on Q05/Q10/Q11.
 
 | Query | CPU Δ vs #10961 alone | Rate-only CPU Δ vs main | Rate-only wall Δ vs main | Full range CPU (ms) | Rate-only CPU (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -249,7 +249,7 @@ The R4 storage counters stayed close to the original PR. Across the four recover
 <!-- build-results:start -->
 ## Evaluation results by build
 
-Each completed table compares the build with pinned upstream main [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557) and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the contemporaneous main rounds when the experiment includes them. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
+Each completed table compares the build with pinned upstream main [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557) and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the contemporaneous main rounds when available. R3-F uses the nearby R4 main rounds. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
 
 Reproduction, profiling, and the index-window control are reported in their sections above. This section records the commit-level experiments.
 
@@ -353,14 +353,14 @@ Baseline `add10961`. Candidate [`eb199aff`](https://github.com/evenyag/greptimed
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Q03 | 1,167.75 | 1,173.08 | 1,187.07 | +1.7% | 3,661.04 | 3,792.28 | 3,777.93 | +3.2% | Exact / Exact |
-| Q04 | 694.87 | 805.60 | 803.28 | +15.6% | 2,003.99 | 2,754.60 | 2,744.64 | +37.0% | Exact / Exact |
-| Q05 | 1,549.93 | 1,854.48 | 1,593.59 | +2.8% | 5,206.94 | 6,010.31 | 5,623.01 | +8.0% | Exact / Exact |
-| Q06 | 107.52 | 38.37 | 38.70 | -64.0% | 193.38 | 101.86 | 102.05 | -47.2% | Exact / Exact |
-| Q07 | 81.86 | 36.72 | 35.29 | -56.9% | 189.54 | 89.85 | 87.08 | -54.1% | Exact / Exact |
-| Q09 | 728.39 | 539.88 | 539.21 | -26.0% | 1,621.79 | 1,723.13 | 1,706.33 | +5.2% | Exact / Exact |
-| Q10 | 1,137.63 | 1,318.63 | 1,267.19 | +11.4% | 3,849.19 | 4,627.46 | 4,202.42 | +9.2% | Exact / Exact |
-| Q11 | 1,694.28 | 1,787.66 | 1,798.56 | +6.2% | 5,300.34 | 6,127.12 | 5,629.42 | +6.2% | Exact / Exact |
+| Q03 | 1,164.93 | 1,173.08 | 1,187.07 | +1.9% | 3,682.38 | 3,792.28 | 3,777.93 | +2.6% | Exact / Exact |
+| Q04 | 694.64 | 805.60 | 803.28 | +15.6% | 2,008.87 | 2,754.60 | 2,744.64 | +36.6% | Exact / Exact |
+| Q05 | 1,594.97 | 1,854.48 | 1,593.59 | -0.1% | 5,203.84 | 6,010.31 | 5,623.01 | +8.1% | Exact / Exact |
+| Q06 | 108.09 | 38.37 | 38.70 | -64.2% | 193.41 | 101.86 | 102.05 | -47.2% | Exact / Exact |
+| Q07 | 82.74 | 36.72 | 35.29 | -57.4% | 189.19 | 89.85 | 87.08 | -54.0% | Exact / Exact |
+| Q09 | 730.53 | 539.88 | 539.21 | -26.2% | 1,627.48 | 1,723.13 | 1,706.33 | +4.8% | Exact / Exact |
+| Q10 | 1,158.69 | 1,318.63 | 1,267.19 | +9.4% | 3,867.48 | 4,627.46 | 4,202.42 | +8.7% | Exact / Exact |
+| Q11 | 1,747.22 | 1,787.66 | 1,798.56 | +2.9% | 5,341.17 | 6,127.12 | 5,629.42 | +5.4% | Exact / Exact |
 
 ### R4 · Combined range and nested-max fix
 
