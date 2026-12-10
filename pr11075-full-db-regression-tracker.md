@@ -23,10 +23,10 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 - [x] **R1-A. Quantify repeated-run variation.** Run consecutive main A/A to establish a noise floor for near-equal queries such as Q03. A merge preview remains useful if a later experiment points to a main-only interaction.
 - [ ] **R2. Localize each reproduced regression.** Capture counters before and after a repeated single-query block, including SST and sample reads and bytes, decoder and discovery timing, range evaluation, aggregate and join counts, and process CPU. Compare native query plans and `TQL ANALYZE` in a separate diagnostic pass. Collect comparable CPU flamegraphs for Q05/Q10/Q11 first, then Q04. Measure useful subexpressions such as selector and rate, grouped aggregate, then scalar, histogram, or vector operations. Keep timing and profiling runs separate.
 - [x] **R2-I. Test the series-index hypothesis on the affected workload.** Compared the published coverage, discovery counters, and matched short slices on both binaries. Measure broader index effects separately if later changes increase fallback work.
-- [ ] **R3. Test causal add-backs and reverts.** Start by restoring #10961 on the pinned PR tree, then test small groups from the reverted #11030 bundle guided by R2. Keep each experiment separately identifiable. Distinguish dense range and aggregation from storage/decoder effects, then test Q04 planner or grouped output changes. Confirm positive findings with the smallest individual patch and a reciprocal revert when feasible. Use the two available ECS hosts for optimized builds and transfer binaries to the single benchmark host. Build one candidate concurrently per ECS only while disk and memory allow.
-- [ ] **R4. Verify the fix.** Repeat the direct comparison in both orders on the four-day directory, test all 12 queries, and record value or tolerance parity plus Q06/Q07 guardrails. Record each conclusion with commit, exact patch, latency and CPU deltas, counters and profile evidence, and remaining uncertainty.
+- [x] **R3. Test causal add-backs and reverts.** Start by restoring #10961 on the pinned PR tree, then test small groups from the reverted #11030 bundle guided by R2. Keep each experiment separately identifiable. Distinguish dense range and aggregation from storage/decoder effects, then test Q04 planner or grouped output changes. Confirm positive findings with the smallest individual patch and a reciprocal revert when feasible. Use the two available ECS hosts for optimized builds and transfer binaries to the single benchmark host. Build one candidate concurrently per ECS only while disk and memory allow.
+- [x] **R4. Verify the fix.** Repeat the direct comparison in both orders on the four-day directory, test all 12 queries, and record value or tolerance parity plus Q06/Q07 guardrails. Record each conclusion with commit, exact patch, latency and CPU deltas, counters and profile evidence, and remaining uncertainty.
 
-- [ ] **R5. Update [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075).** The delivery messages name the exact and partial source-PR restores. All six delivery trees match the benchmark branch. Push after the integration checks and record the delivered SHAs.
+- [x] **R5. Update [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075).** The delivery messages name the exact and partial source-PR restores. All six delivery trees match the benchmark branch. Both integration checks passed, and the PR branch and description were updated.
 
 ## Commit and verification checklist
 
@@ -63,7 +63,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R4. Assemble the first combined runtime candidate on the current PR head.
 - [x] R4. Verify the full 12-query replay against main and the original PR.
 - [x] R4. Pass the four focused multi-source planner tests.
-- [ ] R4. Run both native PromQL integration checks. The Q04 assertions are in test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016).
+- [x] R4. Pass both native PromQL integration checks. The Q04 assertions are in test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016).
 - [x] R4/R4b. Run the PromQL crate tests and record the histogram assertion failure.
 - [x] R4b. Verify the clipped-tail float decoder test.
 - [x] R4. Keep the full range-and-grid bundle and include the verified decoder add-back.
@@ -214,13 +214,15 @@ Keep the validated range and grid bundle. The rate-only build leaves a repeatabl
 
 Runtime candidate [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) aligns the Q04 integration assertions with the new intended plan.
 
-The verified build from `.57` completed `main, PR, fix, fix, PR, main` against the existing database. The Q04 and Q09 diagnostic plans confirm the expected native operators. The first planner run passed three tests. Its Q09 assertion expected the final `max` at the root of the fused tree. The benchmark plan and existing planner tests place it below ranking. Test-only commit [`44ea8d94`](https://github.com/evenyag/greptimedb/commit/44ea8d945f18690624989c8ec1a9d17ebba696ca) corrects the assertion. The focused codec test and all four planner tests passed on `.54`. The offline integration attempt stopped at an uncached dependency. The next attempt fetched the dependency and compiled the `main` target, which contains neither selected test. The library test target is compiling with both tests identified by their exact names. R3-F reproduced a partial improvement and supports keeping the full range patch. The [R4b branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-with-decoder) adds the decoder commit [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) on top. Its paired replay confirmed the incremental CPU benefit against R4. The same test-only correction is [`d9b7c0da`](https://github.com/evenyag/greptimedb/commit/d9b7c0daf2522f9b15b3a26c05d1fee49de26fdc) on that branch.
+The verified build from `.57` completed `main, PR, fix, fix, PR, main` against the existing database. The Q04 and Q09 diagnostic plans confirm the expected native operators. The first planner run passed three tests. Its Q09 assertion expected the final `max` at the root of the fused tree. The benchmark plan and existing planner tests place it below ranking. Test-only commit [`44ea8d94`](https://github.com/evenyag/greptimedb/commit/44ea8d945f18690624989c8ec1a9d17ebba696ca) corrects the assertion. The focused codec test and all four planner tests passed on `.54`. Both integration tests passed in the library test target. The Q04 fixture verified complete `max` and labelled parity. The segmentation fixture verified the gather boundaries and matching answers. R3-F reproduced a partial improvement and supports keeping the full range patch. The [R4b branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-with-decoder) adds the decoder commit [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) on top. Its paired replay confirmed the incremental CPU benefit against R4. The same test-only correction is [`d9b7c0da`](https://github.com/evenyag/greptimedb/commit/d9b7c0daf2522f9b15b3a26c05d1fee49de26fdc) on that branch.
 
 ### Rust validation
 
 The PromQL unit suite at [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) reported 1,370 passed, one ignored and one failed. Separate filtered runs passed all 76 range-evaluation tests and all 26 grid tests. The one failure was `histogram_eval::legacy_bridge::tests::scale_and_divide_by_are_the_native_mul_and_div`. The existing histogram test expects bitwise equality from two arithmetic paths. Its `nan_sum` differed only by the sign bit of a quiet NaN, which Rust leaves unspecified for arithmetic results. The pinned PR baseline was not tested with this unit suite. [Rust floating-point documentation](https://doc.rust-lang.org/std/primitive.f64.html#nan-bit-patterns)
 
 The focused Mito2 unit test `shuffled_float_transpose_preserves_clipped_values_and_tail` passed on the combined decoder candidate. All four tests under `native_fused_multi_source_` passed after the test-only ranking assertion correction.
+
+The two integration tests `native_promql_real_query_q04_namespace_cpu_requests` and `native_promql_cuts_segments_only_where_a_gather_would_swallow_them` each ran and passed with the exact library test filter.
 
 ### Combined candidate commits
 
@@ -251,6 +253,19 @@ The R4 storage counters stayed close to the original PR. Across the four recover
 | Q06 | 38.59 | −64.3% | −47.8% | +0.6% | −0.6% |
 | Q07 | 36.06 | −56.4% | −53.6% | −10.5% | −16.3% |
 | Q09 | 520.29 | −28.8% | −0.9% | −8.8% | −11.3% |
+
+### Delivered PR commits
+
+The six commits below were fast-forwarded onto [GreptimeDB #11075](https://github.com/GreptimeTeam/greptimedb/pull/11075) after the integration checks passed. Each Git tree matches its benchmark counterpart. The delivery messages identify the exact #10961 patch and the portions from #10975, #11012 and #11022.
+
+| Order | Delivered commit | Benchmark counterpart | Change |
+| ---: | --- | --- | --- |
+| 1 | [`8871c0bba`](https://github.com/evenyag/greptimedb/commit/8871c0bba4398793c1ee2eb912eb92614fcd1749) | [`721b066bb`](https://github.com/evenyag/greptimedb/commit/721b066bb9fd312cc61488ebebcf0d926cdd7410) | perf(promql): restore float range batching from #10961 |
+| 2 | [`2828a524c`](https://github.com/evenyag/greptimedb/commit/2828a524cd3837c1e42f51d77d44b21ee0ba69db) | [`741a57e75`](https://github.com/evenyag/greptimedb/commit/741a57e754cdd2896f8d1ff5ca172f97f63e3774) | perf(promql): keep nested max complete before a sum |
+| 3 | [`b714f691c`](https://github.com/evenyag/greptimedb/commit/b714f691c6854f683c64ce140023005ae61d3e0c) | [`ab81272c0`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | perf(promql): restore the rate kernel and contiguous grid output |
+| 4 | [`88f38de4d`](https://github.com/evenyag/greptimedb/commit/88f38de4de96b963e0d3faab50453c5609522645) | [`14b330c54`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) | test(promql): verify complete max in Q04 integration plans |
+| 5 | [`c5198ad14`](https://github.com/evenyag/greptimedb/commit/c5198ad148a28f1f73ef6738c28b1bb2fb641364) | [`84f156477`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) | perf(mito2): restore the grouped float decoder from #10975 |
+| 6 | [`c2b5f3571`](https://github.com/evenyag/greptimedb/commit/c2b5f3571959e6b17d108232bde15b732f8a4305) | [`d9b7c0daf`](https://github.com/evenyag/greptimedb/commit/d9b7c0daf2522f9b15b3a26c05d1fee49de26fdc) | test(promql): find the final max inside the ranked segment |
 
 ### Recommended commit order
 
