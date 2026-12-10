@@ -110,3 +110,16 @@ Requiring a complete float range before main enters the batch path did not repro
 3. **Validate the smallest candidate across all 12 queries.** Replay both orders on the same directory, verify canonical responses and CPU, and check that Q06/Q07/Q09 retain their latency gains. Record any remaining gap, then recommend which changes to retain or restore in #11075.
 
 Series-index coverage remains relevant to absolute query cost. The same-directory coverage probes and operator evidence make a broad index-related revert a lower priority for explaining these regressions.
+
+### Storage reader breakdown
+
+Each row averages the per-request counter deltas across both orders of the full-window replay. Times are cumulative across reader workers. The fetch and discovery timers measure elapsed activity and cannot be added to decode time to calculate end-to-end storage latency. These are warm runs on the same database.
+
+| Query | Payload fetch, main → PR (ms) | Discovery, main → PR (ms) | Columnar decode, main → PR (ms) | Fetched bytes, main → PR (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Q04 | 100 → 23 | 29 → 11 | 225 → 304 | 4.74 → 4.95 |
+| Q05 | 487 → 87 | 58 → 42 | 666 → 914 | 8.38 → 7.30 |
+| Q10 | 444 → 35 | 43 → 32 | 528 → 717 | 6.72 → 6.28 |
+| Q11 | 1,189 → 49 | 288 → 172 | 673 → 927 | 15.62 → 13.18 |
+
+The decode counter rises by 35–38%. Accounting differs between the reader implementations, and CPU flamegraphs independently show the PR spending a larger share in shuffled float decode. On Q05/Q10/Q11, `decode_shuffled_float` accounts for about 3.6–3.8% of PR samples versus 0.8–1.1% on main. Main transposes byte planes in groups; the PR calls the scalar per-row gather. Test an isolated add-back of [#10975's portable grouped transpose](https://github.com/GreptimeTeam/greptimedb/pull/10975) to measure its effect while preserving the PR's read-ahead and discovery changes. Series-index selection is a separate reader cost.
