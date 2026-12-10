@@ -39,6 +39,7 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 | R3-B | Done | On main, batch float ranges only once all points are ready | `f3b9b0fc` kept Q05/Q10/Q11 CPU within 1% of main. The one-condition control isolates ready-window eligibility and preserves later output and rate-kernel changes. |
 | R3-C | Building | Disable multi-input `max` state splitting on the PR | Variant `5832f580` is building on `.54`. |
 | R3-D | Building | Restore common-base range evaluator and grid-builder files on top of #10961 | Variant `646e9809` is building on `.57` to measure the range-related changes that remain after R3-A. |
+| R3-E | Building | Restore only #10975’s portable grouped shuffled-float decoder on the pinned PR | Variant `05c5c71d` is building on `.54`. The replay will collect wall latency, CPU, fetch and discovery counters, decode timers and profiles. |
 
 Statuses move from queued to running to done as artifacts are verified. Record negative experiments as well as positive ones. Keep raw profiles and benchmark data outside Git. Add reproducible commands, pinned commits and compact summaries to this branch.
 
@@ -123,3 +124,12 @@ Each row averages the per-request counter deltas across both orders of the full-
 | Q11 | 1,189 → 49 | 288 → 172 | 673 → 927 | 15.62 → 13.18 |
 
 The decode counter rises by 35–38%. Accounting differs between the reader implementations, and CPU flamegraphs independently show the PR spending a larger share in shuffled float decode. On Q05/Q10/Q11, `decode_shuffled_float` accounts for about 3.6–3.8% of PR samples versus 0.8–1.1% on main. Main transposes byte planes in groups; the PR calls the scalar per-row gather. Test an isolated add-back of [#10975's portable grouped transpose](https://github.com/GreptimeTeam/greptimedb/pull/10975) to measure its effect while preserving the PR's read-ahead and discovery changes. Series-index selection is a separate reader cost.
+
+
+### #10975 evaluation
+
+The variant restores the portable grouped transpose and codec boundary tests on the benchmarked PR tree. It uses the same encoded data, eager sequence handling, read-ahead, discovery path, and PromQL execution.
+
+1. Run `PR, add-back, add-back, PR` on the same existing database. Use Q04/Q05/Q10/Q11 for the main comparison, Q03 for a wide non-rate query, and Q06/Q07/Q08/Q09 as guardrails. Save canonical response digests for all timed requests.
+2. Compare shuffled-float CPU flamegraph samples, cumulative columnar decode time, process CPU and query wall time. Check requested and fetched bytes and discovery time to account for storage scheduling variance. Profile separately from the scored requests.
+3. If the decoder add-back earns its place on its own, include it with the confirmed range and Q04 changes for a 12-query verification. Compare the combined build against pinned main and the original PR in both orders with the same cgroup and startup settings.
