@@ -39,7 +39,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 | R3-E | Restore the portable grouped float transpose from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975) on [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0), candidate [`05c5c71d`](https://github.com/evenyag/greptimedb/commit/05c5c71db4501b2eba295ab88540fff285910232) | Verified | Verified | Decode time fell 32–35% across Q04/Q05/Q10/Q11. Server CPU fell 3.3–6.0% and all nine query digests matched. |
 | R3-F | Add the [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and rate-factor series ([`982b3d973`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/982b3d973da51fae744e2d77bb74f5029fb53d02), [`553ba058b`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/553ba058befb1686919410e57c098079cdb6ef3f), [`0e77a6ea5`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/0e77a6ea535dbc5584406ae514124e9a01636173), [`da0e0181b`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/da0e0181b2cc7427f70228a63e2b38a4b904b1d4), [`8e8202d2d`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/8e8202d2d6f18811caa349c67da405f1aa40b8aa)) on [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74), candidate [`eb199aff`](https://github.com/evenyag/greptimedb/commit/eb199aff84ff5bc05b20deec7de3a64c5288572f) | Building on .57 | Pending | Isolate per-window rate math and compare against #10961 alone. Use the full range add-back as a second reference. |
 | R3-G | Port [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous grid batching ([`d05fda8fd`](https://github.com/GreptimeTeam/greptimedb/pull/11022/commits/d05fda8fd87b3e1d0affc9066db4281b1a21550e), integrated derivative [`4ab07fd15`](https://github.com/GreptimeTeam/greptimedb/commit/4ab07fd15dbc0f7b90093eb083a0184a6b04480f)) on [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74), candidate [`130047b18`](https://github.com/evenyag/greptimedb/commit/130047b18e229c1806d57f87170bc9b8619991aa) | Patch prepared | Pending | Isolates the grid and output changes from R3-D. Run if R3-F leaves a meaningful gap. |
-| R4 | On PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d), restore #10961 and the common-base range implementation, and keep `max` complete when immediately consumed by `sum` | Verified [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Replaying | Compare with pinned main and original PR for all 12 queries in both orders. Both Q04 and Q09 must use the intended plans. |
+| R4 | On PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d), restore #10961 and the common-base range implementation, and keep `max` complete when immediately consumed by `sum` | Verified [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Timed replay verified | Q04/Q05/Q10/Q11 p50 recovered to main or better. All 360 scored responses matched their query digests. Diagnostic plan capture is running. |
 | R4b | Add the grouped float decoder to the R4 code, candidate [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) | Queued on .57 | Pending | Measure incremental benefit versus R4 and repeat comparison against main for all 12 queries. |
 
 - [x] R3-A. Build, replay and verify #10961 alone.
@@ -58,7 +58,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R3-G. Prepare the contiguous grid and output patch on the #10961 control.
 - [ ] R3-G. Build and test the isolated #11022-style grid-output patch if it can change the recommendation.
 - [x] R4. Assemble the first combined runtime candidate on the current PR head.
-- [ ] R4. Verify the full 12-query replay against main and the original PR.
+- [x] R4. Verify the full 12-query replay against main and the original PR.
 - [ ] R4. Run focused planner and Q04 integration checks. The integration assertions are in test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016).
 - [ ] R4/R4b. Run PromQL crate tests and the clipped-tail float decoder test.
 - [ ] R4. Decide whether the isolated decoder add-back or a narrower range patch belongs in the final change.
@@ -197,7 +197,7 @@ The two Q05 diagnostic runs lowered cumulative `rate()` self-compute from 3.65�
 
 Runtime candidate [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) aligns the Q04 integration assertions with the new intended plan.
 
-The verified build from `.57` is running `main, PR, fix, fix, PR, main` against the existing database, followed by Q04 and Q09 plan capture. Focused planner and integration tests are running on `.54`, with the PromQL crate and codec tests queued next. R3-F is building on `.57` to test whether the smaller rate-kernel add-back can replace the full range patch. The [R4b branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-with-decoder) adds the decoder commit [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) on top. Its paired replay will measure the incremental benefit against R4.
+The verified build from `.57` completed `main, PR, fix, fix, PR, main` against the existing database. Diagnostic runs are capturing the Q04 and Q09 plans. Focused planner and integration tests are running on `.54`, with the PromQL crate and codec tests queued next. R3-F is building on `.57` to test whether the smaller rate-kernel add-back can replace the full range patch. The [R4b branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-with-decoder) adds the decoder commit [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) on top. Its paired replay will measure the incremental benefit against R4.
 
 ### Combined candidate commits
 
@@ -209,6 +209,20 @@ The [candidate branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-
 | 2 | [`741a57e75`](https://github.com/evenyag/greptimedb/commit/741a57e754cdd2896f8d1ff5ca172f97f63e3774) | Keep `max` complete when directly consumed by `sum`. |
 | 3 | [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Restore the common-base range evaluator and grid output. This is the benchmark binary revision. |
 | 4 | [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) | Update the Q04 integration assertions for the expected native PromQL plan. |
+
+### Combined replay result
+
+The R4 binary recovered all four reproduced latency regressions. Q04, Q05, Q10 and Q11 are 12.8–24.6% faster than the original PR. Their server CPU use fell 23.1–25.3% from the original PR and is within 2.6% of pinned main. Q06, Q07 and Q09 kept their wall-latency gains against main. The six replay rounds produced 360 scored responses. Each query had identical canonical digests, series counts and point counts across all three binaries. All six processes exited cleanly with zero cgroup OOM kills.
+
+| Query | R4 p50 (ms) | Wall Δ vs main | CPU Δ vs main | Wall Δ vs original PR | CPU Δ vs original PR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Q04 | 685.41 | −1.3% | +2.3% | −12.8% | −23.6% |
+| Q05 | 1,554.86 | −2.5% | −1.4% | −23.4% | −25.1% |
+| Q10 | 1,138.29 | −1.8% | +1.7% | −24.6% | −23.1% |
+| Q11 | 1,630.01 | −6.7% | −2.6% | −21.7% | −25.3% |
+| Q06 | 38.59 | −64.3% | −47.8% | +0.6% | −0.6% |
+| Q07 | 36.06 | −56.4% | −53.6% | −10.5% | −16.3% |
+| Q09 | 520.29 | −28.8% | −0.9% | −8.8% | −11.3% |
 
 <!-- build-results:start -->
 ## Evaluation results by build
@@ -325,7 +339,18 @@ Baseline `pr`. Candidate [`ab81272c`](https://github.com/evenyag/greptimedb/comm
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Pending verified replay | — | — | — | — | — | — | — | — | — |
+| Q01 | 13.72 | 11.37 | 11.31 | -17.5% | 14.89 | 11.97 | 12.00 | -19.4% | Exact / Exact |
+| Q02 | 650.35 | 653.61 | 652.21 | +0.3% | 1,925.06 | 1,979.21 | 1,983.03 | +3.0% | Exact / Exact |
+| Q03 | 1,164.93 | 1,178.37 | 1,174.40 | +0.8% | 3,682.38 | 3,777.48 | 3,757.07 | +2.0% | Exact / Exact |
+| Q04 | 694.64 | 786.28 | 685.41 | -1.3% | 2,008.87 | 2,690.64 | 2,055.77 | +2.3% | Exact / Exact |
+| Q05 | 1,594.97 | 2,029.30 | 1,554.86 | -2.5% | 5,203.84 | 6,856.82 | 5,132.73 | -1.4% | Exact / Exact |
+| Q06 | 108.09 | 38.37 | 38.59 | -64.3% | 193.41 | 101.68 | 101.03 | -47.8% | Exact / Exact |
+| Q07 | 82.74 | 40.31 | 36.06 | -56.4% | 189.19 | 104.94 | 87.79 | -53.6% | Exact / Exact |
+| Q08 | 86.86 | 72.63 | 72.19 | -16.9% | 192.63 | 197.17 | 196.67 | +2.1% | Exact / Exact |
+| Q09 | 730.53 | 570.38 | 520.29 | -28.8% | 1,627.48 | 1,818.12 | 1,613.32 | -0.9% | Exact / Exact |
+| Q10 | 1,158.69 | 1,510.51 | 1,138.29 | -1.8% | 3,867.48 | 5,117.48 | 3,934.88 | +1.7% | Exact / Exact |
+| Q11 | 1,747.22 | 2,082.08 | 1,630.01 | -6.7% | 5,341.17 | 6,964.09 | 5,201.16 | -2.6% | Exact / Exact |
+| Q12 | 42.63 | 27.85 | 27.62 | -35.2% | 70.65 | 49.63 | 50.97 | -27.9% | Exact / Exact |
 
 ### R4b · Combined fix with the grouped float decoder
 
