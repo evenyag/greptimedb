@@ -216,6 +216,8 @@ The R4 binary recovered all four reproduced latency regressions. Q04, Q05, Q10 a
 
 `TQL ANALYZE VERBOSE` confirmed one complete `max` on Q04, with 104 ms self-compute across 11.06 million input samples. The original PR sent 5,124,113 intermediate state points through partial and final `max`. Q09 kept partial and final `max`, with 4,424,192 input points reduced to 276,512 intermediate points before exchange. These plans confirm that the selective guard recovers Q04 while preserving Q09’s split.
 
+The R4 storage counters stayed close to the original PR. Across the four recovered queries, R4 decoded the same row counts and reported 303–932 ms of cumulative decode per request, 34–40% above main. Payload-fetch and discovery times remained below main. The latency recovery therefore holds with the PR reader and decoder in place. R4b measures the remaining decoder optimization independently.
+
 | Query | R4 p50 (ms) | Wall Δ vs main | CPU Δ vs main | Wall Δ vs original PR | CPU Δ vs original PR |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Q04 | 685.41 | −1.3% | +2.3% | −12.8% | −23.6% |
