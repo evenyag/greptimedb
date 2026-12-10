@@ -26,6 +26,8 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 - [ ] **R3. Test causal add-backs and reverts.** Start by restoring #10961 on the pinned PR tree, then test small groups from the reverted #11030 bundle guided by R2. Keep each experiment separately identifiable. Distinguish dense range and aggregation from storage/decoder effects, then test Q04 planner or grouped output changes. Confirm positive findings with the smallest individual patch and a reciprocal revert when feasible. Use the two available ECS hosts for optimized builds and transfer binaries to the single benchmark host. Build one candidate concurrently per ECS only while disk and memory allow.
 - [ ] **R4. Verify the fix.** Repeat the direct comparison in both orders on the four-day directory, test all 12 queries, and record value or tolerance parity plus Q06/Q07 guardrails. Record each conclusion with commit, exact patch, latency and CPU deltas, counters and profile evidence, and remaining uncertainty.
 
+- [ ] **R5. Update [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075).** Prepare source-PR provenance in the delivery commit messages, verify each tree against the benchmark branch, and push after the integration checks. Record the delivered SHAs.
+
 ## Commit and verification checklist
 
 Use the full four-day database in place. Compare each candidate with its immediate baseline in `baseline, candidate, candidate, baseline` order. Use a fresh GreptimeDB process for each arm, native PromQL, the 6 GiB cgroup, zero swap, and the same 12-query file, three-day query window and disabled result caches. Keep profiling separate from the timed blocks. Check exact response digests before attributing any latency change.
