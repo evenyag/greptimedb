@@ -33,6 +33,12 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 | R1 | Running | AB/BA plus common-base `e6f7d06ad`, then A/A | Existing optimized common-base binary verified. |
 | R2 | Queued | Q05/Q10/Q11 CPU profiles, counters and plan evidence | Pending. |
 | R2-I | In progress | On-disk series-index inventory and runtime selection | Four columnar-series manifests are present. The latest listed bucket ends at 09:26 UTC on March 25, 18 minutes before the timed query endpoint. Measure actual coverage and fallback before attributing the regression. |
-| R3-A | Building | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | Variant `424e2ecb` is building on the first ECS. |
+| R3-A | Building | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | Variant `424e2ecb` is building on `.54`. |
+| R3-B | Building | On main, batch float ranges only once all points are ready | Variant `f3b9b0fc` is building on `.57`. The direct revert conflicts with subsequent range optimizations. This one-condition control bypasses partial-window batching while preserving later code. |
 
 Statuses move from queued to running to done as artifacts are verified. Record negative experiments as well as positive ones. Keep raw profiles and benchmark data outside Git. Add reproducible commands, pinned commits and compact summaries to this branch.
+
+
+## First replay observations
+
+The first controlled pair reproduced Q04/Q05/Q10/Q11 and kept the Q06/Q07 improvements. Canonical response digests matched in these comparisons. For Q05 and Q10, PR CPU rose about 30% and 34%, while total measured discovery wait and payload fetch wait fell. PR also reported both indexed and unindexed discovery for these requests. Main reports the combined discovery wait without the split labels. These counters make missing index coverage less likely to explain the entire slowdown, and identify the covered-versus-tail replay and native range evaluation profiles as the next checks. Storage sums are cumulative across workers and describe activity, so they should not be subtracted from request wall time.
