@@ -169,7 +169,7 @@ The variant restores the portable grouped transpose and codec boundary tests on 
 <!-- build-results:start -->
 ## Evaluation results by build
 
-Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the paired main rounds when main is the experimental baseline. Response checks compare canonical digests across the paired experimental requests.
+Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the paired main rounds when main is the experimental baseline. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
 
 Reproduction, profiling, and the index-window control are reported in their sections above. This section records the commit-level experiments.
 
@@ -177,66 +177,70 @@ Reproduction, profiling, and the index-window control are reported in their sect
 
 | Query | Main p50 (ms) | Main CPU (ms) | Reference replay |
 | --- | ---: | ---: | --- |
-| Q03 | 1,168.93 | 3,641.46 | AB/BA |
-| Q04 | 698.74 | 2,003.44 | AB/BA |
-| Q05 | 1,526.90 | 5,220.25 | AB/BA |
-| Q06 | 109.77 | 193.25 | AB/BA |
-| Q07 | 82.12 | 189.04 | AB/BA |
-| Q09 | 728.04 | 1,609.51 | AB/BA |
-| Q10 | 1,155.78 | 3,865.79 | AB/BA |
-| Q11 | 1,733.69 | 5,321.99 | AB/BA |
+| Q01 | 14.27 | 14.94 | full |
+| Q02 | 646.12 | 1,924.52 | full |
+| Q03 | 1,167.75 | 3,661.04 | full |
+| Q04 | 694.87 | 2,003.99 | full |
+| Q05 | 1,549.93 | 5,206.94 | full |
+| Q06 | 107.52 | 193.38 | full |
+| Q07 | 81.86 | 189.54 | full |
+| Q08 | 85.34 | 194.19 | full |
+| Q09 | 728.39 | 1,621.79 | full |
+| Q10 | 1,137.63 | 3,849.19 | full |
+| Q11 | 1,694.28 | 5,300.34 | full |
+| Q12 | 40.70 | 68.15 | full |
 
 ### R3-A · #10961 add-back
 
 Baseline `pr`. Candidate `424e2ecb`.
 
-| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response |
+| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Q03 | 1,168.93 | 1,187.17 | 1,182.69 | +1.2% | 3,641.46 | 3,777.99 | 3,788.30 | +4.0% | Exact match |
-| Q04 | 698.74 | 805.01 | 809.74 | +15.9% | 2,003.44 | 2,749.35 | 2,760.89 | +37.8% | Exact match |
-| Q05 | 1,526.90 | 1,961.37 | 1,810.67 | +18.6% | 5,220.25 | 6,792.56 | 6,015.85 | +15.2% | Exact match |
-| Q06 | 109.77 | 38.90 | 38.71 | -64.7% | 193.25 | 102.51 | 102.84 | -46.8% | Exact match |
-| Q07 | 82.12 | 40.37 | 36.50 | -55.6% | 189.04 | 104.56 | 91.04 | -51.8% | Exact match |
-| Q09 | 728.04 | 569.58 | 546.98 | -24.9% | 1,609.51 | 1,834.79 | 1,725.68 | +7.2% | Exact match |
-| Q10 | 1,155.78 | 1,547.66 | 1,313.28 | +13.6% | 3,865.79 | 5,220.59 | 4,572.28 | +18.3% | Exact match |
-| Q11 | 1,733.69 | 2,211.68 | 1,835.04 | +5.8% | 5,321.99 | 6,730.09 | 6,111.71 | +14.8% | Exact match |
+| Q03 | 1,167.75 | 1,187.17 | 1,182.69 | +1.3% | 3,661.04 | 3,777.99 | 3,788.30 | +3.5% | Exact / Exact |
+| Q04 | 694.87 | 805.01 | 809.74 | +16.5% | 2,003.99 | 2,749.35 | 2,760.89 | +37.8% | Exact / Exact |
+| Q05 | 1,549.93 | 1,961.37 | 1,810.67 | +16.8% | 5,206.94 | 6,792.56 | 6,015.85 | +15.5% | Exact / Exact |
+| Q06 | 107.52 | 38.90 | 38.71 | -64.0% | 193.38 | 102.51 | 102.84 | -46.8% | Exact / Exact |
+| Q07 | 81.86 | 40.37 | 36.50 | -55.4% | 189.54 | 104.56 | 91.04 | -52.0% | Exact / Exact |
+| Q09 | 728.39 | 569.58 | 546.98 | -24.9% | 1,621.79 | 1,834.79 | 1,725.68 | +6.4% | Exact / Exact |
+| Q10 | 1,137.63 | 1,547.66 | 1,313.28 | +15.4% | 3,849.19 | 5,220.59 | 4,572.28 | +18.8% | Exact / Exact |
+| Q11 | 1,694.28 | 2,211.68 | 1,835.04 | +8.3% | 5,300.34 | 6,730.09 | 6,111.71 | +15.3% | Exact / Exact |
 
 ### R3-B · Complete-input batch control
 
 Baseline `main`. Candidate `f3b9b0fc`.
 
-| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response |
+| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Q03 | 1,173.57 | 1,173.57 | 1,182.26 | +0.7% | 3,679.33 | 3,679.33 | 3,695.45 | +0.4% | Exact match |
-| Q04 | 705.44 | 705.44 | 702.32 | -0.4% | 2,036.55 | 2,036.55 | 2,025.32 | -0.6% | Exact match |
-| Q05 | 1,599.96 | 1,599.96 | 1,542.91 | -3.6% | 5,271.74 | 5,271.74 | 5,257.98 | -0.3% | Exact match |
-| Q06 | 109.19 | 109.19 | 107.97 | -1.1% | 194.07 | 194.07 | 194.81 | +0.4% | Exact match |
-| Q07 | 83.77 | 83.77 | 86.16 | +2.9% | 191.47 | 191.47 | 200.18 | +4.5% | Exact match |
-| Q09 | 726.07 | 726.07 | 761.28 | +4.8% | 1,624.00 | 1,624.00 | 1,711.89 | +5.4% | Exact match |
-| Q10 | 1,158.81 | 1,158.81 | 1,159.29 | +0.0% | 3,931.71 | 3,931.71 | 3,897.48 | -0.9% | Exact match |
-| Q11 | 1,707.93 | 1,707.93 | 1,692.89 | -0.9% | 5,388.36 | 5,388.36 | 5,392.44 | +0.1% | Exact match |
+| Q03 | 1,173.57 | 1,173.57 | 1,182.26 | +0.7% | 3,679.33 | 3,679.33 | 3,695.45 | +0.4% | Exact / Exact |
+| Q04 | 705.44 | 705.44 | 702.32 | -0.4% | 2,036.55 | 2,036.55 | 2,025.32 | -0.6% | Exact / Exact |
+| Q05 | 1,599.96 | 1,599.96 | 1,542.91 | -3.6% | 5,271.74 | 5,271.74 | 5,257.98 | -0.3% | Exact / Exact |
+| Q06 | 109.19 | 109.19 | 107.97 | -1.1% | 194.07 | 194.07 | 194.81 | +0.4% | Exact / Exact |
+| Q07 | 83.77 | 83.77 | 86.16 | +2.9% | 191.47 | 191.47 | 200.18 | +4.5% | Exact / Exact |
+| Q09 | 726.07 | 726.07 | 761.28 | +4.8% | 1,624.00 | 1,624.00 | 1,711.89 | +5.4% | Exact / Exact |
+| Q10 | 1,158.81 | 1,158.81 | 1,159.29 | +0.0% | 3,931.71 | 3,931.71 | 3,897.48 | -0.9% | Exact / Exact |
+| Q11 | 1,707.93 | 1,707.93 | 1,692.89 | -0.9% | 5,388.36 | 5,388.36 | 5,392.44 | +0.1% | Exact / Exact |
 
 ### R3-C · Multi-input max split bypass
 
 Baseline `pr`. Candidate `5832f580`.
 
-| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response |
+| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Q03 | 1,168.93 | 1,180.84 | 1,166.31 | -0.2% | 3,641.46 | 3,778.96 | 3,779.60 | +3.8% | Exact match |
-| Q04 | 698.74 | 805.46 | 690.22 | -1.2% | 2,003.44 | 2,727.57 | 2,073.41 | +3.5% | Exact match |
-| Q05 | 1,526.90 | 2,142.17 | 2,072.35 | +35.7% | 5,220.25 | 6,828.07 | 6,757.47 | +29.4% | Exact match |
-| Q06 | 109.77 | 39.00 | 38.65 | -64.8% | 193.25 | 102.24 | 102.33 | -47.0% | Exact match |
-| Q07 | 82.12 | 40.17 | 40.55 | -50.6% | 189.04 | 104.68 | 105.24 | -44.3% | Exact match |
-| Q08 | — | 72.83 | 70.41 | — | — | 198.12 | 165.08 | — | Exact match |
-| Q09 | 728.04 | 569.87 | 643.57 | -11.6% | 1,609.51 | 1,820.33 | 1,644.69 | +2.2% | Exact match |
-| Q10 | 1,155.78 | 1,536.36 | 1,517.76 | +31.3% | 3,865.79 | 5,216.64 | 5,193.51 | +34.3% | Exact match |
-| Q11 | 1,733.69 | 2,217.32 | 2,042.65 | +17.8% | 5,321.99 | 6,873.44 | 7,007.16 | +31.7% | Exact match |
+| Q03 | 1,167.75 | 1,180.84 | 1,166.31 | -0.1% | 3,661.04 | 3,778.96 | 3,779.60 | +3.2% | Exact / Exact |
+| Q04 | 694.87 | 805.46 | 690.22 | -0.7% | 2,003.99 | 2,727.57 | 2,073.41 | +3.5% | Exact / Exact |
+| Q05 | 1,549.93 | 2,142.17 | 2,072.35 | +33.7% | 5,206.94 | 6,828.07 | 6,757.47 | +29.8% | Exact / Exact |
+| Q06 | 107.52 | 39.00 | 38.65 | -64.1% | 193.38 | 102.24 | 102.33 | -47.1% | Exact / Exact |
+| Q07 | 81.86 | 40.17 | 40.55 | -50.5% | 189.54 | 104.68 | 105.24 | -44.5% | Exact / Exact |
+| Q08 | 85.34 | 72.83 | 70.41 | -17.5% | 194.19 | 198.12 | 165.08 | -15.0% | Exact / Exact |
+| Q09 | 728.39 | 569.87 | 643.57 | -11.6% | 1,621.79 | 1,820.33 | 1,644.69 | +1.4% | Exact / Exact |
+| Q10 | 1,137.63 | 1,536.36 | 1,517.76 | +33.4% | 3,849.19 | 5,216.64 | 5,193.51 | +34.9% | Exact / Exact |
+| Q11 | 1,694.28 | 2,217.32 | 2,042.65 | +20.6% | 5,300.34 | 6,873.44 | 7,007.16 | +32.2% | Exact / Exact |
 
 ### R3-D · Common-base range evaluator
 
 Baseline `add10961`. Candidate `646e9809`.
 
-| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response |
+| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | Pending verified replay | — | — | — | — | — | — | — | — | — |
 
@@ -244,7 +248,7 @@ Baseline `add10961`. Candidate `646e9809`.
 
 Baseline `pr`. Candidate `05c5c71d`.
 
-| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response |
+| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | Pending verified replay | — | — | — | — | — | — | — | — | — |
 
