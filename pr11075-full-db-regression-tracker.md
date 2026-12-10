@@ -52,7 +52,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R3-D. Finish the matched replay and verify the full range-module add-back.
 - [x] R3-F/R3-G. Evaluate the narrower rate-kernel build and compare with the full range add-back to determine whether it can shrink the verified change.
 - [x] R3-E. Finish the decoder replay and profiles and record decode and query CPU separately.
-- [ ] R4b. Verify the combined decoder add-back against R4 and main, and verify its focused codec test.
+- [ ] R4b. Verify the combined decoder add-back against R4 and main.
 - [x] R3-F. Prepare the five-commit rate-kernel add-back on the #10961 control.
 - [x] R3-F. Build and test the isolated #11012-style rate-kernel patch.
 - [x] R3-G. Prepare the contiguous grid and output patch on the #10961 control.
@@ -61,7 +61,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R4. Verify the full 12-query replay against main and the original PR.
 - [ ] R4. Run focused planner and Q04 integration checks. The integration assertions are in test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016).
 - [x] R4/R4b. Run the PromQL crate tests and record the histogram assertion failure.
-- [ ] R4b. Verify the clipped-tail float decoder test.
+- [x] R4b. Verify the clipped-tail float decoder test.
 - [ ] R4. Decide whether the isolated decoder add-back or a narrower range patch belongs in the final change.
 
 ## Experiment log
@@ -210,11 +210,13 @@ Keep the validated range and grid bundle. The rate-only build leaves a repeatabl
 
 Runtime candidate [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) aligns the Q04 integration assertions with the new intended plan.
 
-The verified build from `.57` completed `main, PR, fix, fix, PR, main` against the existing database. The Q04 and Q09 diagnostic plans confirm the expected native operators. The first planner run passed three tests. Its Q09 assertion expected the final `max` at the root of the fused tree. The benchmark plan and existing planner tests place it below ranking. Test-only commit [`44ea8d94`](https://github.com/evenyag/greptimedb/commit/44ea8d945f18690624989c8ec1a9d17ebba696ca) corrects the assertion. The retry and two integration tests are queued behind the codec test on `.54`. R3-F reproduced a partial improvement and supports keeping the full range patch. The [R4b branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-with-decoder) adds the decoder commit [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) on top. Its paired replay will measure the incremental benefit against R4. The same test-only correction is [`d9b7c0da`](https://github.com/evenyag/greptimedb/commit/d9b7c0daf2522f9b15b3a26c05d1fee49de26fdc) on that branch.
+The verified build from `.57` completed `main, PR, fix, fix, PR, main` against the existing database. The Q04 and Q09 diagnostic plans confirm the expected native operators. The first planner run passed three tests. Its Q09 assertion expected the final `max` at the root of the fused tree. The benchmark plan and existing planner tests place it below ranking. Test-only commit [`44ea8d94`](https://github.com/evenyag/greptimedb/commit/44ea8d945f18690624989c8ec1a9d17ebba696ca) corrects the assertion. The focused codec test passed on `.54`. The planner retry has started and will be followed by the two integration tests. R3-F reproduced a partial improvement and supports keeping the full range patch. The [R4b branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-with-decoder) adds the decoder commit [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) on top. Its paired replay will measure the incremental benefit against R4. The same test-only correction is [`d9b7c0da`](https://github.com/evenyag/greptimedb/commit/d9b7c0daf2522f9b15b3a26c05d1fee49de26fdc) on that branch.
 
 ### Rust validation
 
 The PromQL unit suite at [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) reported 1,370 passed, one ignored and one failed. Separate filtered runs passed all 76 range-evaluation tests and all 26 grid tests. The one failure was `histogram_eval::legacy_bridge::tests::scale_and_divide_by_are_the_native_mul_and_div`. The unchanged histogram test expects bitwise equality from two arithmetic paths. Its `nan_sum` differed only by the sign bit of a quiet NaN, which Rust leaves unspecified for arithmetic results. The pinned PR baseline was not tested with this unit suite. [Rust floating-point documentation](https://doc.rust-lang.org/std/primitive.f64.html#nan-bit-patterns)
+
+The focused Mito2 unit test `shuffled_float_transpose_preserves_clipped_values_and_tail` passed on the combined decoder candidate.
 
 ### Combined candidate commits
 
