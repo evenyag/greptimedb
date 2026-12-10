@@ -316,6 +316,20 @@ The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and fina
 - [x] Push the single review commit to #11075.
 - [ ] Resolve the threads after the remaining validation.
 
+### First review replay
+
+The first review build returned exact digests for all 360 requests. The narrow-query slowdown came with a loss of discovery-cache lookups. The borrowed literal accessor handled plain strings and missed dictionary-encoded tag literals. Q06 and Q07 unindexed discovery time rose from under 1 ms to 111 ms and 123 ms per request respectively.
+
+| Query | Main p50 (ms) | Prior PR p50 (ms) | First review p50 (ms) |
+| --- | ---: | ---: | ---: |
+| Q06 | 107.18 | 37.68 | 151.82 |
+| Q07 | 82.48 | 34.09 | 100.34 |
+| Q09 | 733.11 | 498.21 | 781.29 |
+| Q12 | 40.55 | 27.73 | 41.67 |
+
+- [x] Restore borrowed dictionary lookup and add a regression test for dictionary tag literals.
+- [ ] Repeat the same six benchmark rounds with dictionary lookup restored. Use Q09's diagnostic plan to measure the remaining complete-aggregation cost.
+
 <!-- build-results:start -->
 ## Evaluation results by build
 
