@@ -298,6 +298,23 @@ The grouped transpose reduced cumulative decode time by 28–33% versus R4 on th
 
 The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and final `max` on Q09. Its Q09 partial stage again reduced 4,424,192 input points to 276,512 intermediate points before exchange.
 
+## Review follow-up
+
+[PR #11075](https://github.com/GreptimeTeam/greptimedb/pull/11075) received five review threads on the delivered candidate. The fixes are grouped in one commit.
+
+| Review | Change |
+| --- | --- |
+| [Extrema tie order](https://github.com/GreptimeTeam/greptimedb/pull/11075#discussion_r4870647740) | Use complete aggregation for the multi-source extrema branches. Check the Q09 plan and performance separately. |
+| [IPC bounds and cached keys](https://github.com/GreptimeTeam/greptimedb/pull/11075#discussion_r4870647766) | Check bounded reads against decoded timestamps. Validate each decoded key and its directory ID before caching. |
+| [Discovery cache admission](https://github.com/GreptimeTeam/greptimedb/pull/11075#discussion_r4870647797) | Borrow filter literals and check cache availability and the size limit before copying them. |
+| [Unseen resident keys](https://github.com/GreptimeTeam/greptimedb/pull/11075#discussion_r4870647818) | Validate sparse-key framing and labels when the exact-key lookup misses. |
+| [Empty label mappings](https://github.com/GreptimeTeam/greptimedb/pull/11075#discussion_r4870647840) | Store the row count independently and use implicit zero sizes when there are no label columns. |
+
+- [x] Implement the five review fixes and focused regression checks.
+- [ ] Run the planner, storage, discovery cache and label tests on `.54`.
+- [ ] Replay all 12 queries with the nightly binary from `.57` against the prior PR and pinned main, using the existing four-day database.
+- [ ] Push the verified revision to #11075 and resolve the threads.
+
 <!-- build-results:start -->
 ## Evaluation results by build
 
