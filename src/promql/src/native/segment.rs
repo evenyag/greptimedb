@@ -811,10 +811,7 @@ fn build_aggregate_segment(
         return None;
     };
     // Regrouping extrema preserves the choice of value across the extra exchange.
-    if !matches!(
-        state.kind,
-        AggregateStateKind::Min | AggregateStateKind::Max
-    ) {
+    if !matches!(state.kind, AggregateStateKind::Min) {
         return None;
     }
     let partial_binding = FusedSeriesBinding {
