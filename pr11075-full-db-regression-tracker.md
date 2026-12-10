@@ -4,7 +4,7 @@ Investigate why the full-data Narthex replay is slower on individual queries aft
 
 ## Starting evidence
 
-The first pair used the same data directory, 6 GiB per server, no swap, native PromQL, and disabled selector and range result caches. Main ran first. The PR build is `3cea0837f`, with the same Git tree as its original head `97b8f2ba8`. Upstream main is `7c307da7`. The two commits share base `e6f7d06ad`, so the initial comparison includes unrelated upstream changes. At investigation start, PR head `3a6c84cf` adds four test-only commits to the benchmarked revision.
+The first pair used the same data directory, 6 GiB per server, no swap, native PromQL, and disabled selector and range result caches. Main ran first. The PR build is [`3cea0837f`](https://github.com/evenyag/greptimedb/commit/3cea0837fa4abaf7e0549f79b72cd88ffc1d63dc), with the same Git tree as its original head [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0). Upstream main is [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557). The two commits share base [`e6f7d06ad`](https://github.com/GreptimeTeam/greptimedb/commit/e6f7d06ad344d625a79d94cf6e54f0801f4fe42a), so the initial comparison includes unrelated upstream changes. At investigation start, PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d) adds four test-only commits to the benchmarked revision.
 
 | Query | Main p50 (ms) | PR p50 (ms) | PR vs. main | Relevant operation |
 | --- | ---: | ---: | ---: | --- |
@@ -19,7 +19,7 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 ## Tasks
 
 - [x] **R0. Preserve baseline evidence.** Pin both binaries and the official query file. Retain the full-data pair’s timings and shape parity as the starting point.
-- [x] **R1. Reproduce on the existing database.** Ran the pinned binaries in both orders under matched query and cache settings, and replayed their common base `e6f7d06ad`. Saved per-attempt latency, cgroup CPU, memory and OOM evidence, and normalized response digests. Q04/Q05/Q10/Q11 reproduced against both controls.
+- [x] **R1. Reproduce on the existing database.** Ran the pinned binaries in both orders under matched query and cache settings, and replayed their common base [`e6f7d06ad`](https://github.com/GreptimeTeam/greptimedb/commit/e6f7d06ad344d625a79d94cf6e54f0801f4fe42a). Saved per-attempt latency, cgroup CPU, memory and OOM evidence, and normalized response digests. Q04/Q05/Q10/Q11 reproduced against both controls.
 - [x] **R1-A. Quantify repeated-run variation.** Run consecutive main A/A to establish a noise floor for near-equal queries such as Q03. A merge preview remains useful if a later experiment points to a main-only interaction.
 - [ ] **R2. Localize each reproduced regression.** Capture counters before and after a repeated single-query block, including SST and sample reads and bytes, decoder and discovery timing, range evaluation, aggregate and join counts, and process CPU. Compare native query plans and `TQL ANALYZE` in a separate diagnostic pass. Collect comparable CPU flamegraphs for Q05/Q10/Q11 first, then Q04. Measure useful subexpressions such as selector and rate, grouped aggregate, then scalar, histogram, or vector operations. Keep timing and profiling runs separate.
 - [x] **R2-I. Test the series-index hypothesis on the affected workload.** Compared the published coverage, discovery counters, and matched short slices on both binaries. Measure broader index effects separately if later changes increase fallback work.
@@ -32,14 +32,14 @@ Use the full four-day database in place. Compare each candidate with its immedia
 
 | Task | Patch and base | Build | Replay | Evidence review |
 | --- | --- | --- | --- | --- |
-| R3-A | Revert `7b5d6eb57` on `97b8f2ba8` to restore [#10961](https://github.com/GreptimeTeam/greptimedb/pull/10961), candidate `424e2ecb` | Verified | Done | Q05/Q10/Q11 recovered part of their latency. Q06 stayed within 1%; Q07 improved. |
-| R3-B | Restrict batched range evaluation to complete input on main `7c307da7`, candidate `f3b9b0fc` | Verified | Done | Wide rate CPU stayed within 1% of main. Keep as a negative control. |
-| R3-C | On `97b8f2ba8`, keep the multi-input `min` split and bypass the `max` split from the grouping change at `97b8f2ba8`, candidate `5832f580` | Verified | Done | Q04 returned to complete `max`; Q09 wall regressed 12.9%. A selective rule is needed. |
-| R3-D | Restore common-base range evaluator, rate kernel and grid output from `e6f7d06ad` on the #10961 add-back `424e2ecb`, candidate `646e9809` | Verified | Done | Q05/Q10/Q11 CPU was within 1.8% of main. Exact responses and Q06/Q07/Q09 gains held. |
-| R3-E | Restore the portable grouped float transpose from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975) on `97b8f2ba8`, candidate `05c5c71d` | Building | Pending | Compare decoder CPU and time, reader fetch/discovery, end-to-end latency, and exact responses. |
-| R3-F | Add the [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and rate-factor series (`982b3d973`, `553ba058b`, `0e77a6ea5`, `da0e0181b`, `8e8202d2d`) on `424e2ecb`, candidate `eb199aff` | Patch prepared | Pending | If R3-D closes the gap, isolate per-window rate math and compare against #10961 alone. |
-| R3-G | Port [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous grid batching (`d05fda8fd`, integrated derivative `4ab07fd15`) on `424e2ecb` | Pending | Pending | The direct patch conflicts on this base. If R3-D supports it, adapt the output path and only the required dependencies. |
-| R4 | On PR head `3a6c84cf`, restore #10961 and the common-base range implementation, and keep `max` complete when immediately consumed by `sum` | Building `ab81272c` on `.57` | Queued | Compare with pinned main and original PR for all 12 queries in both orders. Both Q04 and Q09 must use the intended plans. |
+| R3-A | Revert [`7b5d6eb57`](https://github.com/evenyag/greptimedb/commit/7b5d6eb578bd766d8a9f8d6e46236ded7df020f5) on [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0) to restore [#10961](https://github.com/GreptimeTeam/greptimedb/pull/10961), candidate [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74) | Verified | Done | Q05/Q10/Q11 recovered part of their latency. Q06 stayed within 1%; Q07 improved. |
+| R3-B | Restrict batched range evaluation to complete input on main [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557), candidate [`f3b9b0fc`](https://github.com/evenyag/greptimedb/commit/f3b9b0fcefae266e1b228ca85cf6586c469eb4ab) | Verified | Done | Wide rate CPU stayed within 1% of main. Keep as a negative control. |
+| R3-C | On [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0), keep the multi-input `min` split and bypass the `max` split from the grouping change at [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0), candidate [`5832f580`](https://github.com/evenyag/greptimedb/commit/5832f58050c0bd44704fc60e63475fa7bdd0680b) | Verified | Done | Q04 returned to complete `max`; Q09 wall regressed 12.9%. A selective rule is needed. |
+| R3-D | Restore common-base range evaluator, rate kernel and grid output from [`e6f7d06ad`](https://github.com/GreptimeTeam/greptimedb/commit/e6f7d06ad344d625a79d94cf6e54f0801f4fe42a) on the #10961 add-back [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74), candidate [`646e9809`](https://github.com/evenyag/greptimedb/commit/646e98091f04e913d7f02f533fb4c3bd667c5417) | Verified | Done | Q05/Q10/Q11 CPU was within 1.8% of main. Exact responses and Q06/Q07/Q09 gains held. |
+| R3-E | Restore the portable grouped float transpose from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975) on [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0), candidate [`05c5c71d`](https://github.com/evenyag/greptimedb/commit/05c5c71db4501b2eba295ab88540fff285910232) | Building | Pending | Compare decoder CPU and time, reader fetch/discovery, end-to-end latency, and exact responses. |
+| R3-F | Add the [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and rate-factor series ([`982b3d973`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/982b3d973da51fae744e2d77bb74f5029fb53d02), [`553ba058b`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/553ba058befb1686919410e57c098079cdb6ef3f), [`0e77a6ea5`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/0e77a6ea535dbc5584406ae514124e9a01636173), [`da0e0181b`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/da0e0181b2cc7427f70228a63e2b38a4b904b1d4), [`8e8202d2d`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/8e8202d2d6f18811caa349c67da405f1aa40b8aa)) on [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74), candidate [`eb199aff`](https://github.com/evenyag/greptimedb/commit/eb199aff84ff5bc05b20deec7de3a64c5288572f) | Patch prepared | Pending | If R3-D closes the gap, isolate per-window rate math and compare against #10961 alone. |
+| R3-G | Port [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous grid batching ([`d05fda8fd`](https://github.com/GreptimeTeam/greptimedb/pull/11022/commits/d05fda8fd87b3e1d0affc9066db4281b1a21550e), integrated derivative [`4ab07fd15`](https://github.com/GreptimeTeam/greptimedb/commit/4ab07fd15dbc0f7b90093eb083a0184a6b04480f)) on [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74) | Pending | Pending | The direct patch conflicts on this base. If R3-D supports it, adapt the output path and only the required dependencies. |
+| R4 | On PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d), restore #10961 and the common-base range implementation, and keep `max` complete when immediately consumed by `sum` | Building [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) on `.57` | Queued | Compare with pinned main and original PR for all 12 queries in both orders. Both Q04 and Q09 must use the intended plans. |
 
 - [x] R3-A. Build, replay and verify #10961 alone.
 - [x] R3-B. Build, replay and verify the main batch-eligibility control.
@@ -56,23 +56,23 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [ ] R3-G. Build and test the isolated #11022-style grid-output patch if it can change the recommendation.
 - [x] R4. Assemble the first combined runtime candidate on the current PR head.
 - [ ] R4. Verify the full 12-query replay against main and the original PR.
-- [ ] R4. Run focused planner and Q04 integration checks. The integration assertions are in test-only commit `14b330c5`.
+- [ ] R4. Run focused planner and Q04 integration checks. The integration assertions are in test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016).
 - [ ] R4. Decide whether the isolated decoder add-back or a narrower range patch belongs in the final change.
 
 ## Experiment log
 
 | ID | Status | Variant or evidence | Result |
 | --- | --- | --- | --- |
-| R0 | Done | `7c307da7` vs. `3cea0837f`, one shared-directory pair | Q05/Q10/Q11 are 23–32% slower on the PR. Q04 is 13% slower and Q03 is near noise. |
-| R1 | Done | AB/BA plus common-base `e6f7d06ad` | Q04/Q05/Q10/Q11 reproduced with exact digests. |
+| R0 | Done | [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557) vs. [`3cea0837f`](https://github.com/evenyag/greptimedb/commit/3cea0837fa4abaf7e0549f79b72cd88ffc1d63dc), one shared-directory pair | Q05/Q10/Q11 are 23–32% slower on the PR. Q04 is 13% slower and Q03 is near noise. |
+| R1 | Done | AB/BA plus common-base [`e6f7d06ad`](https://github.com/GreptimeTeam/greptimedb/commit/e6f7d06ad344d625a79d94cf6e54f0801f4fe42a) | Q04/Q05/Q10/Q11 reproduced with exact digests. |
 | R1-A | Done | Consecutive main A/A | Q03/Q04/Q11 changed by less than 1% in wall time, Q05 by 4.0%, and Q10 by 5.0%. CPU variation stayed within 1.2% for all five. |
 | R2 | Localized | Q04/Q05/Q10/Q11 CPU profiles, counters and native plans | Wide rate CPU on Q05/Q10/Q11. Multi-input partial/final `max` on Q04. Causal variants pending. |
 | R2-I | Done | On-disk series-index inventory and covered/tail replays | The tail drove much more fallback discovery. PR spent less CPU than main on all three tail probes. |
-| R3-A | Done | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | `424e2ecb` improved Q05/Q10/Q11 by 7.7%/15.1%/17.0% in wall time and 11.4%/12.4%/9.2% in CPU, with exact digests. |
-| R3-B | Done | On main, batch float ranges only once all points are ready | `f3b9b0fc` kept Q05/Q10/Q11 CPU within 1% of main. The one-condition control isolates ready-window eligibility and preserves later output and rate-kernel changes. |
-| R3-C | Done | Disable multi-input `max` state splitting on the PR | `5832f580` recovered Q04 (−14.3% wall, −24.0% CPU, exact digests). Q09 wall rose 12.9%, so a global bypass has a tradeoff. |
-| R3-D | Done | Restore common-base range evaluator and grid-builder files on top of #10961 | `646e9809` closed the remaining wide-rate cost gap with exact response digests. |
-| R3-E | Building | Restore only #10975’s portable grouped shuffled-float decoder on the pinned PR | Variant `05c5c71d` is building on `.54`. The replay will collect wall latency, CPU, fetch and discovery counters, decode timers and profiles. |
+| R3-A | Done | Restore #10961 alone by reverting [`7b5d6eb57`](https://github.com/evenyag/greptimedb/commit/7b5d6eb578bd766d8a9f8d6e46236ded7df020f5) on [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0) | [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74) improved Q05/Q10/Q11 by 7.7%/15.1%/17.0% in wall time and 11.4%/12.4%/9.2% in CPU, with exact digests. |
+| R3-B | Done | On main, batch float ranges only once all points are ready | [`f3b9b0fc`](https://github.com/evenyag/greptimedb/commit/f3b9b0fcefae266e1b228ca85cf6586c469eb4ab) kept Q05/Q10/Q11 CPU within 1% of main. The one-condition control isolates ready-window eligibility and preserves later output and rate-kernel changes. |
+| R3-C | Done | Disable multi-input `max` state splitting on the PR | [`5832f580`](https://github.com/evenyag/greptimedb/commit/5832f58050c0bd44704fc60e63475fa7bdd0680b) recovered Q04 (−14.3% wall, −24.0% CPU, exact digests). Q09 wall rose 12.9%, so a global bypass has a tradeoff. |
+| R3-D | Done | Restore common-base range evaluator and grid-builder files on top of #10961 | [`646e9809`](https://github.com/evenyag/greptimedb/commit/646e98091f04e913d7f02f533fb4c3bd667c5417) closed the remaining wide-rate cost gap with exact response digests. |
+| R3-E | Building | Restore only #10975’s portable grouped shuffled-float decoder on the pinned PR | Variant [`05c5c71d`](https://github.com/evenyag/greptimedb/commit/05c5c71db4501b2eba295ab88540fff285910232) is building on `.54`. The replay will collect wall latency, CPU, fetch and discovery counters, decode timers and profiles. |
 
 Statuses move from queued to running to done as artifacts are verified. Record negative experiments as well as positive ones. Keep raw profiles and benchmark data outside Git. Add reproducible commands, pinned commits and compact summaries to this branch.
 
@@ -84,7 +84,7 @@ The first controlled pair reproduced Q04/Q05/Q10/Q11 and kept the Q06/Q07 improv
 
 ### AB/BA reproduction and common-base control
 
-Main and PR each ran twice, in `main, PR, PR, main` order. Common base `e6f7d06ad` ran once afterward on the same directory. Each query received two warmups and five timed requests per arm. The table uses the median of the two round medians for main and PR, and CPU time is the average per request across rounds. Every timed response for each query had the same normalized digest across all five runs.
+Main and PR each ran twice, in `main, PR, PR, main` order. Common base [`e6f7d06ad`](https://github.com/GreptimeTeam/greptimedb/commit/e6f7d06ad344d625a79d94cf6e54f0801f4fe42a) ran once afterward on the same directory. Each query received two warmups and five timed requests per arm. The table uses the median of the two round medians for main and PR, and CPU time is the average per request across rounds. Every timed response for each query had the same normalized digest across all five runs.
 
 | Query | Main wall (ms) | Common base wall (ms) | PR wall (ms) | PR vs. main wall | PR vs. main CPU |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -97,7 +97,7 @@ Main and PR each ran twice, in `main, PR, PR, main` order. Common base `e6f7d06a
 | Q10 | 1,155.8 | 1,175.7 | 1,594.8 | +38.0% | +33.7% |
 | Q11 | 1,733.7 | 1,717.9 | 2,150.1 | +24.0% | +30.3% |
 
-The common-base control also beats the PR on Q04/Q05/Q10/Q11, including on server CPU. This confirms those slowdowns predate the additional commits in `7c307da7`. Q09 is a useful guardrail for the storage hypothesis since the PR had lower wall latency despite higher server CPU.
+The common-base control also beats the PR on Q04/Q05/Q10/Q11, including on server CPU. This confirms those slowdowns predate the additional commits in [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557). Q09 is a useful guardrail for the storage hypothesis since the PR had lower wall latency despite higher server CPU.
 
 
 ### Profile and plan evidence
@@ -139,8 +139,8 @@ Requiring a complete float range before main enters the batch path did not repro
 
 ### Remaining decisions
 
-1. **Narrow the Q04 planner change.** Variant `5832f580` restored the complete `max` plan and recovered Q04. Compare Q04 and Q09 plans and data shape to retain the useful split on Q09.
-2. **Measure the rest of the range-path gap.** Compare `646e9809` against the #10961-only build. If it closes the gap, split the candidate into [#11012's rate-kernel work](https://github.com/GreptimeTeam/greptimedb/pull/11012) (reset cursor and extrapolation factor reuse) and [#11022's contiguous range-grid batching and output](https://github.com/GreptimeTeam/greptimedb/pull/11022). Test whichever isolated patch applies cleanly, and narrow further only if the results change the recommendation.
+1. **Narrow the Q04 planner change.** Variant [`5832f580`](https://github.com/evenyag/greptimedb/commit/5832f58050c0bd44704fc60e63475fa7bdd0680b) restored the complete `max` plan and recovered Q04. Compare Q04 and Q09 plans and data shape to retain the useful split on Q09.
+2. **Measure the rest of the range-path gap.** Compare [`646e9809`](https://github.com/evenyag/greptimedb/commit/646e98091f04e913d7f02f533fb4c3bd667c5417) against the #10961-only build. If it closes the gap, split the candidate into [#11012's rate-kernel work](https://github.com/GreptimeTeam/greptimedb/pull/11012) (reset cursor and extrapolation factor reuse) and [#11022's contiguous range-grid batching and output](https://github.com/GreptimeTeam/greptimedb/pull/11022). Test whichever isolated patch applies cleanly, and narrow further only if the results change the recommendation.
 3. **Validate the smallest candidate across all 12 queries.** Replay both orders on the same directory, verify canonical responses and CPU, and check that Q06/Q07/Q09 retain their latency gains. Record any remaining gap, then recommend which changes to retain or restore in #11075.
 
 Series-index coverage remains relevant to absolute query cost. The same-directory coverage probes and operator evidence make a broad index-related revert a lower priority for explaining these regressions.
@@ -169,24 +169,35 @@ The variant restores the portable grouped transpose and codec boundary tests on 
 
 ### Q04 planner isolation
 
-`5832f580` changed Q04 p50 from 805.46 to 690.22 ms and server CPU from 2,727.57 to 2,073.41 ms per request, against main's earlier 698.7 ms and 2,003.4 ms. Both candidate plans used a single complete `max` (106–107 ms of operator self-compute), replacing the original partial and final operators and eliminating 5.12 million intermediate state points. All nine query digests matched. Q09 wall latency increased 12.9% even as CPU fell 9.6%, so keep the blanket bypass as a causal control and test a selective rule. In the follow-up plans, Q09’s partial stage reduced 4.42 million input points to 276,512 state points before exchange, a 16× reduction. Q04 reduced 11.06 million to 5.12 million, about 2.16×. This difference makes pre-exchange reduction a candidate predictor. The current plans establish the state counts and differing latency behavior.
+[`5832f580`](https://github.com/evenyag/greptimedb/commit/5832f58050c0bd44704fc60e63475fa7bdd0680b) changed Q04 p50 from 805.46 to 690.22 ms and server CPU from 2,727.57 to 2,073.41 ms per request, against main's earlier 698.7 ms and 2,003.4 ms. Both candidate plans used a single complete `max` (106–107 ms of operator self-compute), replacing the original partial and final operators and eliminating 5.12 million intermediate state points. All nine query digests matched. Q09 wall latency increased 12.9% even as CPU fell 9.6%, so keep the blanket bypass as a causal control and test a selective rule. In the follow-up plans, Q09’s partial stage reduced 4.42 million input points to 276,512 state points before exchange, a 16× reduction. Q04 reduced 11.06 million to 5.12 million, about 2.16×. This difference makes pre-exchange reduction a candidate predictor. The current plans establish the state counts and differing latency behavior.
 
 ### Full range add-back
 
-The paired replay of `646e9809` confirmed that the restored range and grid code recovers the remaining wide-rate cost. Q05 and Q10 p50 were +0.5% and −0.3% from pinned main. Q11 was 7.3% faster. Server CPU for all three was within 1.8% of main. All eight queries returned exact digests against the #10961-only control and main. Q06, Q07 and Q09 retained wall-latency gains of 64.2%, 57.4% and 30.1% against main. Q04 remained slower, as expected for a change confined to the range path.
+The paired replay of [`646e9809`](https://github.com/evenyag/greptimedb/commit/646e98091f04e913d7f02f533fb4c3bd667c5417) confirmed that the restored range and grid code recovers the remaining wide-rate cost. Q05 and Q10 p50 were +0.5% and −0.3% from pinned main. Q11 was 7.3% faster. Server CPU for all three was within 1.8% of main. All eight queries returned exact digests against the #10961-only control and main. Q06, Q07 and Q09 retained wall-latency gains of 64.2%, 57.4% and 30.1% against main. Q04 remained slower, as expected for a change confined to the range path.
 
 The two Q05 diagnostic runs lowered cumulative `rate()` self-compute from 3.65–3.66 s to 2.59–2.69 s. Q10 fell from 2.71–2.73 s to 1.94–1.99 s, and Q11 from 3.37–3.64 s to 2.46–2.58 s.
 
 ### First combined fix
 
-Runtime candidate `ab81272c` combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit `14b330c5` aligns the Q04 integration assertions with the new intended plan.
+Runtime candidate [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) aligns the Q04 integration assertions with the new intended plan.
 
 The build on `.57` will run `main, PR, fix, fix, PR, main` against the existing database, then record Q04 and Q09 plans. Focused planner and integration tests are queued on `.54` after the decoder build. The decoder add-back is still isolated in R3-E.
+
+### Combined candidate commits
+
+The [candidate branch](https://github.com/evenyag/greptimedb/tree/bench/pr11075-fix-candidate) stacks these commits on PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d). The [experiment archive](https://github.com/evenyag/greptimedb/tree/bench/pr11075-regression-experiments) preserves the exact revisions used for the separate tests.
+
+| Order | Commit | Change |
+| ---: | --- | --- |
+| 1 | [`721b066bb`](https://github.com/evenyag/greptimedb/commit/721b066bb9fd312cc61488ebebcf0d926cdd7410) | Restore #10961 float range batching. |
+| 2 | [`741a57e75`](https://github.com/evenyag/greptimedb/commit/741a57e754cdd2896f8d1ff5ca172f97f63e3774) | Keep `max` complete when directly consumed by `sum`. |
+| 3 | [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Restore the common-base range evaluator and grid output. This is the benchmark binary revision. |
+| 4 | [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) | Update the Q04 integration assertions for the expected native PromQL plan. |
 
 <!-- build-results:start -->
 ## Evaluation results by build
 
-Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the contemporaneous main rounds when the experiment includes them. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
+Each completed table compares the build with pinned upstream main [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557) and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the contemporaneous main rounds when the experiment includes them. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
 
 Reproduction, profiling, and the index-window control are reported in their sections above. This section records the commit-level experiments.
 
@@ -209,7 +220,7 @@ Reproduction, profiling, and the index-window control are reported in their sect
 
 ### R3-A · #10961 add-back
 
-Baseline `pr`. Candidate `424e2ecb`.
+Baseline `pr`. Candidate [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74).
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -224,7 +235,7 @@ Baseline `pr`. Candidate `424e2ecb`.
 
 ### R3-B · Complete-input batch control
 
-Baseline `main`. Candidate `f3b9b0fc`.
+Baseline `main`. Candidate [`f3b9b0fc`](https://github.com/evenyag/greptimedb/commit/f3b9b0fcefae266e1b228ca85cf6586c469eb4ab).
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -239,7 +250,7 @@ Baseline `main`. Candidate `f3b9b0fc`.
 
 ### R3-C · Multi-input max split bypass
 
-Baseline `pr`. Candidate `5832f580`.
+Baseline `pr`. Candidate [`5832f580`](https://github.com/evenyag/greptimedb/commit/5832f58050c0bd44704fc60e63475fa7bdd0680b).
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -255,7 +266,7 @@ Baseline `pr`. Candidate `5832f580`.
 
 ### R3-D · Common-base range evaluator
 
-Baseline `add10961`. Candidate `646e9809`.
+Baseline `add10961`. Candidate [`646e9809`](https://github.com/evenyag/greptimedb/commit/646e98091f04e913d7f02f533fb4c3bd667c5417).
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -270,7 +281,7 @@ Baseline `add10961`. Candidate `646e9809`.
 
 ### R3-E · #10975 decoder add-back
 
-Baseline `pr`. Candidate `05c5c71d`.
+Baseline `pr`. Candidate [`05c5c71d`](https://github.com/evenyag/greptimedb/commit/05c5c71db4501b2eba295ab88540fff285910232).
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -278,7 +289,7 @@ Baseline `pr`. Candidate `05c5c71d`.
 
 ### R4 · Combined range and nested-max fix
 
-Baseline `pr`. Candidate `ab81272c`.
+Baseline `pr`. Candidate [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb).
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
