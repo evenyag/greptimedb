@@ -20,9 +20,9 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 
 - [x] **R0. Preserve baseline evidence.** Pin both binaries and the official query file. Retain the full-data pair’s timings and shape parity as the starting point.
 - [x] **R1. Reproduce on the existing database.** Ran the pinned binaries in both orders under matched query and cache settings, and replayed their common base `e6f7d06ad`. Saved per-attempt latency, cgroup CPU, memory and OOM evidence, and normalized response digests. Q04/Q05/Q10/Q11 reproduced against both controls.
-- [ ] **R1-A. Quantify repeated-run variation.** Run consecutive main A/A to establish a noise floor for near-equal queries such as Q03. A merge preview remains useful if a later experiment points to a main-only interaction.
+- [x] **R1-A. Quantify repeated-run variation.** Run consecutive main A/A to establish a noise floor for near-equal queries such as Q03. A merge preview remains useful if a later experiment points to a main-only interaction.
 - [ ] **R2. Localize each reproduced regression.** Capture counters before and after a repeated single-query block, including SST and sample reads and bytes, decoder and discovery timing, range evaluation, aggregate and join counts, and process CPU. Compare native query plans and `TQL ANALYZE` in a separate diagnostic pass. Collect comparable CPU flamegraphs for Q05/Q10/Q11 first, then Q04. Measure useful subexpressions such as selector and rate, grouped aggregate, then scalar, histogram, or vector operations. Keep timing and profiling runs separate.
-- [ ] **R2-I. Test the series-index hypothesis.** Compare the published series-index coverage with each query window. For the same on-disk data and predicates, compare index selection, skipped or uncovered SSTs, candidate series, fallback discovery, and physical bytes read. Run covered and uncovered slices using the same ranges on both binaries. Run the same binary with an index bypass only if the toggle is confirmed to affect reads, or use a narrowly scoped read-path variant. Preserve the existing database and its index state.
+- [x] **R2-I. Test the series-index hypothesis on the affected workload.** Compared the published coverage, discovery counters, and matched short slices on both binaries. Measure broader index effects separately if later changes increase fallback work.
 - [ ] **R3. Test causal add-backs and reverts.** Start by restoring #10961 on the pinned PR tree, then test small groups from the reverted #11030 bundle guided by R2. Keep each experiment separately identifiable. Distinguish dense range and aggregation from storage/decoder effects, then test Q04 planner or grouped output changes. Confirm positive findings with the smallest individual patch and a reciprocal revert when feasible. Use the two available ECS hosts for optimized builds and transfer binaries to the single benchmark host. Build one candidate concurrently per ECS only while disk and memory allow.
 - [ ] **R4. Verify the fix.** Repeat the direct comparison in both orders on the four-day directory, test all 12 queries, and record value or tolerance parity plus Q06/Q07 guardrails. Record each conclusion with commit, exact patch, latency and CPU deltas, counters and profile evidence, and remaining uncertainty.
 
@@ -32,11 +32,12 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 | --- | --- | --- | --- |
 | R0 | Done | `7c307da7` vs. `3cea0837f`, one shared-directory pair | Q05/Q10/Q11 are 23–32% slower on the PR. Q04 is 13% slower and Q03 is near noise. |
 | R1 | Done | AB/BA plus common-base `e6f7d06ad` | Q04/Q05/Q10/Q11 reproduced with exact digests. |
-| R1-A | Queued | Consecutive main A/A | Noise-floor check for Q03 and small changes. |
+| R1-A | Done | Consecutive main A/A | Q03/Q04/Q11 changed by less than 1% in wall time, Q05 by 4.0%, and Q10 by 5.0%. CPU variation stayed within 1.2% for all five. |
 | R2 | Localized | Q04/Q05/Q10/Q11 CPU profiles, counters and native plans | Wide rate CPU on Q05/Q10/Q11. Multi-input partial/final `max` on Q04. Causal variants pending. |
-| R2-I | In progress | On-disk series-index inventory and runtime selection | Four columnar-series manifests are present. The latest listed bucket ends at 09:26 UTC on March 25, 18 minutes before the timed query endpoint. Measure actual coverage and fallback before attributing the regression. |
+| R2-I | Done | On-disk series-index inventory and covered/tail replays | The tail drove much more fallback discovery. PR spent less CPU than main on all three tail probes. |
 | R3-A | Building | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | Variant `424e2ecb` is building on `.54`. |
 | R3-B | Building | On main, batch float ranges only once all points are ready | Variant `f3b9b0fc` is building on `.57`. The direct revert conflicts with subsequent range optimizations. This one-condition control bypasses partial-window batching while preserving later code. |
+| R3-C | Queued | Disable multi-input `max` state splitting on the PR | Variant `5832f580` waits for the `.54` build lock. |
 
 Statuses move from queued to running to done as artifacts are verified. Record negative experiments as well as positive ones. Keep raw profiles and benchmark data outside Git. Add reproducible commands, pinned commits and compact summaries to this branch.
 
@@ -66,8 +67,21 @@ The common-base control also beats the PR on Q04/Q05/Q10/Q11, including on serve
 
 ### Profile and plan evidence
 
-- **Q05, Q10, Q11:** The native `rate` stage received the same input row counts and produced the same output counts on both builds. Its reported self-compute rose from 2.83 to 4.56 s, 1.99 to 3.41 s, and 2.69 to 4.58 s respectively. Cumulative CPU samples under `RangeEvaluator::evaluate` were about 22% on main and 44% on the PR for all three. Main exercised `GridSeriesBuilder::push_float_span`. PR still exercised `extrapolated_rate_batch`, so the distinction is ready-window and output batching rather than a complete loss of batch evaluation. #10961 and later range-kernel changes remain the causal candidates.
+- **Q05, Q10, Q11:** The native `rate` stage received the same input row counts and produced the same output counts on both builds. Its reported self-compute rose from 2.83 to 4.56 s, 1.99 to 3.41 s, and 2.69 to 4.58 s respectively. Cumulative CPU samples under `RangeEvaluator::evaluate` were about 22% on main and 44% on the PR for all three. Main exercised `GridSeriesBuilder::push_float_span`. PR still exercised `extrapolated_rate_batch`, so the distinction is ready-window and output batching while batch rate evaluation remains active. #10961 and later range-kernel changes remain the causal candidates.
 - **Q04:** Main evaluates one complete `max` in 109 ms of reported self-compute. PR emits 5.12 million intermediate `max` state points across 593 batches and merges them before the namespace sum. Its partial and final `max` stages reported 258 and 399 ms. The downstream namespace sum and division had similar costs. The isolated control should disable the multi-input `max` state split from the PR's native segment planner while leaving single-input aggregate splitting in place.
-- **Series index:** PR exercised both indexed and unindexed discovery, and the wide rate nodes processed exactly the same number of raw samples as main. The covered-versus-tail check remains useful for quantifying index sensitivity. The current profiles localize the larger costs above the storage reader.
+- **Series index:** PR exercised both indexed and unindexed discovery, and the wide rate nodes processed exactly the same number of raw samples as main. The covered-versus-tail replay below quantifies index sensitivity. The full-window profiles localize the larger costs above the storage reader.
 
 Self-compute times are observed operator totals across worker tasks. Flamegraph percentages are inclusive samples from separate profiling runs.
+
+
+### Series-index coverage probes
+
+The 09:07–09:19 UTC slice exercises the indexed time range. The 09:32–09:44 UTC slice has its five-minute lookback beyond the last listed index bucket on March 25. The PR counters still saw some indexed discovery because physical SST coverage can extend across a query boundary. Unindexed discovery dominated the tail. Each pair returned exact response digests.
+
+| Query | Covered main CPU (ms) | Covered PR CPU (ms) | Tail main CPU (ms) | Tail PR CPU (ms) | PR discovery wait covered / tail (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Q05 | 241.1 | 203.9 | 432.5 | 327.5 | 9.7 / 37.4 |
+| Q10 | 178.7 | 156.7 | 328.0 | 246.5 | 6.7 / 24.5 |
+| Q11 | 253.7 | 208.2 | 708.2 | 470.8 | 18.5 / 163.2 |
+
+The uncovered tail costs more on each build, and PR CPU is lower on every short probe, including the tail with much more fallback. Together with the full-range operator evidence, these checks point away from missing coverage as the main explanation for the full-range regressions.
