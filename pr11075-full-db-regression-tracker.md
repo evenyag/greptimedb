@@ -314,7 +314,7 @@ The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and fina
 - [x] Passed four planner tests, 100 sample storage tests (one ignored), three cache tests and six label tests on `.54`.
 - [x] Ran the first 12-query replay with the nightly binary from `.57` against the prior PR and pinned main, using the existing four-day database.
 - [x] Push the single review commit to #11075.
-- [ ] Resolve the threads after the remaining validation.
+- [x] Updated the PR description and verified all five review threads are resolved.
 
 ### First review replay
 
@@ -328,7 +328,28 @@ The first review build returned exact digests for all 360 requests. The narrow-q
 | Q12 | 40.55 | 27.73 | 41.67 |
 
 - [x] Pushed [`b09bf5868`](https://github.com/evenyag/greptimedb/commit/b09bf586834fc0c5b1116a16f0b8522d5a42811d) to restore borrowed dictionary lookup. All 96 record-batch tests passed, including the new dictionary-literal test.
-- [ ] Repeat the same six benchmark rounds with dictionary lookup restored. Use Q09's diagnostic plan to measure the remaining complete-aggregation cost.
+- [x] Repeated the six rounds at the pushed dictionary follow-up and confirmed complete extrema on Q04 and Q09.
+
+### Final review replay
+
+The benchmark used [`b09bf5868`](https://github.com/evenyag/greptimedb/commit/b09bf586834fc0c5b1116a16f0b8522d5a42811d), the previous production-equivalent PR binary [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49), and pinned main [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557). All six rounds used the same four-day database in place and produced 360 scored responses. Every query matched both references, all processes exited cleanly, and the cgroups recorded zero OOM kills. The latency shown is the median of the two round p50s. Server CPU is the mean per request across both rounds.
+
+| Query | Main p50 (ms) | Prior PR p50 (ms) | Review p50 (ms) | p50 / CPU Δ vs main | p50 / CPU Δ vs prior PR | Result parity |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Q01 | 14.00 | 10.88 | 11.23 | -19.7% / -21.5% | +3.2% / +0.3% | Exact |
+| Q02 | 655.05 | 611.48 | 624.96 | -4.6% / -3.6% | +2.2% / +0.2% | Exact |
+| Q03 | 1,171.55 | 1,103.22 | 1,111.32 | -5.1% / -3.6% | +0.7% / +0.9% | Exact |
+| Q04 | 695.22 | 654.32 | 659.03 | -5.2% / -3.0% | +0.7% / +1.1% | Exact |
+| Q05 | 1,633.91 | 1,451.39 | 1,465.02 | -10.3% / -6.4% | +0.9% / +2.3% | Exact |
+| Q06 | 107.47 | 37.17 | 38.08 | -64.6% / -48.5% | +2.4% / +0.9% | Exact |
+| Q07 | 82.86 | 35.00 | 33.78 | -59.2% / -55.0% | -3.5% / -0.3% | Exact |
+| Q08 | 86.30 | 69.03 | 67.88 | -21.3% / -19.6% | -1.7% / -17.7% | Exact |
+| Q09 | 725.12 | 497.68 | 587.42 | -19.0% / -13.5% | +18.0% / -9.7% | Exact |
+| Q10 | 1,140.45 | 1,109.18 | 1,103.61 | -3.2% / -3.0% | -0.5% / +3.9% | Exact |
+| Q11 | 1,723.87 | 1,501.98 | 1,507.52 | -12.6% / -7.0% | +0.4% / +1.7% | Exact |
+| Q12 | 41.83 | 28.06 | 28.80 | -31.2% / -29.0% | +2.6% / +0.1% | Exact |
+
+Geometric-mean p50 and server CPU were 24.7% and 20.0% below main. Against the prior PR, geometric-mean p50 was 2.0% higher and server CPU was 1.5% lower. Q06 and Q07 regained the prior build’s 14 and 28 discovery-cache hits per request. Q09 used a complete `max` in the diagnostic plan. It ran 18.0% slower than the prior PR and 19.0% faster than main in wall time. Its server CPU fell by 9.7% versus the prior PR.
 
 <!-- build-results:start -->
 ## Evaluation results by build
