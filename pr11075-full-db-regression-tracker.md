@@ -102,3 +102,11 @@ The `PR, add-back, add-back, PR` replay confirmed a direct contribution from the
 ### Main ready-window eligibility control
 
 Requiring a complete float range before main enters the batch path did not reproduce the full PR gap. Q05/Q10/Q11 server CPU changed −0.3%/−0.9%/+0.1%, with exact digests. Q09 CPU increased 5.4%. The main control keeps optimized grid output and the later batch rate kernel. The positive #10961 add-back covers more than the eligibility predicate, so continue narrowing the costs using the range-module comparison.
+
+### Remaining decisions
+
+1. **Finish the isolated Q04 test.** Confirm whether variant `5832f580` restores the complete `max` plan, removes the intermediate state traffic, and recovers wall time and CPU while preserving exact responses. Use Q03 and Q08 as adjacent shape controls.
+2. **Measure the rest of the range-path gap.** Compare `646e9809` against the #10961-only build. If it closes the gap, split the candidate into [#11012's rate-kernel work](https://github.com/GreptimeTeam/greptimedb/pull/11012) (reset cursor and extrapolation factor reuse) and [#11022's contiguous range-grid batching and output](https://github.com/GreptimeTeam/greptimedb/pull/11022). Test whichever isolated patch applies cleanly, and narrow further only if the results change the recommendation.
+3. **Validate the smallest candidate across all 12 queries.** Replay both orders on the same directory, verify canonical responses and CPU, and check that Q06/Q07/Q09 retain their latency gains. Record any remaining gap, then recommend which changes to retain or restore in #11075.
+
+Series-index coverage remains relevant to absolute query cost. The same-directory coverage probes and operator evidence make a broad index-related revert a lower priority for explaining these regressions.
