@@ -1461,7 +1461,8 @@ impl RangeEvaluator {
             (ready, _) => ready,
         };
         let range = i128::from(self.window.range_ms) + before;
-        if !state.delta
+        if ready.is_none()
+            && !state.delta
             && self.window_error.is_none()
             && let Some(kernel) = self.batch.as_mut()
             && let [field] = self.fields.as_mut_slice()
