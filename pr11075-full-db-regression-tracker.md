@@ -40,7 +40,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 | R3-F | Add the [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and rate-factor series ([`982b3d973`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/982b3d973da51fae744e2d77bb74f5029fb53d02), [`553ba058b`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/553ba058befb1686919410e57c098079cdb6ef3f), [`0e77a6ea5`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/0e77a6ea535dbc5584406ae514124e9a01636173), [`da0e0181b`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/da0e0181b2cc7427f70228a63e2b38a4b904b1d4), [`8e8202d2d`](https://github.com/GreptimeTeam/greptimedb/pull/11012/commits/8e8202d2d6f18811caa349c67da405f1aa40b8aa)) on [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74), candidate [`eb199aff`](https://github.com/evenyag/greptimedb/commit/eb199aff84ff5bc05b20deec7de3a64c5288572f) | Verified | Done | Rate-only saved 6.4–9.2% CPU versus #10961 alone and left Q05/Q10/Q11 5.4–8.7% above main in CPU. |
 | R3-G | Port [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous grid batching ([`d05fda8fd`](https://github.com/GreptimeTeam/greptimedb/pull/11022/commits/d05fda8fd87b3e1d0affc9066db4281b1a21550e), integrated derivative [`4ab07fd15`](https://github.com/GreptimeTeam/greptimedb/commit/4ab07fd15dbc0f7b90093eb083a0184a6b04480f)) on [`424e2ecb`](https://github.com/evenyag/greptimedb/commit/424e2ecb50a3df25c30ed3c10f181b598eb8cf74), candidate [`130047b18`](https://github.com/evenyag/greptimedb/commit/130047b18e229c1806d57f87170bc9b8619991aa) | Patch archived | Deferred | The R3-D/R3-F comparison measures the grid and output changes with the rate kernel in place. The standalone grid-only patch remains available. |
 | R4 | On PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d), restore #10961 and the common-base range implementation, and keep `max` complete when immediately consumed by `sum` | Verified [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Verified | Q04/Q05/Q10/Q11 p50 recovered to main or better with exact responses. Q04 uses complete `max` and Q09 retains its split. |
-| R4b | Add the grouped float decoder to the R4 code, candidate [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) | Verified | Timed replay verified | Lower CPU than R4 on Q04/Q05/Q10/Q11, exact responses in all 12 queries, and faster than main across the catalog. |
+| R4b | Add the grouped float decoder to the R4 code, candidate [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) | Verified | Verified | Lower CPU than R4 on the four recovered queries, exact responses across all 12, and the expected Q04 and Q09 plans. |
 
 - [x] R3-A. Build, replay and verify #10961 alone.
 - [x] R3-B. Build, replay and verify the main batch-eligibility control.
@@ -53,7 +53,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R3-F/R3-G. Evaluate the narrower rate-kernel build and compare with the full range add-back to determine whether it can shrink the verified change.
 - [x] R3-E. Finish the decoder replay and profiles and record decode and query CPU separately.
 - [x] R4b. Verify the combined decoder add-back against R4 and main.
-- [ ] R4b. Confirm Q04 and Q09 native plans on the decoder combination.
+- [x] R4b. Confirm Q04 and Q09 native plans on the decoder combination.
 - [x] R3-F. Prepare the five-commit rate-kernel add-back on the #10961 control.
 - [x] R3-F. Build and test the isolated #11012-style rate-kernel patch.
 - [x] R3-G. Prepare the contiguous grid and output patch on the #10961 control.
@@ -276,7 +276,9 @@ The final candidate was faster than its contemporaneous pinned main across all 1
 | Q07 | 35.38 | −57.5% | −55.4% | +3.1% | −0.5% |
 | Q09 | 499.87 | −32.0% | −5.0% | −4.5% | −4.8% |
 
-The grouped transpose reduced cumulative decode time by 28–33% versus R4 on the four recovered queries, with identical decoded row counts and nearly identical fetched bytes. CPU fell by 3.3–5.9% on those queries. Q06, Q07 and Q09 retained their gains against main, including a 1.1 ms p50 increase on Q07 versus R4. All four recovered queries spent less cumulative time decoding than pinned main.
+The grouped transpose reduced cumulative decode time by 28–33% versus R4 on the four recovered queries, with identical decoded row counts and nearly identical fetched bytes. CPU fell by 3.3–5.9% on those queries. Q06, Q07 and Q09 retained their gains against main. Q07 p50 was 1.1 ms above R4 and 57.5% below main. All four recovered queries spent less cumulative time decoding than pinned main.
+
+The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and final `max` on Q09. Its Q09 partial stage again reduced 4,424,192 input points to 276,512 intermediate points before exchange.
 
 <!-- build-results:start -->
 ## Evaluation results by build
