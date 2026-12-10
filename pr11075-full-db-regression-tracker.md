@@ -39,20 +39,24 @@ Use the full four-day database in place. Compare each candidate with its immedia
 | R3-E | Restore the portable grouped float transpose from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975) on `97b8f2ba8`, candidate `05c5c71d` | Building | Pending | Compare decoder CPU and time, reader fetch/discovery, end-to-end latency, and exact responses. |
 | R3-F | Add the [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and rate-factor series (`982b3d973`, `553ba058b`, `0e77a6ea5`, `da0e0181b`, `8e8202d2d`) on `424e2ecb`, candidate `eb199aff` | Patch prepared | Pending | If R3-D closes the gap, isolate per-window rate math and compare against #10961 alone. |
 | R3-G | Port [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous grid batching (`d05fda8fd`, integrated derivative `4ab07fd15`) on `424e2ecb` | Pending | Pending | The direct patch conflicts on this base. If R3-D supports it, adapt the output path and only the required dependencies. |
-| R4 | Combine the justified add-backs and Q04 planner change on the latest eligible PR head | Pending | Pending | Compare with pinned main and original PR for all 12 queries in both orders. Check digests, p50, CPU, cgroup health, and the Q06/Q07/Q09 gains. |
+| R4 | On PR head `3a6c84cf`, restore #10961 and the common-base range implementation, and keep `max` complete when immediately consumed by `sum` | Building `ab81272c` on `.57` | Queued | Compare with pinned main and original PR for all 12 queries in both orders. Both Q04 and Q09 must use the intended plans. |
 
 - [x] R3-A. Build, replay and verify #10961 alone.
 - [x] R3-B. Build, replay and verify the main batch-eligibility control.
 - [x] R3-C. Build and verify the candidate binary.
 - [x] R3-C. Finish both replay orders and verify Q04 plan, cost and response parity.
 - [x] R3-C2. Capture Q04/Q09 native plans for both arms and measure intermediate state volume.
-- [ ] R3-C3. Test a selective split rule that preserves Q09’s wall-latency gain.
+- [x] R3-C3. Implement a selective split rule for `max` directly below `sum`.
+- [ ] R3-C3. Check that R4 recovers Q04 while keeping the split and its wall-latency benefit on Q09.
 - [ ] R3-D. Finish the matched replay, rank rate-kernel versus grid-output candidates, and record the verdict.
 - [ ] R3-E. Finish the codec checks, replay and profiles, then record decode and query CPU separately.
 - [x] R3-F. Prepare the five-commit rate-kernel add-back on the #10961 control.
 - [ ] R3-F. Build and test the isolated #11012-style rate-kernel patch if R3-D warrants it.
 - [ ] R3-G. Build and test the isolated #11022-style grid-output patch if it can change the recommendation.
-- [ ] R4. Test the smallest supported candidate on the full 12-query workload and publish the result here.
+- [x] R4. Assemble the first combined runtime candidate on the current PR head.
+- [ ] R4. Verify the full 12-query replay against main and the original PR.
+- [ ] R4. Run focused planner and Q04 integration checks. The integration assertions are in test-only commit `14b330c5`.
+- [ ] R4. Decide whether the isolated decoder add-back or a narrower range patch belongs in the final change.
 
 ## Experiment log
 
@@ -166,10 +170,16 @@ The variant restores the portable grouped transpose and codec boundary tests on 
 
 `5832f580` changed Q04 p50 from 805.46 to 690.22 ms and server CPU from 2,727.57 to 2,073.41 ms per request, against main's earlier 698.7 ms and 2,003.4 ms. Both candidate plans used a single complete `max` (106–107 ms of operator self-compute), replacing the original partial and final operators and eliminating 5.12 million intermediate state points. All nine query digests matched. Q09 wall latency increased 12.9% even as CPU fell 9.6%, so keep the blanket bypass as a causal control and test a selective rule. In the follow-up plans, Q09’s partial stage reduced 4.42 million input points to 276,512 state points before exchange, a 16× reduction. Q04 reduced 11.06 million to 5.12 million, about 2.16×. This difference makes pre-exchange reduction a candidate predictor. The current plans establish the state counts and differing latency behavior.
 
+### First combined fix
+
+Runtime candidate `ab81272c` combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit `14b330c5` aligns the Q04 integration assertions with the new intended plan.
+
+The build on `.57` will run `main, PR, fix, fix, PR, main` against the existing database, then record Q04 and Q09 plans. Focused planner and integration tests are queued on `.54` after the decoder build. The decoder add-back is still isolated in R3-E.
+
 <!-- build-results:start -->
 ## Evaluation results by build
 
-Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the paired main rounds when main is the experimental baseline. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
+Each completed table compares the build with pinned upstream main `7c307da7` and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the contemporaneous main rounds when the experiment includes them. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
 
 Reproduction, profiling, and the index-window control are reported in their sections above. This section records the commit-level experiments.
 
@@ -247,6 +257,14 @@ Baseline `add10961`. Candidate `646e9809`.
 ### R3-E · #10975 decoder add-back
 
 Baseline `pr`. Candidate `05c5c71d`.
+
+| Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Pending verified replay | — | — | — | — | — | — | — | — | — |
+
+### R4 · Combined range and nested-max fix
+
+Baseline `pr`. Candidate `ab81272c`.
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
