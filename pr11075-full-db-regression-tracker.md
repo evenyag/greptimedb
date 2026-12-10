@@ -256,11 +256,11 @@ The [recommended branch](https://github.com/evenyag/greptimedb/tree/bench/pr1107
 
 | Order | Commit | Change |
 | ---: | --- | --- |
-| 1 | [`721b066bb`](https://github.com/evenyag/greptimedb/commit/721b066bb9fd312cc61488ebebcf0d926cdd7410) | Restore [#10961](https://github.com/GreptimeTeam/greptimedb/pull/10961) float range batching. |
+| 1 | [`721b066bb`](https://github.com/evenyag/greptimedb/commit/721b066bb9fd312cc61488ebebcf0d926cdd7410) | Restore the exact [#10961 patch](https://github.com/GreptimeTeam/greptimedb/commit/ed7b401be3f519461ef5bd257610bedba38442e9). Git reports identical patch IDs. |
 | 2 | [`741a57e75`](https://github.com/evenyag/greptimedb/commit/741a57e754cdd2896f8d1ff5ca172f97f63e3774) | Keep the multi-source `max` complete directly below a `sum`. |
-| 3 | [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Restore the common-base range evaluator and grid output, including [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) rate-kernel work and the [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous-grid work. |
+| 3 | [`ab81272c`](https://github.com/evenyag/greptimedb/commit/ab81272c0f821092014d7db46991b838b8393ebb) | Restore five range-evaluation and grid files from the common base, including [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) rate-kernel work and the [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous-grid work. |
 | 4 | [`14b330c5`](https://github.com/evenyag/greptimedb/commit/14b330c54db187a6c614c46e56e8d4199324e016) | Update the Q04 integration plan assertions. |
-| 5 | [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) | Restore the portable shuffled-float transpose from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975). This is the R4b binary revision. |
+| 5 | [`84f15647`](https://github.com/evenyag/greptimedb/commit/84f156477ee40a97eed78c8c55a08d76f7e6bb49) | Restore only the portable shuffled-float transpose and its codec test from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975). This is the R4b binary revision. |
 | 6 | [`d9b7c0da`](https://github.com/evenyag/greptimedb/commit/d9b7c0daf2522f9b15b3a26c05d1fee49de26fdc) | Check the final `max` within the ranked segment in the planner test. |
 
 ### R4b combined replay result
