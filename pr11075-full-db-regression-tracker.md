@@ -311,8 +311,8 @@ The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and fina
 | [Empty label mappings](https://github.com/GreptimeTeam/greptimedb/pull/11075#discussion_r4870647840) | Store the row count independently and use implicit zero sizes when there are no label columns. |
 
 - [x] Implement the five review fixes and focused regression checks.
-- [ ] Run the planner, storage, discovery cache and label tests on `.54`.
-- [ ] Replay all 12 queries with the nightly binary from `.57` against the prior PR and pinned main, using the existing four-day database.
+- [x] Passed four planner tests, 100 sample storage tests (one ignored), three cache tests and six label tests on `.54`.
+- [x] Ran the first 12-query replay with the nightly binary from `.57` against the prior PR and pinned main, using the existing four-day database.
 - [x] Push the single review commit to #11075.
 - [ ] Resolve the threads after the remaining validation.
 
@@ -327,7 +327,7 @@ The first review build returned exact digests for all 360 requests. The narrow-q
 | Q09 | 733.11 | 498.21 | 781.29 |
 | Q12 | 40.55 | 27.73 | 41.67 |
 
-- [x] Restore borrowed dictionary lookup and add a regression test for dictionary tag literals.
+- [x] Pushed [`b09bf5868`](https://github.com/evenyag/greptimedb/commit/b09bf586834fc0c5b1116a16f0b8522d5a42811d) to restore borrowed dictionary lookup. All 96 record-batch tests passed, including the new dictionary-literal test.
 - [ ] Repeat the same six benchmark rounds with dictionary lookup restored. Use Q09's diagnostic plan to measure the remaining complete-aggregation cost.
 
 <!-- build-results:start -->
