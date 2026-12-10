@@ -300,7 +300,7 @@ The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and fina
 
 ## Review follow-up
 
-[PR #11075](https://github.com/GreptimeTeam/greptimedb/pull/11075) received five review threads on the delivered candidate. The fixes are grouped in one commit.
+[PR #11075](https://github.com/GreptimeTeam/greptimedb/pull/11075) received five review threads on the delivered candidate. The five fixes were pushed together in [`1be33c3cc`](https://github.com/evenyag/greptimedb/commit/1be33c3cc8fee67e93d2710723b299a288018f7d).
 
 | Review | Change |
 | --- | --- |
@@ -313,7 +313,8 @@ The R4b diagnostic plan confirmed one complete `max` on Q04 and partial and fina
 - [x] Implement the five review fixes and focused regression checks.
 - [ ] Run the planner, storage, discovery cache and label tests on `.54`.
 - [ ] Replay all 12 queries with the nightly binary from `.57` against the prior PR and pinned main, using the existing four-day database.
-- [ ] Push the verified revision to #11075 and resolve the threads.
+- [x] Push the single review commit to #11075.
+- [ ] Resolve the threads after the remaining validation.
 
 <!-- build-results:start -->
 ## Evaluation results by build
