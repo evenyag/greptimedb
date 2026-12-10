@@ -33,7 +33,7 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 | R0 | Done | `7c307da7` vs. `3cea0837f`, one shared-directory pair | Q05/Q10/Q11 are 23–32% slower on the PR. Q04 is 13% slower and Q03 is near noise. |
 | R1 | Done | AB/BA plus common-base `e6f7d06ad` | Q04/Q05/Q10/Q11 reproduced with exact digests. |
 | R1-A | Queued | Consecutive main A/A | Noise-floor check for Q03 and small changes. |
-| R2 | Queued | Q05/Q10/Q11 CPU profiles, counters and plan evidence | Pending. |
+| R2 | Localized | Q04/Q05/Q10/Q11 CPU profiles, counters and native plans | Wide rate CPU on Q05/Q10/Q11. Multi-input partial/final `max` on Q04. Causal variants pending. |
 | R2-I | In progress | On-disk series-index inventory and runtime selection | Four columnar-series manifests are present. The latest listed bucket ends at 09:26 UTC on March 25, 18 minutes before the timed query endpoint. Measure actual coverage and fallback before attributing the regression. |
 | R3-A | Building | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | Variant `424e2ecb` is building on `.54`. |
 | R3-B | Building | On main, batch float ranges only once all points are ready | Variant `f3b9b0fc` is building on `.57`. The direct revert conflicts with subsequent range optimizations. This one-condition control bypasses partial-window batching while preserving later code. |
@@ -62,3 +62,12 @@ Main and PR each ran twice, in `main, PR, PR, main` order. Common base `e6f7d06a
 | Q11 | 1,733.7 | 1,717.9 | 2,150.1 | +24.0% | +30.3% |
 
 The common-base control also beats the PR on Q04/Q05/Q10/Q11, including on server CPU. This confirms those slowdowns predate the additional commits in `7c307da7`. Q09 is a useful guardrail for the storage hypothesis since the PR had lower wall latency despite higher server CPU.
+
+
+### Profile and plan evidence
+
+- **Q05, Q10, Q11:** The native `rate` stage received the same input row counts and produced the same output counts on both builds. Its reported self-compute rose from 2.83 to 4.56 s, 1.99 to 3.41 s, and 2.69 to 4.58 s respectively. Cumulative CPU samples under `RangeEvaluator::evaluate` were about 22% on main and 44% on the PR for all three. Main exercised `GridSeriesBuilder::push_float_span`. PR still exercised `extrapolated_rate_batch`, so the distinction is ready-window and output batching rather than a complete loss of batch evaluation. #10961 and later range-kernel changes remain the causal candidates.
+- **Q04:** Main evaluates one complete `max` in 109 ms of reported self-compute. PR emits 5.12 million intermediate `max` state points across 593 batches and merges them before the namespace sum. Its partial and final `max` stages reported 258 and 399 ms. The downstream namespace sum and division had similar costs. The isolated control should disable the multi-input `max` state split from the PR's native segment planner while leaving single-input aggregate splitting in place.
+- **Series index:** PR exercised both indexed and unindexed discovery, and the wide rate nodes processed exactly the same number of raw samples as main. The covered-versus-tail check remains useful for quantifying index sensitivity. The current profiles localize the larger costs above the storage reader.
+
+Self-compute times are observed operator totals across worker tasks. Flamegraph percentages are inclusive samples from separate profiling runs.
