@@ -35,9 +35,10 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 | R1-A | Done | Consecutive main A/A | Q03/Q04/Q11 changed by less than 1% in wall time, Q05 by 4.0%, and Q10 by 5.0%. CPU variation stayed within 1.2% for all five. |
 | R2 | Localized | Q04/Q05/Q10/Q11 CPU profiles, counters and native plans | Wide rate CPU on Q05/Q10/Q11. Multi-input partial/final `max` on Q04. Causal variants pending. |
 | R2-I | Done | On-disk series-index inventory and covered/tail replays | The tail drove much more fallback discovery. PR spent less CPU than main on all three tail probes. |
-| R3-A | Building | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | Variant `424e2ecb` is building on `.54`. |
-| R3-B | Building | On main, batch float ranges only once all points are ready | Variant `f3b9b0fc` is building on `.57`. The direct revert conflicts with subsequent range optimizations. This one-condition control bypasses partial-window batching while preserving later code. |
-| R3-C | Queued | Disable multi-input `max` state splitting on the PR | Variant `5832f580` waits for the `.54` build lock. |
+| R3-A | Done | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | `424e2ecb` improved Q05/Q10/Q11 by 7.7%/15.1%/17.0% in wall time and 11.4%/12.4%/9.2% in CPU, with exact digests. |
+| R3-B | Replaying | On main, batch float ranges only once all points are ready | Variant `f3b9b0fc` is built and verified. The direct revert conflicts with subsequent range optimizations. This one-condition control bypasses partial-window batching while preserving later code. |
+| R3-C | Building | Disable multi-input `max` state splitting on the PR | Variant `5832f580` is building on `.54`. |
+| R3-D | Building | Restore common-base range evaluator and grid-builder files on top of #10961 | Variant `646e9809` is building on `.57` to measure the range-related changes that remain after R3-A. |
 
 Statuses move from queued to running to done as artifacts are verified. Record negative experiments as well as positive ones. Keep raw profiles and benchmark data outside Git. Add reproducible commands, pinned commits and compact summaries to this branch.
 
@@ -85,3 +86,14 @@ The 09:07–09:19 UTC slice exercises the indexed time range. The 09:32–09:44 
 | Q11 | 253.7 | 208.2 | 708.2 | 470.8 | 18.5 / 163.2 |
 
 The uncovered tail costs more on each build, and PR CPU is lower on every short probe, including the tail with much more fallback. Together with the full-range operator evidence, these checks point away from missing coverage as the main explanation for the full-range regressions.
+
+
+### #10961 isolated add-back
+
+The `PR, add-back, add-back, PR` replay confirmed a direct contribution from the removed batching patch. Each arm used the original four-day directory and matched response digests on every query tested. Q04 remained within 1% on latency and CPU. Q06 remained within 1%, and Q07 improved by another 9.6% in wall time. The remaining CPU gap on the broad rate queries justifies the narrower common-base range module comparison.
+
+| Query | PR wall (ms) | Add-back wall (ms) | Wall change | PR CPU (ms) | Add-back CPU (ms) | CPU change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Q05 | 1,961.4 | 1,810.7 | −7.7% | 6,792.6 | 6,015.9 | −11.4% |
+| Q10 | 1,547.7 | 1,313.3 | −15.1% | 5,220.6 | 4,572.3 | −12.4% |
+| Q11 | 2,211.7 | 1,835.0 | −17.0% | 6,730.1 | 6,111.7 | −9.2% |
