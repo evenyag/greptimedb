@@ -352,6 +352,18 @@ The benchmark used [`b09bf5868`](https://github.com/evenyag/greptimedb/commit/b0
 Geometric-mean p50 and server CPU were 24.7% and 20.0% below main. Against the prior PR, geometric-mean p50 was 2.0% higher and server CPU was 1.5% lower. Q06 and Q07 regained the prior build’s 14 and 28 discovery-cache hits per request. Q09 used a complete `max` in the diagnostic plan. It ran 18.0% slower than the prior PR and 19.0% faster than main in wall time. Its server CPU fell by 9.7% versus the prior PR.
 
 <!-- build-results:start -->
+## New main and fresh four-day run
+
+The new baseline is [`a6f877ea`](https://github.com/GreptimeTeam/greptimedb/commit/a6f877ea5d40faf202dae1b0f667708322d1ef53). It includes the compact Narthex sample descriptors from [#11091](https://github.com/GreptimeTeam/greptimedb/pull/11091). The earlier run used the previous disk format. This run replays the original 46,842 remote-write files covering 4,684,147,200 samples into a fresh database.
+
+- [x] Merge main and resolve conflicts in the columnar cache, sample reader, and sample tests. Keep main's descriptor format and the PR's layout-aware cache and reader changes.
+- [x] Check formatting and verify the persisted sample format and writers match main.
+- [ ] Build the pinned main and merge candidate with the nightly profile. Run the affected sample, columnar, and query tests.
+- [ ] Push the verified merge to [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075) and confirm GitHub can merge the branch.
+- [ ] Ingest the full four-day source on the new main, check every remote-write response, flush, and validate the query window.
+- [ ] Open the same freshly ingested database with both builds. Run all 12 queries in main/PR/PR/main order with the same cache policy, 6 GiB memory, and no swap.
+- [ ] Record per-query latency, server CPU, and response parity against new main. Update the PR with the results.
+
 ## Evaluation results by build
 
 Each completed table compares the build with pinned upstream main [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557) and its immediate experimental baseline. Both reference paths query the same existing four-day database with matched settings. Wall time is the median of the two per-round p50s. CPU is the mean per request across the two rounds. Main deltas use the reference below, or the contemporaneous main rounds when available. R3-F uses the nearby R4 main rounds. Response checks compare canonical digests against both the paired experimental baseline and the pinned main reference.
