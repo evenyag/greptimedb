@@ -361,9 +361,45 @@ The new baseline is [`a6f877ea`](https://github.com/GreptimeTeam/greptimedb/comm
 - [x] Run focused Rust tests on the merge. Samples had 100 pass and one ignored. Columnar reader, discovery cache, and fused queries had 28, three, and four pass respectively.
 - [x] Push the merge to [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075), confirm GitHub reports no conflicts, and link this rerun in the PR description.
 - [x] Start fresh ingestion on main. The dataset metadata check passed and the first writes returned HTTP 204.
-- [ ] Ingest the full four-day source on the new main, check every remote-write response, flush, and validate the query window.
-- [ ] Open the same freshly ingested database with both builds. Run all 12 queries in main/PR/PR/main order with the same cache policy, 6 GiB memory, and no swap.
-- [ ] Record per-query latency, server CPU, and response parity against new main. Update the PR with the results.
+- [x] Ingest the full four-day source on the new main, check every remote-write response, flush, and validate the query window.
+- [x] Open the same freshly ingested database with both builds. Run all 12 queries in main/PR/PR/main order with the same cache policy, 6 GiB memory, and no swap.
+- [x] Record per-query latency, server CPU, and response parity against new main. Update the PR with the results.
+
+### Fresh four-day result
+
+Main [`a6f877ea`](https://github.com/GreptimeTeam/greptimedb/commit/a6f877ea5d40faf202dae1b0f667708322d1ef53) and PR [`89d5f28b`](https://github.com/evenyag/greptimedb/commit/89d5f28b6551028d168a251c4c5dfbc097ac8667) used the same database freshly written by main. Single-request ingestion completed for all 46,842 original files covering 4,684,147,200 samples, and the table flushed successfully.
+
+The geometric mean change across queries was **-11.4% wall time** and **-11.8% server CPU**. All 12 queries matched exactly across all 240 measured and 96 warmup responses. Every query was within 5% of main or faster on both wall time and CPU.
+
+| Query | Main p50 (ms) | PR p50 (ms) | Wall Δ | Main CPU (ms) | PR CPU (ms) | CPU Δ | Response |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Q01 | 9.15 | 8.87 | -3.0% | 9.62 | 9.25 | -3.8% | Exact |
+| Q02 | 636.55 | 613.82 | -3.6% | 1,976.97 | 1,867.25 | -5.5% | Exact |
+| Q03 | 1,169.58 | 1,101.01 | -5.9% | 3,834.01 | 3,594.48 | -6.2% | Exact |
+| Q04 | 686.59 | 647.02 | -5.8% | 2,064.08 | 1,928.07 | -6.6% | Exact |
+| Q05 | 1,571.65 | 1,411.77 | -10.2% | 5,415.62 | 4,912.82 | -9.3% | Exact |
+| Q06 | 44.22 | 29.91 | -32.4% | 105.52 | 78.08 | -26.0% | Exact |
+| Q07 | 36.85 | 27.28 | -26.0% | 88.43 | 60.84 | -31.2% | Exact |
+| Q08 | 61.77 | 59.91 | -3.0% | 150.35 | 140.29 | -6.7% | Exact |
+| Q09 | 595.62 | 541.57 | -9.1% | 1,434.45 | 1,273.93 | -11.2% | Exact |
+| Q10 | 1,197.34 | 1,039.50 | -13.2% | 3,992.40 | 3,651.61 | -8.5% | Exact |
+| Q11 | 1,486.17 | 1,359.92 | -8.5% | 5,273.48 | 4,828.19 | -8.4% | Exact |
+| Q12 | 27.56 | 24.77 | -10.1% | 44.62 | 38.81 | -13.0% | Exact |
+
+Wall time is the median of the two round medians. CPU is the mean cgroup CPU per measured request across both rounds. Each main/PR/PR/main round used two warmups and five measured requests per query, a 6 GiB cgroup with no swap, and a 30-second step over March 22–25, 2025. The previous disk format and dataset layout make the two benchmark generations separate comparisons.
+
+Ingestion and the first main timing pass ran from `2026-12-10T13:25:33Z` through `2026-12-10T23:06:44Z`.
+
+#### Storage
+
+The fresh database used 13.64 GiB on disk after the main run, with 12.44 GiB excluding WAL. Both binaries queried that same database. Stage times below sum elapsed time across readers per request. The stage counters can overlap and do not sum to query latency.
+
+| Query | Fetch, main → PR (ms) | Discovery, main → PR (ms) | Decode, main → PR (ms) | Fetched, main → PR (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Q04 | 49.88 → 23.35 | 8.67 → 6.29 | 238.57 → 221.58 | 0.36 → 0.39 |
+| Q05 | 134.43 → 88.56 | 16.52 → 13.25 | 777.02 → 712.25 | 0.71 → 0.57 |
+| Q10 | 83.39 → 36.14 | 11.11 → 8.85 | 574.96 → 530.43 | 0.46 → 0.39 |
+| Q11 | 191.89 → 60.01 | 50.99 → 34.64 | 765.80 → 715.73 | 1.08 → 0.89 |
 
 <!-- build-results:start -->
 ## Evaluation results by build
