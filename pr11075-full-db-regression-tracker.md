@@ -358,7 +358,7 @@ The new baseline is [`a6f877ea`](https://github.com/GreptimeTeam/greptimedb/comm
 - [x] Merge main in [`89d5f28b`](https://github.com/evenyag/greptimedb/commit/89d5f28b6551028d168a251c4c5dfbc097ac8667) and resolve conflicts in the columnar cache, sample reader, and sample tests. Keep main's descriptor format and the PR's layout-aware cache and reader changes.
 - [x] Check formatting and verify the persisted sample format and writers match main.
 - [x] Build both pinned nightly binaries and verify their checksums and embedded commits on the benchmark host.
-- [ ] Run focused Rust tests for samples, the columnar reader, discovery cache, and fused queries.
+- [x] Run focused Rust tests on the merge. Samples had 100 pass and one ignored. Columnar reader, discovery cache, and fused queries had 28, three, and four pass respectively.
 - [x] Push the merge to [#11075](https://github.com/GreptimeTeam/greptimedb/pull/11075), confirm GitHub reports no conflicts, and link this rerun in the PR description.
 - [x] Start fresh ingestion on main. The dataset metadata check passed and the first writes returned HTTP 204.
 - [ ] Ingest the full four-day source on the new main, check every remote-write response, flush, and validate the query window.
