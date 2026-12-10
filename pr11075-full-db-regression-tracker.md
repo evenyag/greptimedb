@@ -35,7 +35,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 | R3-A | Revert `7b5d6eb57` on `97b8f2ba8` to restore [#10961](https://github.com/GreptimeTeam/greptimedb/pull/10961), candidate `424e2ecb` | Verified | Done | Q05/Q10/Q11 recovered part of their latency. Q06 stayed within 1%; Q07 improved. |
 | R3-B | Restrict batched range evaluation to complete input on main `7c307da7`, candidate `f3b9b0fc` | Verified | Done | Wide rate CPU stayed within 1% of main. Keep as a negative control. |
 | R3-C | On `97b8f2ba8`, keep the multi-input `min` split and bypass the `max` split from the grouping change at `97b8f2ba8`, candidate `5832f580` | Verified | Done | Q04 returned to complete `max`; Q09 wall regressed 12.9%. A selective rule is needed. |
-| R3-D | Restore common-base range evaluator, rate kernel and grid output from `e6f7d06ad` on the #10961 add-back `424e2ecb`, candidate `646e9809` | Building | Pending | Measure the remaining Q05/Q10/Q11 gap and check Q06/Q07/Q09. |
+| R3-D | Restore common-base range evaluator, rate kernel and grid output from `e6f7d06ad` on the #10961 add-back `424e2ecb`, candidate `646e9809` | Verified | Done | Q05/Q10/Q11 CPU was within 1.8% of main. Exact responses and Q06/Q07/Q09 gains held. |
 | R3-E | Restore the portable grouped float transpose from [#10975](https://github.com/GreptimeTeam/greptimedb/pull/10975) on `97b8f2ba8`, candidate `05c5c71d` | Building | Pending | Compare decoder CPU and time, reader fetch/discovery, end-to-end latency, and exact responses. |
 | R3-F | Add the [#11012](https://github.com/GreptimeTeam/greptimedb/pull/11012) reset-cursor and rate-factor series (`982b3d973`, `553ba058b`, `0e77a6ea5`, `da0e0181b`, `8e8202d2d`) on `424e2ecb`, candidate `eb199aff` | Patch prepared | Pending | If R3-D closes the gap, isolate per-window rate math and compare against #10961 alone. |
 | R3-G | Port [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) contiguous grid batching (`d05fda8fd`, integrated derivative `4ab07fd15`) on `424e2ecb` | Pending | Pending | The direct patch conflicts on this base. If R3-D supports it, adapt the output path and only the required dependencies. |
@@ -48,7 +48,8 @@ Use the full four-day database in place. Compare each candidate with its immedia
 - [x] R3-C2. Capture Q04/Q09 native plans for both arms and measure intermediate state volume.
 - [x] R3-C3. Implement a selective split rule for `max` directly below `sum`.
 - [ ] R3-C3. Check that R4 recovers Q04 while keeping the split and its wall-latency benefit on Q09.
-- [ ] R3-D. Finish the matched replay, rank rate-kernel versus grid-output candidates, and record the verdict.
+- [x] R3-D. Finish the matched replay and verify the full range-module add-back.
+- [ ] R3-F/R3-G. Rank narrower rate-kernel and grid-output candidates if they can shrink the verified change.
 - [ ] R3-E. Finish the codec checks, replay and profiles, then record decode and query CPU separately.
 - [x] R3-F. Prepare the five-commit rate-kernel add-back on the #10961 control.
 - [ ] R3-F. Build and test the isolated #11012-style rate-kernel patch if R3-D warrants it.
@@ -70,7 +71,7 @@ Use the full four-day database in place. Compare each candidate with its immedia
 | R3-A | Done | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | `424e2ecb` improved Q05/Q10/Q11 by 7.7%/15.1%/17.0% in wall time and 11.4%/12.4%/9.2% in CPU, with exact digests. |
 | R3-B | Done | On main, batch float ranges only once all points are ready | `f3b9b0fc` kept Q05/Q10/Q11 CPU within 1% of main. The one-condition control isolates ready-window eligibility and preserves later output and rate-kernel changes. |
 | R3-C | Done | Disable multi-input `max` state splitting on the PR | `5832f580` recovered Q04 (−14.3% wall, −24.0% CPU, exact digests). Q09 wall rose 12.9%, so a global bypass has a tradeoff. |
-| R3-D | Building | Restore common-base range evaluator and grid-builder files on top of #10961 | Variant `646e9809` is building on `.57` to measure the range-related changes that remain after R3-A. |
+| R3-D | Done | Restore common-base range evaluator and grid-builder files on top of #10961 | `646e9809` closed the remaining wide-rate cost gap with exact response digests. |
 | R3-E | Building | Restore only #10975’s portable grouped shuffled-float decoder on the pinned PR | Variant `05c5c71d` is building on `.54`. The replay will collect wall latency, CPU, fetch and discovery counters, decode timers and profiles. |
 
 Statuses move from queued to running to done as artifacts are verified. Record negative experiments as well as positive ones. Keep raw profiles and benchmark data outside Git. Add reproducible commands, pinned commits and compact summaries to this branch.
@@ -170,6 +171,12 @@ The variant restores the portable grouped transpose and codec boundary tests on 
 
 `5832f580` changed Q04 p50 from 805.46 to 690.22 ms and server CPU from 2,727.57 to 2,073.41 ms per request, against main's earlier 698.7 ms and 2,003.4 ms. Both candidate plans used a single complete `max` (106–107 ms of operator self-compute), replacing the original partial and final operators and eliminating 5.12 million intermediate state points. All nine query digests matched. Q09 wall latency increased 12.9% even as CPU fell 9.6%, so keep the blanket bypass as a causal control and test a selective rule. In the follow-up plans, Q09’s partial stage reduced 4.42 million input points to 276,512 state points before exchange, a 16× reduction. Q04 reduced 11.06 million to 5.12 million, about 2.16×. This difference makes pre-exchange reduction a candidate predictor. The current plans establish the state counts and differing latency behavior.
 
+### Full range add-back
+
+The paired replay of `646e9809` confirmed that the restored range and grid code recovers the remaining wide-rate cost. Q05 and Q10 p50 were +0.5% and −0.3% from pinned main. Q11 was 7.3% faster. Server CPU for all three was within 1.8% of main. All eight queries returned exact digests against the #10961-only control and main. Q06, Q07 and Q09 retained wall-latency gains of 64.2%, 57.4% and 30.1% against main. Q04 remained slower, as expected for a change confined to the range path.
+
+The two Q05 diagnostic runs lowered cumulative `rate()` self-compute from 3.65–3.66 s to 2.59–2.69 s. Q10 fell from 2.71–2.73 s to 1.94–1.99 s, and Q11 from 3.37–3.64 s to 2.46–2.58 s.
+
 ### First combined fix
 
 Runtime candidate `ab81272c` combines #10961 and the common-base range evaluator with a narrower planner guard. For a `sum` directly consuming a `max`, the planner leaves `max` complete in its evaluated segment. Other extrema splits remain eligible, including `max` feeding the `topk` branch on Q09. A separate test-only commit `14b330c5` aligns the Q04 integration assertions with the new intended plan.
@@ -252,7 +259,14 @@ Baseline `add10961`. Candidate `646e9809`.
 
 | Query | Main p50 (ms) | Baseline p50 (ms) | Candidate p50 (ms) | Wall Δ vs main | Main CPU (ms) | Baseline CPU (ms) | Candidate CPU (ms) | CPU Δ vs main | Response vs baseline / main |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Pending verified replay | — | — | — | — | — | — | — | — | — |
+| Q03 | 1,167.75 | 1,187.80 | 1,162.98 | -0.4% | 3,661.04 | 3,792.68 | 3,714.35 | +1.5% | Exact / Exact |
+| Q04 | 694.87 | 815.38 | 789.35 | +13.6% | 2,003.99 | 2,762.74 | 2,709.59 | +35.2% | Exact / Exact |
+| Q05 | 1,549.93 | 1,793.95 | 1,557.90 | +0.5% | 5,206.94 | 5,957.74 | 5,248.38 | +0.8% | Exact / Exact |
+| Q06 | 107.52 | 38.51 | 38.49 | -64.2% | 193.38 | 101.34 | 100.96 | -47.8% | Exact / Exact |
+| Q07 | 81.86 | 35.94 | 34.84 | -57.4% | 189.54 | 90.33 | 85.01 | -55.2% | Exact / Exact |
+| Q09 | 728.39 | 566.60 | 509.21 | -30.1% | 1,621.79 | 1,737.73 | 1,611.76 | -0.6% | Exact / Exact |
+| Q10 | 1,137.63 | 1,485.07 | 1,134.15 | -0.3% | 3,849.19 | 4,649.78 | 3,916.44 | +1.7% | Exact / Exact |
+| Q11 | 1,694.28 | 1,906.84 | 1,570.84 | -7.3% | 5,300.34 | 6,110.83 | 5,252.25 | -0.9% | Exact / Exact |
 
 ### R3-E · #10975 decoder add-back
 
