@@ -30,7 +30,7 @@ Q06 and Q07 improved by 64.8% and 50.2% and serve as guardrails. The [earlier sm
 | ID | Status | Variant or evidence | Result |
 | --- | --- | --- | --- |
 | R0 | Done | `7c307da7` vs. `3cea0837f`, one shared-directory pair | Q05/Q10/Q11 are 23–32% slower on the PR. Q04 is 13% slower and Q03 is near noise. |
-| R1 | Running | AB/BA plus common-base `e6f7d06ad`, then A/A | Existing optimized common-base binary verified. |
+| R1 | AB/BA done | AB/BA plus common-base `e6f7d06ad` | Q04/Q05/Q10/Q11 reproduced with exact digests. Consecutive main A/A remains queued. |
 | R2 | Queued | Q05/Q10/Q11 CPU profiles, counters and plan evidence | Pending. |
 | R2-I | In progress | On-disk series-index inventory and runtime selection | Four columnar-series manifests are present. The latest listed bucket ends at 09:26 UTC on March 25, 18 minutes before the timed query endpoint. Measure actual coverage and fallback before attributing the regression. |
 | R3-A | Building | Restore #10961 alone by reverting `7b5d6eb57` on `97b8f2ba8` | Variant `424e2ecb` is building on `.54`. |
@@ -42,3 +42,21 @@ Statuses move from queued to running to done as artifacts are verified. Record n
 ## First replay observations
 
 The first controlled pair reproduced Q04/Q05/Q10/Q11 and kept the Q06/Q07 improvements. Canonical response digests matched in these comparisons. For Q05 and Q10, PR CPU rose about 30% and 34%, while total measured discovery wait and payload fetch wait fell. PR also reported both indexed and unindexed discovery for these requests. Main reports the combined discovery wait without the split labels. These counters make missing index coverage less likely to explain the entire slowdown, and identify the covered-versus-tail replay and native range evaluation profiles as the next checks. Storage sums are cumulative across workers and describe activity, so they should not be subtracted from request wall time.
+
+
+### AB/BA reproduction and common-base control
+
+Main and PR each ran twice, in `main, PR, PR, main` order. Common base `e6f7d06ad` ran once afterward on the same directory. Each query received two warmups and five timed requests per arm. The table uses the median of the two round medians for main and PR, and CPU time is the average per request across rounds. Every timed response for each query had the same normalized digest across all five runs.
+
+| Query | Main wall (ms) | Common base wall (ms) | PR wall (ms) | PR vs. main wall | PR vs. main CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Q03 | 1,168.9 | 1,172.1 | 1,178.7 | +0.8% | +3.7% |
+| Q04 | 698.7 | 709.1 | 810.3 | +16.0% | +37.1% |
+| Q05 | 1,526.9 | 1,663.2 | 2,028.7 | +32.9% | +31.8% |
+| Q06 | 109.8 | 110.0 | 38.6 | −64.8% | −47.2% |
+| Q07 | 82.1 | 78.8 | 39.7 | −51.7% | −45.0% |
+| Q09 | 728.0 | 728.1 | 568.5 | −21.9% | +13.8% |
+| Q10 | 1,155.8 | 1,175.7 | 1,594.8 | +38.0% | +33.7% |
+| Q11 | 1,733.7 | 1,717.9 | 2,150.1 | +24.0% | +30.3% |
+
+The common-base control also beats the PR on Q04/Q05/Q10/Q11, including on server CPU. This confirms those slowdowns predate the additional commits in `7c307da7`. Q09 is a useful guardrail for the storage hypothesis since the PR had lower wall latency despite higher server CPU.
