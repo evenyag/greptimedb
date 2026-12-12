@@ -1,86 +1,91 @@
 # Narthex flush performance
 
-**Status** · Five changes cut streaming time **77.7%** and bulk time **74.4%** in memory. Both paths still exceed the target. Short-series bulk writes are faster with IPC pages, but the samples file grew by 12%.
+**Status** · Six optimizations cut wall time by **80.8% streaming** and **77.5% bulk** in memory. The next experiment shares Arrow key buffers between the input and the bulk memtable.
 
-**Goal** · Write samples and the synchronous series index in at most 1.20× flat Parquet wall time. Keep changes that reduce median complete-writer wall time by at least 10% over the previous accepted revision. Track CPU, memory and file sizes alongside elapsed time.
+**Goal** · Bring synchronous samples plus series publication close to flat Parquet. The provisional target is 1.20× Parquet wall time. Both paths are still above it.
 
-## Writer results
+## Complete writer comparison
 
-Median wall milliseconds, lower is better. Each ratio uses Parquet measured alongside the latest Narthex revision.
+Median wall milliseconds. Each ratio uses the flat writer from the same run and sink. Bulk includes memtable encoding, upload and series publication.
 
-| Path | Sink | Parquet ms | Narthex baseline ms | Latest ms | Latest / flat |
-|---|---|---:|---:|---:|---:|
-| Streaming | Memory | 328 | 2,281 | 508 | 1.55× |
-| Bulk | Memory | 407 | 2,542 | 650 | 1.60× |
-| Streaming | Disk | 338 | 2,468 | 575 | 1.70× |
-| Bulk | Disk | 380 | 2,763 | 736 | 1.94× |
+| Path | Sink | Original ms | Latest ms | Reduction | Flat ms | Wall / flat | CPU / flat |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Streaming | Memory | 2,281 | 437 | 80.8% | 328 | 1.33× | 1.33× |
+| Bulk | Memory | 2,542 | 572 | 77.5% | 370 | 1.55× | 1.55× |
+| Streaming | Disk | 2,468 | 509 | 79.4% | 351 | 1.45× | 1.41× |
+| Bulk | Disk | 2,763 | 669 | 75.8% | 387 | 1.73× | 1.70× |
 
-### Optimization history
+### What changed
 
-| Revision | Streaming ms | Bulk ms | Streaming gain | Bulk gain | Decision |
-|---|---:|---:|---:|---:|---|
-| Baseline · `9aa6e14ff` | 2,281 | 2,542 | — | — | Reference |
-| Sparse labels · `41f117a2e` | 1,881 | 2,170 | 17.6% | 14.6% | Keep |
-| Direct dictionaries · `80384815e` | 892 | 1,280 | 52.6% | 41.0% | Keep |
-| Reuse positions and codes · `f4655ca79` | 598 | 990 | 32.9% | 22.6% | Keep |
-| Validated ID prefixes · `958993308` | 506 | 898 | 15.5% | 9.3% | Keep for streaming |
-| Short-series bulk IPC · `f197cdb90` | 508 | 650 | −0.5% | 27.6% | Keep for bulk |
+Keep changes that cut median memory wall time by at least 10% on the targeted path. Each gain compares with the previous row. Disk columns give the independent confirmation in milliseconds.
 
-Gains compare each memory run with its accepted parent. The first change cut disk time by 21.1% and 21.9% respectively. The second cut disk time by 50.4% and 37.3%. Bulk IPC cut disk time by 24.0% and increased bulk samples from 32.79 to 36.71 MiB. Streaming samples stayed the same size. Different block boundaries grew the series file from 3,904,610 to 3,917,890 bytes (+0.34%).
-
-### Latest in-memory checks
-
-| Writer | Median ms | Range ms | CPU ms | Data MiB | Series MiB | Process peak MiB |
+| Local commit | Stream ms | Gain | Bulk ms | Gain | Disk stream | Disk bulk |
 |---|---:|---:|---:|---:|---:|---:|
-| Flat | 328 | 326–331 | 328 | 10.61 | — | 569 |
-| Samples + series | 508 | 505–519 | 508 | 36.71 | 3.74 | 569 |
-| Bulk flat | 407 | 401–412 | 407 | 10.50 | — | 569 |
-| Bulk samples + series | 650 | 646–658 | 650 | 36.71 | 3.74 | 797 |
+| Benchmark baseline · `9aa6e14ff` | 2,281 | — | 2,542 | — | 2,468 | 2,763 |
+| Visit only present labels · `41f117a2e` | 1,881 | 17.6% | 2,170 | 14.6% | 1,947 | 2,158 |
+| Build dictionaries directly · `80384815e` | 892 | 52.6% | 1,280 | 41.0% | 967 | 1,354 |
+| Reuse positions and last codes · `f4655ca79` | 598 | 32.9% | 990 | 22.6% | 680 | 1,070 |
+| Reuse validated ID prefixes · `958993308` | 506 | 15.5% | 898 | 9.3% | 577 | 968 |
+| Use IPC for short bulk series · `f197cdb90` | 508 | -0.5% | 650 | 27.6% | 575 | 736 |
+| Cache nonconsecutive codes · `95b64b2a8` | 437 | 13.9% | 572 | 12.0% | 509 | 669 |
 
-The process peak includes the fixture and memory retained by the allocator. The original streaming samples-only diagnostic took 201 ms.
+The validated prefix change earned its place on streaming. The IPC change targets bulk. Its **12% larger bulk samples file** is the main tradeoff. Changed series block boundaries added 0.34% to the index. The existing file formats, exact sample keys and synchronous publication are preserved.
 
-### CPU profile
+| Output | Original MiB | Latest MiB |
+|---|---:|---:|
+| Streaming flat | 10.61 | 10.61 |
+| Bulk flat | 10.50 | 10.50 |
+| Streaming samples | 36.71 | 36.71 |
+| Bulk samples | 32.79 | 36.71 |
+| Series, either path | 3.72 | 3.74 |
 
-Two separate 199 Hz pprof runs per path. Stack groups are mutually exclusive. The streaming profile recorded 171 of 753 samples in the sparse offset lookup alone.
+### Latest measurements
 
-| Revision | Identity and labels | Series blocks | Samples writer | Other |
-|---|---:|---:|---:|---:|
-| Baseline streaming | 48.9% | 40.0% | 8.1% | 3.1% |
-| Baseline bulk | 46.7% | 32.4% | 18.1% | 2.8% |
-| Sparse labels, streaming | 33.6% | 49.7% | 11.6% | 5.1% |
-| Sparse labels, bulk | 29.1% | 43.7% | 25.1% | 2.2% |
+| Sink | Writer | Median ms | Range ms | Process CPU ms | Peak MiB |
+|---|---|---:|---:|---:|---:|
+| Memory | Flat | 328 | 323–331 | 328 | 576 |
+| Memory | Both files | 437 | 433–442 | 437 | 576 |
+| Memory | Bulk flat | 370 | 364–378 | 370 | 576 |
+| Memory | Bulk both files | 572 | 569–577 | 572 | 767 |
+| Disk | Flat | 351 | 345–384 | 336 | 543 |
+| Disk | Both files | 509 | 509–544 | 474 | 543 |
+| Disk | Bulk flat | 387 | 384–608 | 373 | 543 |
+| Disk | Bulk both files | 669 | 667–683 | 633 | 771 |
 
-The direct writer now builds dictionaries during label traversal. In three fresh streaming profiles, 116 of 459 samples were in dictionary append, 90 in other hash lookups and 61 in string decoding. These overlap the old stage boundaries, so they are reported separately.
+Peak is the median process high-water mark reset before each trial. It includes the fixture and allocator retention. Separate glibc runs counted malloc, calloc, realloc and posix_memalign between CPU timer reads. Streaming fell from 8,245,595 to 91,358 allocator calls and bulk from 9,433,508 to 97,551.
 
-## Plan
+## Where time went
 
-| Step | Deliverable | Status |
-|---|---|---|
-| 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Complete |
-| 2. Optimize | Start with the largest measured cost, then profile again | In progress |
-| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Five changes confirmed |
-| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 250 writer and bulk and 67 codec tests passed |
+| Observation | Decision |
+|---|---|
+| Baseline streaming pprof attributed 49% to identity and labels, 40% to series blocks and 8% to samples. Samples alone took 201 ms. | Visit present labels once and build dictionaries in place. |
+| The L0 has 7.29M labels, averaging 17.93 present out of 78 configured tags. Repeated values and ID layouts are common. | Check IDs and encoded bytes before reuse. Validate changed layouts and retain exact keys. |
+| After prefix reuse, 233 of 358 bulk CPU samples were in the samples writer. | Reuse the streaming IPC layout policy for short series. Keep grouped encoding for long series. |
+| After IPC, copying the raw keys alone took about 110 ms. | Test sharing dense buffers and compacting sparse slices. |
+| After code caching, 106 of 191 streaming CPU samples were in the samples writer. | Compression is the largest remaining cost. Faster Zstd levels saved only 20–33 ms in an isolated key-chunk run and increased bytes. Leave compression unchanged. |
+| Counting series took 3 of 753 baseline streaming CPU samples. | Defer shared boundary detection. |
 
-Keep one commit per optimization on `perf/narthex-flush`. Save rejected experiments on local `backup/narthex-flush/*` branches. Avoid extra parallelism, hardware-specific code and assumptions about the fixture's label distribution.
+Profiles are separate 199 Hz pprof captures. Sample counts describe captured stacks. The profiler excludes libc, so copies can be underrepresented. Isolated experiments are excluded from writer timings.
 
-## Experiments
+## Plan and verification
 
-| Candidate | Status | Evidence |
-|---|---|---|
-| Sparse label traversal | Accepted | 17.93 present labels per series across 78 configured tags |
-| Direct column builders | Accepted | Collecting each tag column revisits all rows |
-| Reuse positions and codes | Accepted | Verify column IDs and encoded bytes on every hit |
-| Reduce duplicate lookups | Accepted | Offset and label parsing still account for 46 of 271 streaming samples |
-| Short-series bulk IPC pages | Accepted | Samples account for 233 of 358 bulk CPU samples |
-| Cache several dictionary codes | Testing | 1.63M of 7.29M labels missed the last-value cache |
-| Reuse resident key buffers | Investigating | Copying a full set of keys took about 110 ms in isolation |
-| Shared series boundaries | Deferred | Series counting took 3 of 753 streaming samples |
+| Phase | Status |
+|---|---|
+| 1. Establish baseline | Complete for streaming and bulk, memory and local disk |
+| 2. Optimize | Six accepted commits on local branch `perf/narthex-flush`. Buffer sharing in progress |
+| 3. Compare | Seven measured trials per case after two warmups. Rotate case order each iteration |
+| 4. Validate | Full fixture round trips, 250 focused mito2 tests and 67 codec tests passed. Broader coverage deferred |
 
-## Method and validation
+Round trips check ordering, exact keys, row counts, timestamps, sequences, operations and values outside timing. Focused tests include cancelled writes, retries and resident IPC reads across pages and parts. Deferred work includes other workloads, SQL replay, sustained ingestion and full workspace checks.
 
-- Pinned base [9877c5e9](https://github.com/GreptimeTeam/greptimedb/tree/9877c5e9ccfec087329105d8db6c725638acf4b9). L0 edit 1017 declares 1,000,000 samples and 406,610 series. Read-back verified every exact key, row count and all five cases.
-- Local harness `9aa6e14ff` on `perf/narthex-flush`. Rust 1.98.1 release, AMD EPYC 7T83, 8 vCPUs. Reconstruct 8,192-row flat Arrow batches with dictionary keys. Disable optional auxiliary indexes. Disk uses a fresh directory on ext4 via TMPDIR, with normal buffered file writes.
-- Use two warmups and seven interleaved timings per case. Measure samples alone for attribution.
-- Feed identical sorted batches to fresh writers. Include finalization and all writes. Bulk includes memtable encoding and upload. Keep reads, verification, cleanup and profiling outside measured trials.
-- Preserve exact sparse keys, sample keys on disk and synchronous publication. Check round trips and focused tests during development.
-- Deferred until follow-up validation are broader workloads, compatibility and failure injection, full workspace checks, SQL replay and sustained ingestion.
+### Reproduce
+
+Start from [9877c5e9](https://github.com/GreptimeTeam/greptimedb/tree/9877c5e9ccfec087329105d8db6c725638acf4b9) with the local benchmark commit or a measured descendant. Linux, AMD EPYC 7T83, 8 vCPUs, Rust 1.98.1 release. The handoff L0 at edit 1017 contains 1,000,000 rows and 406,610 exact series. Reconstruct identical sorted 8,192-row Arrow batches once. Disable optional auxiliary indexes. Use a fresh destination per trial and include finalization. Exclude source reconstruction, cleanup, verification and profiling.
+
+```sh
+export FLUSH_FIXTURE="$HOME/bench-runs/o11ybench/narthex-flush-9877c5e9"
+export FLUSH_CASES=Flat,Both,BulkFlat,BulkBoth
+cargo test --release -p mito2 --lib bench_narthex_flush -- --ignored --nocapture
+```
+
+For disk, set `FLUSH_DISK=1` and point `TMPDIR` to an existing ext4 directory. Disk results use buffered writes. For profiles, set `FLUSH_CASES=Both,BulkBoth`, `FLUSH_RUNS=3` and `FLUSH_PROFILE` to an existing directory. Add `Samples` to the cases for the streaming diagnostic. Local logs and profiles live under `~/bench-runs/narthex-results/`.
