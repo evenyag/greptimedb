@@ -1,6 +1,6 @@
 # Narthex flush performance
 
-**Status** · Three accepted changes cut streaming time **73.8%** and bulk time **61.0%** in memory. The current paired comparison is **598 vs 352 ms** streaming and **990 vs 377 ms** bulk. Both exceed the 1.20× target.
+**Status** · Four changes cut streaming time **77.8%** and bulk time **64.7%** in memory. The latest paired comparison is **506 vs 350 ms** streaming and **898 vs 373 ms** bulk. Both exceed the 1.20× target.
 
 **Goal** · Write samples and the synchronous series index in at most 1.20× flat Parquet wall time. Keep changes that reduce median complete-writer wall time by at least 10% over the previous accepted revision. Track CPU, memory and file sizes alongside elapsed time.
 
@@ -10,10 +10,10 @@ Lower is better. Ratios use the fixed Parquet baseline for each path and sink. A
 
 | Path | Sink | Parquet ms | Narthex baseline ms | Best ms | Best / flat |
 |---|---|---:|---:|---:|---:|
-| Streaming | Memory | 342 | 2,281 | 598 | 1.75× |
-| Bulk | Memory | 372 | 2,542 | 990 | 2.66× |
-| Streaming | Disk | 361 | 2,468 | 680 | 1.89× |
-| Bulk | Disk | 389 | 2,763 | 1,070 | 2.75× |
+| Streaming | Memory | 342 | 2,281 | 506 | 1.48× |
+| Bulk | Memory | 372 | 2,542 | 898 | 2.41× |
+| Streaming | Disk | 361 | 2,468 | 577 | 1.60× |
+| Bulk | Disk | 389 | 2,763 | 968 | 2.49× |
 
 ### Optimization history
 
@@ -23,6 +23,7 @@ Lower is better. Ratios use the fixed Parquet baseline for each path and sink. A
 | Sparse labels · `41f117a2e` | 1,881 | 2,170 | 17.6% | 14.6% | Keep |
 | Direct dictionaries · `80384815e` | 892 | 1,280 | 52.6% | 41.0% | Keep |
 | Reuse positions and codes · `f4655ca79` | 598 | 990 | 32.9% | 22.6% | Keep |
+| Validated ID prefixes · `958993308` | 506 | 898 | 15.5% | 9.3% | Keep for streaming |
 
 Gains compare each memory run with its accepted parent. The first change cut disk time by 21.1% and 21.9% respectively. The second cut disk time by 50.4% and 37.3%. Samples stayed the same size. Different block boundaries grew the series file from 3,904,610 to 3,917,890 bytes (+0.34%).
 
@@ -59,8 +60,8 @@ The direct writer now builds dictionaries during label traversal. In three fresh
 |---|---|---|
 | 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Complete |
 | 2. Optimize | Start with the largest measured cost, then profile again | In progress |
-| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Three changes confirmed |
-| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 128 tests passed |
+| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Four changes confirmed |
+| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 128 writer and 67 codec tests passed |
 
 Keep one commit per optimization on `perf/narthex-flush`. Save rejected experiments on local `backup/narthex-flush/*` branches. Avoid extra parallelism, hardware-specific code and assumptions about the fixture's label distribution.
 
@@ -71,7 +72,8 @@ Keep one commit per optimization on `perf/narthex-flush`. Save rejected experime
 | Sparse label traversal | Accepted | 17.93 present labels per series across 78 configured tags |
 | Direct column builders | Accepted | Collecting each tag column revisits all rows |
 | Reuse positions and codes | Accepted | Verify column IDs and encoded bytes on every hit |
-| Reduce duplicate lookups | In progress | Offset and label parsing still account for 46 of 271 streaming samples |
+| Reduce duplicate lookups | Accepted | Offset and label parsing still account for 46 of 271 streaming samples |
+| Short-series bulk IPC pages | In progress | Samples account for 233 of 358 bulk CPU samples |
 | Shared series boundaries | Deferred | Series counting took 3 of 753 streaming samples |
 
 ## Method and validation
