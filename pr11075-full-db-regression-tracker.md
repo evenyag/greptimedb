@@ -2,6 +2,27 @@
 
 Investigate why the full-data Narthex replay is slower on individual queries after the changes in [GreptimeDB #11075](https://github.com/GreptimeTeam/greptimedb/pull/11075). The scope is the existing four-day `metricsbench-k8s` Narthex database, with the same serial three-day query window used in the [original full-data benchmark](https://github.com/GreptimeTeam/o11ybench/issues/360#issuecomment-7572601637). Use its database directory in place and run only one GreptimeDB server against it at a time.
 
+## Revert-only follow-up
+
+Compare [main 9877c5e9](https://github.com/GreptimeTeam/greptimedb/commit/9877c5e9ccfec087329105d8db6c725638acf4b9) with the combined removals [`7b091031b3`](https://github.com/evenyag/greptimedb/commit/7b091031b3b5284af5d911adfcf0551ca69212c9). Use the net diff of [#11075 at 775f6575](https://github.com/GreptimeTeam/greptimedb/tree/775f65759cf4524a0d8cf4c6e68f68587fe72557) to select parts of [#11030](https://github.com/GreptimeTeam/greptimedb/pull/11030). Keep main's grouped decoder, range and grid execution, restored planner paths, and [#11061](https://github.com/GreptimeTeam/greptimedb/pull/11061) series publication. Defer new discovery code, explicit AVX paths and key validators.
+
+| Original work | Scope of removal | Experiment commits |
+| --- | --- | --- |
+| [#10967](https://github.com/GreptimeTeam/greptimedb/pull/10967) | Offset-based varint cursor | [`4248396e1d`](https://github.com/evenyag/greptimedb/commit/4248396e1d53079f3eae5b226af8b7d57e433ef1) |
+| [#11009](https://github.com/GreptimeTeam/greptimedb/pull/11009) | Instant selection fast paths, retaining [#11022](https://github.com/GreptimeTeam/greptimedb/pull/11022) grid accounting | [`79ea854b94`](https://github.com/evenyag/greptimedb/commit/79ea854b94fc54eeff2edfab8ea81e4d49e5961f), [`056bff8b09`](https://github.com/evenyag/greptimedb/commit/056bff8b09a21320527321ba72ed7e732d6e0327) |
+| [#10993](https://github.com/GreptimeTeam/greptimedb/pull/10993), [#11010](https://github.com/GreptimeTeam/greptimedb/pull/11010), [#11011](https://github.com/GreptimeTeam/greptimedb/pull/11011) | Specialized aggregate export, sum and extrema merging | [`bdd4849ac6`](https://github.com/evenyag/greptimedb/commit/bdd4849ac68453dfc939928b3479dd675e1957ae) |
+| [#10998](https://github.com/GreptimeTeam/greptimedb/pull/10998) | Dense grouped vector matching | [`195821215c`](https://github.com/evenyag/greptimedb/commit/195821215c8bbd5b3a01c36a97e0f64ce8b333f3) |
+| [#11024](https://github.com/GreptimeTeam/greptimedb/pull/11024) | Adapter dictionary schema cache | [`0612005434`](https://github.com/evenyag/greptimedb/commit/0612005434d383f79076025664e237b10fe2bbc3) |
+| [#11000](https://github.com/GreptimeTeam/greptimedb/pull/11000) | Distributed categorization reuse | [`04e5f28bfb`](https://github.com/evenyag/greptimedb/commit/04e5f28bfb2af1d94f5ea6e3423c3863bd50d460) |
+| [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025) | Selected planning, global limit and region batch shortcuts, preserving timezone checks | [`a675b73d5a`](https://github.com/evenyag/greptimedb/commit/a675b73d5abc667a300ed35a8a96e1df94d0cdf8), [`7b091031b3`](https://github.com/evenyag/greptimedb/commit/7b091031b3b5284af5d911adfcf0551ca69212c9) |
+
+- [x] Separate the changes and run formatting checks.
+- [ ] Build both revisions and check the affected crates.
+- [ ] Ingest all 46,842 files on main and verify receipts, flush and index publication.
+- [ ] Run main, candidate, candidate, main on one database and compare per-query latency, CPU, storage and responses.
+- [ ] Investigate any query above +5% latency or +3% CPU with repeat measurements and selective restores as needed.
+- [ ] Publish results and link the separate draft PR.
+
 ## Starting evidence
 
 The first pair used the same data directory, 6 GiB per server, no swap, native PromQL, and disabled selector and range result caches. Main ran first. The PR build is [`3cea0837f`](https://github.com/evenyag/greptimedb/commit/3cea0837fa4abaf7e0549f79b72cd88ffc1d63dc), with the same Git tree as its original head [`97b8f2ba8`](https://github.com/evenyag/greptimedb/commit/97b8f2ba8d774e9873f263b00f45a7f096a825a0). Upstream main is [`7c307da7`](https://github.com/GreptimeTeam/greptimedb/commit/7c307da7be0bb6a58bc1eb83b1a5fb2426a89557). The two commits share base [`e6f7d06ad`](https://github.com/GreptimeTeam/greptimedb/commit/e6f7d06ad344d625a79d94cf6e54f0801f4fe42a), so the initial comparison includes unrelated upstream changes. At investigation start, PR head [`3a6c84cf`](https://github.com/evenyag/greptimedb/commit/3a6c84cfae9496df33dc3ed6f372d31ad19f4f9d) adds four test-only commits to the benchmarked revision.
