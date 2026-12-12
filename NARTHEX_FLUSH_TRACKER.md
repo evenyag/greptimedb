@@ -1,6 +1,6 @@
 # Narthex flush performance
 
-**Status** · Six optimizations cut wall time by **80.8% streaming** and **77.5% bulk** in memory. The next experiment shares Arrow key buffers between the input and the bulk memtable.
+**Status** · Seven optimizations cut median memory wall time by **80.8% streaming** and **81.6% bulk**. Disk time fell by about 80% on both paths. The largest gain came from building tag dictionaries while visiting sparse labels.
 
 **Goal** · Bring synchronous samples plus series publication close to flat Parquet. The provisional target is 1.20× Parquet wall time. Both paths are still above it.
 
@@ -10,10 +10,12 @@ Median wall milliseconds. Each ratio uses the flat writer from the same run and 
 
 | Path | Sink | Original ms | Latest ms | Reduction | Flat ms | Wall / flat | CPU / flat |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Streaming | Memory | 2,281 | 437 | 80.8% | 328 | 1.33× | 1.33× |
-| Bulk | Memory | 2,542 | 572 | 77.5% | 370 | 1.55× | 1.55× |
-| Streaming | Disk | 2,468 | 509 | 79.4% | 351 | 1.45× | 1.41× |
-| Bulk | Disk | 2,763 | 669 | 75.8% | 387 | 1.73× | 1.70× |
+| Streaming | Memory | 2,281 | 438 | 80.8% | 329 | 1.33× | 1.33× |
+| Bulk | Memory | 2,542 | 468 | 81.6% | 382 | 1.23× | 1.23× |
+| Streaming | Disk | 2,468 | 506 | 79.5% | 339 | 1.49× | 1.45× |
+| Bulk | Disk | 2,763 | 545 | 80.3% | 379 | 1.44× | 1.39× |
+
+The final comparison pools three memory runs and two disk runs with the same four cases. Each run has two warmups and seven timed trials per case. The memory bulk ratios by run were 1.17×, 1.23× and 1.23×. Both disk runs included ordinary buffered writes. All disk outliers are retained. Repeating the disk run moved the streaming and bulk medians by less than 3 ms.
 
 ### What changed
 
@@ -28,8 +30,9 @@ Keep changes that cut median memory wall time by at least 10% on the targeted pa
 | Reuse validated ID prefixes · `958993308` | 506 | 15.5% | 898 | 9.3% | 577 | 968 |
 | Use IPC for short bulk series · `f197cdb90` | 508 | -0.5% | 650 | 27.6% | 575 | 736 |
 | Cache nonconsecutive codes · `95b64b2a8` | 437 | 13.9% | 572 | 12.0% | 509 | 669 |
+| Share dense Arrow key buffers · `ab8666ef5` | 438 | -0.2% | 468 | 18.2% | 506 | 545 |
 
-The validated prefix change earned its place on streaming. The IPC change targets bulk. Its **12% larger bulk samples file** is the main tradeoff. Changed series block boundaries added 0.34% to the index. The existing file formats, exact sample keys and synchronous publication are preserved.
+The validated prefix change earned its place on streaming. IPC and buffer sharing target bulk. The **12% larger bulk samples file** is the main tradeoff. Changed series block boundaries added 0.34% to the index. The existing file formats, exact sample keys and synchronous publication are preserved.
 
 | Output | Original MiB | Latest MiB |
 |---|---:|---:|
@@ -43,16 +46,16 @@ The validated prefix change earned its place on streaming. The IPC change target
 
 | Sink | Writer | Median ms | Range ms | Process CPU ms | Peak MiB |
 |---|---|---:|---:|---:|---:|
-| Memory | Flat | 328 | 323–331 | 328 | 576 |
-| Memory | Both files | 437 | 433–442 | 437 | 576 |
-| Memory | Bulk flat | 370 | 364–378 | 370 | 576 |
-| Memory | Bulk both files | 572 | 569–577 | 572 | 767 |
-| Disk | Flat | 351 | 345–384 | 336 | 543 |
-| Disk | Both files | 509 | 509–544 | 474 | 543 |
-| Disk | Bulk flat | 387 | 384–608 | 373 | 543 |
-| Disk | Bulk both files | 669 | 667–683 | 633 | 771 |
+| Memory | Flat | 329 | 320–334 | 329 | 575 |
+| Memory | Both files | 438 | 432–451 | 438 | 575 |
+| Memory | Bulk flat | 382 | 366–394 | 382 | 575 |
+| Memory | Bulk both files | 468 | 445–475 | 468 | 612 |
+| Disk | Flat | 339 | 331–638 | 325 | 556 |
+| Disk | Both files | 506 | 503–1348 | 471 | 556 |
+| Disk | Bulk flat | 379 | 369–716 | 365 | 556 |
+| Disk | Bulk both files | 545 | 539–1109 | 506 | 592 |
 
-Peak is the median process high-water mark reset before each trial. It includes the fixture and allocator retention. Separate glibc runs counted malloc, calloc, realloc and posix_memalign between CPU timer reads. Streaming fell from 8,245,595 to 91,358 allocator calls and bulk from 9,433,508 to 97,551.
+Peak is the median process high-water mark reset before each trial. It includes the fixture and allocator retention. Separate glibc runs counted malloc, calloc, realloc and posix_memalign between CPU timer reads. Streaming fell from 8,245,595 to 91,358 allocator calls and bulk from 9,433,508 to 97,652.
 
 ## Where time went
 
@@ -61,22 +64,26 @@ Peak is the median process high-water mark reset before each trial. It includes 
 | Baseline streaming pprof attributed 49% to identity and labels, 40% to series blocks and 8% to samples. Samples alone took 201 ms. | Visit present labels once and build dictionaries in place. |
 | The L0 has 7.29M labels, averaging 17.93 present out of 78 configured tags. Repeated values and ID layouts are common. | Check IDs and encoded bytes before reuse. Validate changed layouts and retain exact keys. |
 | After prefix reuse, 233 of 358 bulk CPU samples were in the samples writer. | Reuse the streaming IPC layout policy for short series. Keep grouped encoding for long series. |
-| After IPC, copying the raw keys alone took about 110 ms. | Test sharing dense buffers and compacting sparse slices. |
-| After code caching, 106 of 191 streaming CPU samples were in the samples writer. | Compression is the largest remaining cost. Faster Zstd levels saved only 20–33 ms in an isolated key-chunk run and increased bytes. Leave compression unchanged. |
+| After IPC, copying the raw keys alone took about 110 ms. | Share dense buffers and compact sparse slices. The pooled bulk gain is 18.2%. |
+| Final profiles attributed 88 of 190 streaming and 115 of 206 bulk CPU samples to the samples writer. | Compression is the largest remaining cost. Faster Zstd levels saved only 20–33 ms in an isolated key-chunk run and increased bytes. Leave compression unchanged. |
 | Counting series took 3 of 753 baseline streaming CPU samples. | Defer shared boundary detection. |
 
-Profiles are separate 199 Hz pprof captures. Sample counts describe captured stacks. The profiler excludes libc, so copies can be underrepresented. Isolated experiments are excluded from writer timings.
+Profiles are separate 199 Hz pprof captures. Sample counts describe captured stacks. The profiler excludes libc, so copies can be underrepresented. Isolated experiments are excluded from writer timings. A separate five-case memory check measured samples alone at 201 ms, streaming at 434 vs 325 ms and bulk at 467 vs 363 ms.
 
 ## Plan and verification
 
 | Phase | Status |
 |---|---|
 | 1. Establish baseline | Complete for streaming and bulk, memory and local disk |
-| 2. Optimize | Six accepted commits on local branch `perf/narthex-flush`. Buffer sharing in progress |
+| 2. Optimize | Seven accepted commits on local branch `perf/narthex-flush`. No additional workers or hardware-specific optimizations |
 | 3. Compare | Seven measured trials per case after two warmups. Rotate case order each iteration |
-| 4. Validate | Full fixture round trips, 250 focused mito2 tests and 67 codec tests passed. Broader coverage deferred |
+| 4. Validate | Fixture round trips and both release library suites passed. 3,230 mito2 tests, 2 ignored benchmarks and 67 codec tests |
 
-Round trips check ordering, exact keys, row counts, timestamps, sequences, operations and values outside timing. Focused tests include cancelled writes, retries and resident IPC reads across pages and parts. Deferred work includes other workloads, SQL replay, sustained ingestion and full workspace checks.
+Measured code ends at `ab8666ef5`. The subsequent commit `1967ef976` only formats a benchmark assertion. Round trips check ordering, exact keys, row counts, timestamps, sequences, operations and values outside timing. Focused tests include cancelled writes, retries and resident IPC reads across pages and parts. Deferred work includes other workloads, SQL replay, sustained ingestion and full workspace checks.
+
+### Remaining gap
+
+Reaching 1.20× requires another 44 ms streaming and 10 ms bulk in memory, or 99 ms streaming and 90 ms bulk on disk. Key compression and label processing remain the main CPU costs. Both files together occupy 40.45 MiB versus about 10.5 MiB for flat Parquet. The next step is to profile a second workload and separate compression from sink time before considering a layout change.
 
 ### Reproduce
 
