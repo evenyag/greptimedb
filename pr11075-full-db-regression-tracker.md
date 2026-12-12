@@ -18,8 +18,8 @@ Compare [main 9877c5e9](https://github.com/GreptimeTeam/greptimedb/commit/9877c5
 
 - [x] Separate the changes and run formatting checks.
 - [x] Build both revisions and check the affected crates.
-- [ ] Ingest all 46,842 files on main and verify receipts, flush and index publication.
-- [ ] Run main, candidate, candidate, main on one database and compare per-query latency, CPU, storage and responses.
+- [x] Ingest all 46,842 files on main and verify receipts, flush and index publication.
+- [x] Run main, candidate, candidate, main on one database and compare per-query latency, CPU, storage and responses.
 - [ ] Investigate any query above +5% latency or +3% CPU with repeat measurements and selective restores as needed.
 - [ ] Publish results and link the separate draft PR.
 
@@ -37,6 +37,65 @@ Both nightly binaries passed revision and checksum checks. Tests on the same bui
 | Formatting and Clippy for affected crates | — | Passed |
 
 Both revisions failed the same five tests. The histogram bridge test compared NaNs with opposite signs. The four planner failures cover mixed native histogram field selection, quantile, range functions and predict_linear. The candidate drops one test for pointer reuse in the removed global limit shortcut. Dependency checking passed with a redundant sqlparser ignore warning in common-query.
+
+### Initial combined experiment
+
+Main [`9877c5e9`](https://github.com/GreptimeTeam/greptimedb/commit/9877c5e9ccfec087329105d8db6c725638acf4b9) and candidate [`7b091031`](https://github.com/evenyag/greptimedb/commit/7b091031b3b5284af5d911adfcf0551ca69212c9) used the same database freshly written by main. Single-request ingestion completed for all 46,842 original files covering 4,684,147,200 samples, and the table flushed successfully.
+
+The geometric mean change across queries was **+1.0% wall time** and **-1.5% server CPU**. All 12 queries matched exactly across all 240 measured and 96 warmup responses. Queries exceeding +5% wall time or +3% CPU include Q08, Q12.
+
+| Query | Main p50 (ms) | candidate p50 (ms) | Wall Δ | Main CPU (ms) | candidate CPU (ms) | CPU Δ | Response |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Q01 | 9.57 | 9.81 | +2.5% | 13.43 | 10.49 | -21.9% | Exact |
+| Q02 | 622.96 | 625.90 | +0.5% | 1,955.02 | 1,948.97 | -0.3% | Exact |
+| Q03 | 1,127.82 | 1,137.18 | +0.8% | 3,770.80 | 3,746.17 | -0.7% | Exact |
+| Q04 | 664.49 | 674.61 | +1.5% | 2,021.45 | 2,035.67 | +0.7% | Exact |
+| Q05 | 1,678.71 | 1,709.54 | +1.8% | 5,957.62 | 5,979.63 | +0.4% | Exact |
+| Q06 | 37.04 | 37.77 | +2.0% | 106.06 | 106.98 | +0.9% | Exact |
+| Q07 | 32.40 | 33.09 | +2.1% | 84.03 | 85.43 | +1.7% | Exact |
+| Q08 | 64.13 | 68.18 | +6.3% | 157.29 | 164.43 | +4.5% | Exact |
+| Q09 | 655.04 | 619.55 | -5.4% | 1,515.20 | 1,470.48 | -3.0% | Exact |
+| Q10 | 1,109.31 | 1,128.58 | +1.7% | 3,940.76 | 3,964.53 | +0.6% | Exact |
+| Q11 | 1,451.61 | 1,505.66 | +3.7% | 5,326.88 | 5,231.25 | -1.8% | Exact |
+| Q12 | 28.18 | 26.77 | -5.0% | 49.27 | 50.90 | +3.3% | Exact |
+
+Wall time is the median of the two round medians. CPU is the mean cgroup CPU per measured request across both rounds. Each main/candidate/candidate/main round used two warmups and five measured requests per query, a 6 GiB cgroup with no swap, and a 30-second step over March 22–25, 2025. Both builds used native PromQL with selector and range caches disabled.
+
+Ingestion and the first main timing pass ran from `2026-12-12T09:45:48Z` through `2026-12-12T20:03:09Z`.
+
+Peak cgroup memory in round order was 3.01 GiB, 2.01 GiB, 2.20 GiB, 1.87 GiB. All four processes exited cleanly with zero OOM kills.
+
+#### Storage
+
+The fresh database used 13.60 GiB on disk after the main run, with 12.40 GiB excluding WAL. Both binaries queried that same database. Stage times below sum elapsed time across readers per request. The stage counters can overlap and do not sum to query latency.
+
+| Query | Fetch, main → candidate (ms) | Discovery, main → candidate (ms) | Decode, main → candidate (ms) | Fetched, main → candidate (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Q01 | 0.23 → 0.23 | 0.25 → 0.29 | 0.18 → 0.17 | 0.06 → 0.06 |
+| Q02 | 41.25 → 43.07 | 1.56 → 1.73 | 217.92 → 209.11 | 0.43 → 0.43 |
+| Q03 | 83.02 → 80.96 | 3.17 → 3.33 | 373.39 → 351.39 | 0.67 → 0.67 |
+| Q04 | 57.11 → 61.83 | 2.39 → 3.01 | 222.97 → 215.07 | 0.66 → 0.66 |
+| Q05 | 145.03 → 147.57 | 5.89 → 6.70 | 747.28 → 699.71 | 1.09 → 1.09 |
+| Q06 | 21.56 → 22.92 | 0.52 → 0.55 | 5.36 → 4.91 | 0.95 → 0.95 |
+| Q07 | 39.00 → 37.32 | 0.68 → 0.76 | 6.21 → 5.42 | 0.94 → 0.94 |
+| Q08 | 40.96 → 34.24 | 0.71 → 0.86 | 12.40 → 11.82 | 0.66 → 0.66 |
+| Q09 | 384.14 → 357.38 | 3.02 → 3.36 | 112.01 → 105.29 | 2.80 → 2.80 |
+| Q10 | 118.79 → 113.96 | 3.81 → 4.64 | 547.75 → 514.37 | 0.89 → 0.89 |
+| Q11 | 302.27 → 304.20 | 10.75 → 10.40 | 760.42 → 719.49 | 1.99 → 1.99 |
+| Q12 | 3.04 → 2.65 | 0.34 → 0.35 | 2.27 → 2.36 | 0.27 → 0.27 |
+
+### Q08 and Q12 follow-up
+
+Repeat each query 30 times after two warmups in each round. The main/main control used two rounds. The comparison used four rounds per build in BAAB ABBA order, with main as A. Every response digest matched within each query.
+
+| Experiment | Query | Main p50 (ms) | Other p50 (ms) | Wall Δ | Main CPU (ms) | Other CPU (ms) | CPU Δ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main/main | Q08 | 66.06 | 67.20 | +1.7% | 158.15 | 157.39 | -0.5% |
+| Main/main | Q12 | 26.93 | 26.63 | -1.1% | 47.28 | 47.22 | -0.1% |
+| All removals | Q08 | 65.43 | 70.04 | +7.0% | 157.73 | 162.22 | +2.8% |
+| All removals | Q12 | 26.61 | 27.27 | +2.5% | 48.11 | 48.11 | +0.0% |
+
+Q12's CPU increase did not repeat. Q08 multiplies two vectors with group_left. In separate 12-second CPU profiles, binary_vectors_with_reservation accounted for 0.94% of main samples and 2.87% of candidate samples. The follow-up [a09ba058](https://github.com/evenyag/greptimedb/commit/a09ba05804717f70f33faa57f772919afb7d33db) keeps #10998. Its only difference from the first experiment is vector_match.rs.
 
 ## Starting evidence
 
