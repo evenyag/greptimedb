@@ -4,6 +4,8 @@ Investigate why the full-data Narthex replay is slower on individual queries aft
 
 ## Revert-only follow-up
 
+[Draft PR #11162](https://github.com/GreptimeTeam/greptimedb/pull/11162) contains the five final commits. #11075 remains separate.
+
 The final [four-day comparison](#four-day-revert-comparison) keeps grouped vector matching and aggregation. The initial experiment below explains the selection. All rounds used the same fresh directory. Main advanced by #11076 after the benchmark started. The baseline remains pinned to the parent of that change.
 
 Compare [main 9877c5e9](https://github.com/GreptimeTeam/greptimedb/commit/9877c5e9ccfec087329105d8db6c725638acf4b9) with the combined removals [`7b091031b3`](https://github.com/evenyag/greptimedb/commit/7b091031b3b5284af5d911adfcf0551ca69212c9). Use the net diff of [#11075 at 775f6575](https://github.com/GreptimeTeam/greptimedb/tree/775f65759cf4524a0d8cf4c6e68f68587fe72557) to select parts of [#11030](https://github.com/GreptimeTeam/greptimedb/pull/11030). Keep main's grouped decoder, range and grid execution, restored planner paths, and [#11061](https://github.com/GreptimeTeam/greptimedb/pull/11061) series publication. Defer new discovery code, explicit AVX paths and key validators.
@@ -23,11 +25,11 @@ Compare [main 9877c5e9](https://github.com/GreptimeTeam/greptimedb/commit/9877c5
 - [x] Ingest all 46,842 files on main and verify receipts, flush and index publication.
 - [x] Run main, candidate, candidate, main on one database and compare per-query latency, CPU, storage and responses.
 - [x] Investigate any query above +5% latency or +3% CPU with repeat measurements and selective restores as needed.
-- [ ] Publish results and link the separate draft PR.
+- [x] Publish results and link the separate draft PR.
 
 ### Revert build checks
 
-Both nightly binaries passed revision and checksum checks. Tests on the same build host used the locked nightly profile.
+All benchmark binaries passed revision and checksum checks. The initial combined candidate and final draft df041f53 produced the same test counts and failures shown below. Tests on the same build host used the locked nightly profile.
 
 | Check | Main | Combined reverts |
 | --- | --- | --- |
