@@ -1,19 +1,19 @@
 # Narthex flush performance
 
-**Status** · Four changes cut streaming time **77.8%** and bulk time **64.7%** in memory. The latest paired comparison is **506 vs 350 ms** streaming and **898 vs 373 ms** bulk. Both exceed the 1.20× target.
+**Status** · Five changes cut streaming time **77.7%** and bulk time **74.4%** in memory. Both paths still exceed the target. Short-series bulk writes are faster with IPC pages, but the samples file grew by 12%.
 
 **Goal** · Write samples and the synchronous series index in at most 1.20× flat Parquet wall time. Keep changes that reduce median complete-writer wall time by at least 10% over the previous accepted revision. Track CPU, memory and file sizes alongside elapsed time.
 
 ## Writer results
 
-Lower is better. Ratios use the fixed Parquet baseline for each path and sink. All times are median wall milliseconds.
+Median wall milliseconds, lower is better. Each ratio uses Parquet measured alongside the latest Narthex revision.
 
-| Path | Sink | Parquet ms | Narthex baseline ms | Best ms | Best / flat |
+| Path | Sink | Parquet ms | Narthex baseline ms | Latest ms | Latest / flat |
 |---|---|---:|---:|---:|---:|
-| Streaming | Memory | 342 | 2,281 | 506 | 1.48× |
-| Bulk | Memory | 372 | 2,542 | 898 | 2.41× |
-| Streaming | Disk | 361 | 2,468 | 577 | 1.60× |
-| Bulk | Disk | 389 | 2,763 | 968 | 2.49× |
+| Streaming | Memory | 328 | 2,281 | 508 | 1.55× |
+| Bulk | Memory | 407 | 2,542 | 650 | 1.60× |
+| Streaming | Disk | 338 | 2,468 | 575 | 1.70× |
+| Bulk | Disk | 380 | 2,763 | 736 | 1.94× |
 
 ### Optimization history
 
@@ -24,22 +24,20 @@ Lower is better. Ratios use the fixed Parquet baseline for each path and sink. A
 | Direct dictionaries · `80384815e` | 892 | 1,280 | 52.6% | 41.0% | Keep |
 | Reuse positions and codes · `f4655ca79` | 598 | 990 | 32.9% | 22.6% | Keep |
 | Validated ID prefixes · `958993308` | 506 | 898 | 15.5% | 9.3% | Keep for streaming |
+| Short-series bulk IPC · `f197cdb90` | 508 | 650 | −0.5% | 27.6% | Keep for bulk |
 
-Gains compare each memory run with its accepted parent. The first change cut disk time by 21.1% and 21.9% respectively. The second cut disk time by 50.4% and 37.3%. Samples stayed the same size. Different block boundaries grew the series file from 3,904,610 to 3,917,890 bytes (+0.34%).
+Gains compare each memory run with its accepted parent. The first change cut disk time by 21.1% and 21.9% respectively. The second cut disk time by 50.4% and 37.3%. Bulk IPC cut disk time by 24.0% and increased bulk samples from 32.79 to 36.71 MiB. Streaming samples stayed the same size. Different block boundaries grew the series file from 3,904,610 to 3,917,890 bytes (+0.34%).
 
-### In-memory checks
+### Latest in-memory checks
 
-| Writer | Median ms | Range ms | CPU ms | Data MiB | Series MiB |
-|---|---:|---:|---:|---:|---:|
-| Flat | 342 | 336–355 | 342 | 10.61 | — |
-| Samples only | 201 | 199–208 | 201 | 36.71 | — |
-| Samples + series | 2,281 | 2,276–2,344 | 2,281 | 36.71 | 3.72 |
-| Bulk flat | 372 | 358–384 | 372 | 10.50 | — |
-| Bulk samples + series | 2,542 | 2,515–2,557 | 2,542 | 32.79 | 3.72 |
-| Direct streaming | 892 | 878–910 | 892 | 36.71 | 3.74 |
-| Direct bulk | 1,280 | 1,267–1,303 | 1,280 | 32.79 | 3.74 |
-| Reuse, streaming | 598 | 596–607 | 598 | 36.71 | 3.74 |
-| Reuse, bulk | 990 | 983–995 | 990 | 32.79 | 3.74 |
+| Writer | Median ms | Range ms | CPU ms | Data MiB | Series MiB | Process peak MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Flat | 328 | 326–331 | 328 | 10.61 | — | 569 |
+| Samples + series | 508 | 505–519 | 508 | 36.71 | 3.74 | 569 |
+| Bulk flat | 407 | 401–412 | 407 | 10.50 | — | 569 |
+| Bulk samples + series | 650 | 646–658 | 650 | 36.71 | 3.74 | 797 |
+
+The process peak includes the fixture and memory retained by the allocator. The original streaming samples-only diagnostic took 201 ms.
 
 ### CPU profile
 
@@ -60,8 +58,8 @@ The direct writer now builds dictionaries during label traversal. In three fresh
 |---|---|---|
 | 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Complete |
 | 2. Optimize | Start with the largest measured cost, then profile again | In progress |
-| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Four changes confirmed |
-| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 128 writer and 67 codec tests passed |
+| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Five changes confirmed |
+| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 250 writer and bulk and 67 codec tests passed |
 
 Keep one commit per optimization on `perf/narthex-flush`. Save rejected experiments on local `backup/narthex-flush/*` branches. Avoid extra parallelism, hardware-specific code and assumptions about the fixture's label distribution.
 
@@ -73,7 +71,9 @@ Keep one commit per optimization on `perf/narthex-flush`. Save rejected experime
 | Direct column builders | Accepted | Collecting each tag column revisits all rows |
 | Reuse positions and codes | Accepted | Verify column IDs and encoded bytes on every hit |
 | Reduce duplicate lookups | Accepted | Offset and label parsing still account for 46 of 271 streaming samples |
-| Short-series bulk IPC pages | In progress | Samples account for 233 of 358 bulk CPU samples |
+| Short-series bulk IPC pages | Accepted | Samples account for 233 of 358 bulk CPU samples |
+| Cache several dictionary codes | Testing | 1.63M of 7.29M labels missed the last-value cache |
+| Reuse resident key buffers | Investigating | Copying a full set of keys took about 110 ms in isolation |
 | Shared series boundaries | Deferred | Series counting took 3 of 753 streaming samples |
 
 ## Method and validation
