@@ -398,7 +398,9 @@ impl Fixture {
                     if i == 2 {
                         assert_eq!(
                             cast(c, &DataType::Binary).unwrap().as_ref(),
-                            cast(expected.column(i), &DataType::Binary).unwrap().as_ref()
+                            cast(expected.column(i), &DataType::Binary)
+                                .unwrap()
+                                .as_ref()
                         );
                     } else {
                         assert_eq!(c, expected.column(i));
