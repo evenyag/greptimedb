@@ -109,6 +109,10 @@ rstest.workspace = true
 rstest_reuse.workspace = true
 toml.workspace = true
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["time"] }
+pprof = { version = "0.15", features = ["flamegraph", "framehop-unwinder"] }
+
 [[bench]]
 name = "memtable_bench"
 harness = false
