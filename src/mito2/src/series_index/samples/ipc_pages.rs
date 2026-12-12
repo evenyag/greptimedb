@@ -116,7 +116,8 @@ pub(super) struct Encoder {
     pub(crate) sample_bytes_limit: usize,
 }
 
-pub(super) struct EncodedPage {
+pub(super) struct EncodedPage<'a> {
+    pub(super) key_runs: Vec<(&'a [u8], u16)>,
     pub(super) sample: EncodedData,
     pub(super) key_area: Vec<u8>,
     pub(super) directory: Vec<u8>,
@@ -149,13 +150,13 @@ impl Encoder {
     }
 
     /// Returns `None` when the page needs a smaller row slice.
-    pub(super) fn encode(
+    pub(super) fn encode<'a>(
         &mut self,
         samples: &RecordBatch,
-        keys: &dyn Array,
+        keys: &'a dyn Array,
         first: usize,
         start: u64,
-    ) -> Result<Option<EncodedPage>> {
+    ) -> Result<Option<EncodedPage<'a>>> {
         let dictionary = keys.as_any().downcast_ref::<DictionaryArray<UInt32Type>>();
         let binary = if let Some(dictionary) = dictionary {
             dictionary.values().as_any().downcast_ref::<BinaryArray>()
@@ -294,6 +295,7 @@ impl Encoder {
         self.previous_key
             .extend_from_slice(keys_in_page.last().unwrap().0);
         Ok(Some(EncodedPage {
+            key_runs: keys_in_page,
             sample: data,
             key_area: std::mem::take(&mut self.key_area),
             directory: bytes.to_vec(),

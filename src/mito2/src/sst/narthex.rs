@@ -97,6 +97,33 @@ fn count_series(keys: &dyn Array, previous_key: &mut Vec<u8>) -> Result<u64> {
 const LAYOUT_SAMPLE_ROWS: usize = 4096;
 const IPC_MAX_POINTS_PER_SERIES: u64 = 8;
 
+/// Use the same bounded prefix to select the layout for both streaming and
+/// memtable encoding, including series split across input dictionaries.
+#[derive(Default)]
+pub(crate) struct LayoutSample {
+    rows: usize,
+    series: u64,
+    last_key: Vec<u8>,
+}
+
+impl LayoutSample {
+    pub(crate) fn full(&self) -> bool {
+        self.rows >= LAYOUT_SAMPLE_ROWS
+    }
+
+    pub(crate) fn observe(&mut self, batch: &RecordBatch) -> Result<()> {
+        let take = batch.num_rows().min(LAYOUT_SAMPLE_ROWS - self.rows);
+        let keys = sample_primary_keys(batch)?.slice(0, take);
+        self.series += count_series(keys.as_ref(), &mut self.last_key)?;
+        self.rows += take;
+        Ok(())
+    }
+
+    pub(crate) fn ipc_pages(&self) -> bool {
+        self.rows > 0 && self.rows as u64 <= self.series * IPC_MAX_POINTS_PER_SERIES
+    }
+}
+
 async fn next_samples_batch(
     source: &mut FlatSource,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
@@ -131,10 +158,8 @@ pub(crate) async fn write_samples(
 ) -> Result<(SstInfoArray, Option<FileMeta>)> {
     let mut buffered = VecDeque::new();
     let mut exhausted = false;
-    let mut sampled_rows = 0usize;
-    let mut sampled_series = 0u64;
-    let mut sampled_key = Vec::new();
-    while sampled_rows < LAYOUT_SAMPLE_ROWS {
+    let mut sample = LayoutSample::default();
+    while !sample.full() {
         let Some(batch) = next_samples_batch(&mut request.source, cancellation.as_ref()).await?
         else {
             exhausted = true;
@@ -143,16 +168,13 @@ pub(crate) async fn write_samples(
         if batch.num_rows() == 0 {
             continue;
         }
-        let take = batch.num_rows().min(LAYOUT_SAMPLE_ROWS - sampled_rows);
-        let keys = sample_primary_keys(&batch)?.slice(0, take);
-        sampled_series += count_series(keys.as_ref(), &mut sampled_key)?;
-        sampled_rows += take;
+        sample.observe(&batch)?;
         buffered.push_back(batch);
     }
     if buffered.is_empty() {
         return Ok(Default::default());
     }
-    let ipc_pages = sampled_rows as u64 <= sampled_series * IPC_MAX_POINTS_PER_SERIES;
+    let ipc_pages = sample.ipc_pages();
     let id = FileId::random();
     let region_id = request.metadata.region_id;
     if let Some(guard) = &guard {

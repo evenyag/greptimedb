@@ -122,9 +122,35 @@ impl NarthexBulkPart {
         schema: SchemaRef,
     ) -> impl Iterator<Item = Result<RecordBatch>> + Send + use<> {
         let part = self.clone();
-        (0..part.0.blocks.len()).map(move |index| {
+        (0..part.0.blocks.len() + part.0.ipc.pages.len()).map(move |index| {
+            if let Some(page) = part.0.ipc.pages.get(index) {
+                let bytes = part.0.parts[page.part].bytes.slice(page.payload.clone());
+                let batch = ipc_pages::decode_batch(bytes, page.schema.clone())?;
+                let runs = &part.0.ipc.runs[page.runs.clone()];
+                let indices = UInt32Array::from_iter_values(runs.iter().enumerate().flat_map(
+                    |(i, (_, count))| std::iter::repeat_n(i as u32, usize::from(*count)),
+                ));
+                let values =
+                    BinaryArray::from_iter_values(runs.iter().map(|&(key, _)| part.key(key)));
+                let keys = DictionaryArray::<UInt32Type>::new(indices, Arc::new(values));
+                let columns = schema
+                    .fields()
+                    .iter()
+                    .map(|field| {
+                        if field.name() == consts::PRIMARY_KEY_COLUMN_NAME {
+                            cast(&keys, field.data_type()).context(ComputeArrowSnafu)
+                        } else {
+                            batch
+                                .column_by_name(field.name())
+                                .cloned()
+                                .ok_or_else(|| invalid("missing bulk IPC field"))
+                        }
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                return RecordBatch::try_new(schema.clone(), columns).context(NewRecordBatchSnafu);
+            }
             let (i, block) = &part.0.blocks[index];
-            let key = part.key(block);
+            let key = part.key(block.key);
             let rows = block.rows as usize;
             let columns = schema
                 .fields()

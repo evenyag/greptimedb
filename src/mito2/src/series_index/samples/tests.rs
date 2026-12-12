@@ -3676,6 +3676,68 @@ async fn samples_preserve_opaque_label_suffix() {
 }
 
 #[tokio::test]
+async fn resident_ipc_runs_cross_batches_pages_and_parts() {
+    let meta = metadata();
+    let format = ColumnarSamplesFormat {
+        ipc_pages: true,
+        part_bytes: 1,
+        ..Default::default()
+    };
+    let rows: Vec<Sample> = (0..1100)
+        .map(|i| (1, 7, i, 2, (i % 2) as u8, (i % 3 != 0).then_some(i as u64)))
+        .chain([(1, 8, 0, 1, 0, Some(99))])
+        .collect();
+    for dictionary in [true, false] {
+        let mut writer = writer::SamplesWriter::memory(meta.clone(), format.clone()).unwrap();
+        let input = batch(&meta, &rows, dictionary);
+        writer.push_memory(&input.slice(0, 1)).unwrap();
+        writer.push_memory(&input.slice(1, 1100)).unwrap();
+        let part = writer.finish_memory().unwrap();
+        assert_eq!(part.parts().len(), 3);
+        assert_eq!(part.series_count(), 2);
+        assert_eq!(
+            part.series_keys().map(|(_, n)| n).collect::<Vec<_>>(),
+            [1, 1024, 75, 1]
+        );
+        let mut offset = 0;
+        for result in part.read(input.schema()) {
+            let page = result.unwrap();
+            let end = offset + page.num_rows();
+            assert_eq!(page, batch(&meta, &rows[offset..end], dictionary));
+            offset = end;
+        }
+        assert_eq!(offset, rows.len());
+        let store = store();
+        let handle = upload_memory_part(&store, meta.region_id, &part).await;
+        let reader = format.reader(store, handle).await.unwrap();
+        let batches = reader
+            .read(full_request())
+            .unwrap()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert_eq!(collect_rows(&batches), rows);
+    }
+}
+
+#[test]
+fn resident_ipc_checks_order_at_batch_boundaries() {
+    let meta = metadata();
+    let mut writer = writer::SamplesWriter::memory(
+        meta.clone(),
+        ColumnarSamplesFormat {
+            ipc_pages: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let input = batch(&meta, &[(1, 7, 0, 1, 0, None), (1, 7, 1, 2, 0, None)], true);
+    writer.push_memory(&input).unwrap();
+    assert!(writer.push_memory(&input).is_err());
+    assert!(writer.finish_memory().is_err());
+}
+
+#[tokio::test]
 async fn ipc_pages_round_trip_with_series_spanning_parts() {
     let store = store();
     let meta = metadata();

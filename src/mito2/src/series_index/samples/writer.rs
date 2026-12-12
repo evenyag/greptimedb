@@ -38,7 +38,7 @@ use crate::error::{ComputeArrowSnafu, Result, SerdeJsonSnafu};
 use crate::series_index::artifact_writer::Outputs;
 use crate::series_index::format::FormatWriter;
 use crate::series_index::identity::ExactSeriesKey;
-use crate::series_index::samples::bulk::NarthexBulkPart;
+use crate::series_index::samples::bulk::{MemoryIpc, NarthexBulkPart};
 use crate::series_index::samples::histogram::ChunkBound;
 use crate::series_index::samples::ipc_pages;
 use crate::series_index::samples::metadata::{self, Block, Column, KeyRef, Page, PageReference};
@@ -63,6 +63,7 @@ enum Destination {
         current: Option<Vec<u8>>,
         parts: Vec<MemorySamplePart>,
         blocks: Vec<(usize, Block)>,
+        ipc: MemoryIpc,
         keys: Vec<u8>,
     },
 }
@@ -379,6 +380,7 @@ impl SamplesWriter {
                 current: None,
                 parts: Vec::new(),
                 blocks: Vec::new(),
+                ipc: MemoryIpc::default(),
                 keys: Vec::new(),
             },
             "memory/",
@@ -388,7 +390,7 @@ impl SamplesWriter {
 
     pub(crate) fn push_memory(&mut self, batch: &RecordBatch) -> Result<()> {
         // The memory destination has no asynchronous I/O or task dependencies.
-        self.write_batch(batch)
+        self.write(batch)
             .now_or_never()
             .expect("memory writer is synchronous")
     }
@@ -401,6 +403,7 @@ impl SamplesWriter {
             parts,
             keys,
             blocks,
+            ipc,
             ..
         } = self.outputs
         else {
@@ -411,6 +414,7 @@ impl SamplesWriter {
             parts,
             keys: Bytes::from(keys.into_boxed_slice()),
             blocks,
+            ipc,
             fields: self.manifest.schema.fields,
         }))
     }
@@ -451,6 +455,12 @@ impl SamplesWriter {
                 require(rows > 1, "single IPC sample exceeds page byte limit")?;
                 rows /= 2;
             };
+            if let Destination::Memory {
+                parts, keys, ipc, ..
+            } = &mut self.outputs
+            {
+                ipc.append(parts.len(), keys, &page, &samples.slice(offset, rows))?;
+            }
             let end = page.group.root.payload.end()?;
             let length = page.sample.ipc_message.len();
             self.output_buffer

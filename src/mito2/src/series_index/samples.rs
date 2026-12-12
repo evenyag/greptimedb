@@ -313,6 +313,7 @@ struct MemoryArtifact {
     /// Decoded keys addressed by the resident block descriptors.
     keys: Bytes,
     blocks: Vec<(usize, metadata::Block)>,
+    ipc: bulk::MemoryIpc,
     fields: Vec<ValueColumn>,
 }
 

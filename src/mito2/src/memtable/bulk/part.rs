@@ -1506,15 +1506,16 @@ impl EncodedBulkPart {
         let parquet_part = match &self.payload {
             EncodedBulkPayload::Parquet(part) => part,
             EncodedBulkPayload::Narthex(part) => {
-                let iter = part.read(self.schema.clone()).flat_map(
-                    move |batch| -> BoxedRecordBatchIterator {
+                let part = part.clone();
+                let iter = part.read(self.schema.clone()).enumerate().flat_map(
+                    move |(index, batch)| -> BoxedRecordBatchIterator {
                         match batch {
                             Ok(batch) => {
                                 Box::new(super::part_reader::BulkPartBatchIter::from_single(
                                     batch,
                                     context.clone(),
                                     sequence,
-                                    1,
+                                    part.batch_series_count(index),
                                     mem_scan_metrics.clone(),
                                 ))
                             }
@@ -1672,10 +1673,24 @@ impl BulkPartEncoder {
         metrics: &mut BulkPartEncodeMetrics,
     ) -> Result<Option<EncodedBulkPart>> {
         if self.narthex_format {
+            let mut sample = crate::sst::narthex::LayoutSample::default();
+            let mut prefix = Vec::new();
+            while !sample.full() {
+                let Some(batch) = iter.next() else { break };
+                let batch = batch?;
+                if batch.num_rows() > 0 {
+                    sample.observe(&batch)?;
+                    prefix.push(batch);
+                }
+            }
             let mut part = crate::series_index::samples::writer::SamplesWriter::memory(
                 self.metadata.clone(),
-                Default::default(),
+                crate::series_index::samples::ColumnarSamplesFormat {
+                    ipc_pages: sample.ipc_pages(),
+                    ..Default::default()
+                },
             )?;
+            let iter = prefix.into_iter().map(Ok).chain(iter);
             let mut total_rows = 0;
             let mut var_len_bytes = 0;
             for batch in iter {
