@@ -1,6 +1,6 @@
 # Narthex flush performance
 
-**Status** · The two accepted changes cut streaming time **60.9%** and bulk time **49.7%** in memory. Streaming still takes **2.61×** the original flat baseline. The next investigation targets label and dictionary lookups.
+**Status** · Three accepted changes cut streaming time **73.8%** and bulk time **61.0%** in memory. The current paired comparison is **598 vs 352 ms** streaming and **990 vs 377 ms** bulk. Both exceed the 1.20× target.
 
 **Goal** · Write samples and the synchronous series index in at most 1.20× flat Parquet wall time. Keep changes that reduce median complete-writer wall time by at least 10% over the previous accepted revision. Track CPU, memory and file sizes alongside elapsed time.
 
@@ -10,10 +10,10 @@ Lower is better. Ratios use the fixed Parquet baseline for each path and sink. A
 
 | Path | Sink | Parquet ms | Narthex baseline ms | Best ms | Best / flat |
 |---|---|---:|---:|---:|---:|
-| Streaming | Memory | 342 | 2,281 | 892 | 2.61× |
-| Bulk | Memory | 372 | 2,542 | 1,280 | 3.44× |
-| Streaming | Disk | 361 | 2,468 | 967 | 2.68× |
-| Bulk | Disk | 389 | 2,763 | 1,354 | 3.48× |
+| Streaming | Memory | 342 | 2,281 | 598 | 1.75× |
+| Bulk | Memory | 372 | 2,542 | 990 | 2.66× |
+| Streaming | Disk | 361 | 2,468 | 680 | 1.89× |
+| Bulk | Disk | 389 | 2,763 | 1,070 | 2.75× |
 
 ### Optimization history
 
@@ -22,6 +22,7 @@ Lower is better. Ratios use the fixed Parquet baseline for each path and sink. A
 | Baseline · `9aa6e14ff` | 2,281 | 2,542 | — | — | Reference |
 | Sparse labels · `41f117a2e` | 1,881 | 2,170 | 17.6% | 14.6% | Keep |
 | Direct dictionaries · `80384815e` | 892 | 1,280 | 52.6% | 41.0% | Keep |
+| Reuse positions and codes · `f4655ca79` | 598 | 990 | 32.9% | 22.6% | Keep |
 
 Gains compare each memory run with its accepted parent. The first change cut disk time by 21.1% and 21.9% respectively. The second cut disk time by 50.4% and 37.3%. Samples stayed the same size. Different block boundaries grew the series file from 3,904,610 to 3,917,890 bytes (+0.34%).
 
@@ -36,6 +37,8 @@ Gains compare each memory run with its accepted parent. The first change cut dis
 | Bulk samples + series | 2,542 | 2,515–2,557 | 2,542 | 32.79 | 3.72 |
 | Direct streaming | 892 | 878–910 | 892 | 36.71 | 3.74 |
 | Direct bulk | 1,280 | 1,267–1,303 | 1,280 | 32.79 | 3.74 |
+| Reuse, streaming | 598 | 596–607 | 598 | 36.71 | 3.74 |
+| Reuse, bulk | 990 | 983–995 | 990 | 32.79 | 3.74 |
 
 ### CPU profile
 
@@ -56,8 +59,8 @@ The direct writer now builds dictionaries during label traversal. In three fresh
 |---|---|---|
 | 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Complete |
 | 2. Optimize | Start with the largest measured cost, then profile again | In progress |
-| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Both changes confirmed |
-| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 127 tests passed |
+| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Three changes confirmed |
+| 4. Validate | Check exact keys, values, counts and focused writer tests | Round trips and 128 tests passed |
 
 Keep one commit per optimization on `perf/narthex-flush`. Save rejected experiments on local `backup/narthex-flush/*` branches. Avoid extra parallelism, hardware-specific code and assumptions about the fixture's label distribution.
 
@@ -67,6 +70,8 @@ Keep one commit per optimization on `perf/narthex-flush`. Save rejected experime
 |---|---|---|
 | Sparse label traversal | Accepted | 17.93 present labels per series across 78 configured tags |
 | Direct column builders | Accepted | Collecting each tag column revisits all rows |
+| Reuse positions and codes | Accepted | Verify column IDs and encoded bytes on every hit |
+| Reduce duplicate lookups | In progress | Offset and label parsing still account for 46 of 271 streaming samples |
 | Shared series boundaries | Deferred | Series counting took 3 of 753 streaming samples |
 
 ## Method and validation
