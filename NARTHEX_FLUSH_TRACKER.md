@@ -12,8 +12,8 @@ Lower is better. Each ratio uses Parquet on the same path and sink. A dash means
 |---|---|---:|---:|---:|---:|
 | Streaming | Memory | 342 | 2,281 | 2,281 | 6.67× |
 | Bulk | Memory | 372 | 2,542 | 2,542 | 6.83× |
-| Streaming | Disk | — | — | — | — |
-| Bulk | Disk | — | — | — | — |
+| Streaming | Disk | 361 | 2,468 | 2,468 | 6.84× |
+| Bulk | Disk | 389 | 2,763 | 2,763 | 7.11× |
 
 ### Baseline in memory
 
@@ -38,7 +38,7 @@ Two separate 199 Hz pprof runs per path. Stack groups are mutually exclusive. Th
 
 | Step | Deliverable | Status |
 |---|---|---|
-| 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Memory complete |
+| 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Complete |
 | 2. Optimize | Start with the largest measured cost, then profile again | In progress |
 | 3. Compare | Measure each commit against its accepted parent and confirm on disk | Pending |
 | 4. Validate | Check exact keys, values, counts and focused writer tests | Baseline round trips passed |
@@ -56,7 +56,7 @@ Keep one commit per optimization on `perf/narthex-flush`. Save rejected experime
 ## Method and validation
 
 - Pinned base [9877c5e9](https://github.com/GreptimeTeam/greptimedb/tree/9877c5e9ccfec087329105d8db6c725638acf4b9). L0 edit 1017 declares 1,000,000 samples and 406,610 series. Read-back verified every exact key, row count and all five cases.
-- Local harness `9aa6e14ff` on `perf/narthex-flush`. Rust 1.98.1 release, AMD EPYC 7T83, 8 vCPUs. Reconstruct 8,192-row flat Arrow batches with dictionary keys. Disable optional auxiliary indexes.
+- Local harness `9aa6e14ff` on `perf/narthex-flush`. Rust 1.98.1 release, AMD EPYC 7T83, 8 vCPUs. Reconstruct 8,192-row flat Arrow batches with dictionary keys. Disable optional auxiliary indexes. Disk uses a fresh directory on ext4 via TMPDIR, with normal buffered file writes.
 - Use two warmups and seven interleaved timings per case. Measure samples alone for attribution.
 - Feed identical sorted batches to fresh writers. Include finalization and all writes. Bulk includes memtable encoding and upload. Keep reads, verification, cleanup and profiling outside measured trials.
 - Preserve exact sparse keys, sample keys on disk and synchronous publication. Check round trips and focused tests during development.
