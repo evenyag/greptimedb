@@ -17,11 +17,26 @@ Compare [main 9877c5e9](https://github.com/GreptimeTeam/greptimedb/commit/9877c5
 | [#11025](https://github.com/GreptimeTeam/greptimedb/pull/11025) | Selected planning, global limit and region batch shortcuts, preserving timezone checks | [`a675b73d5a`](https://github.com/evenyag/greptimedb/commit/a675b73d5abc667a300ed35a8a96e1df94d0cdf8), [`7b091031b3`](https://github.com/evenyag/greptimedb/commit/7b091031b3b5284af5d911adfcf0551ca69212c9) |
 
 - [x] Separate the changes and run formatting checks.
-- [ ] Build both revisions and check the affected crates.
+- [x] Build both revisions and check the affected crates.
 - [ ] Ingest all 46,842 files on main and verify receipts, flush and index publication.
 - [ ] Run main, candidate, candidate, main on one database and compare per-query latency, CPU, storage and responses.
 - [ ] Investigate any query above +5% latency or +3% CPU with repeat measurements and selective restores as needed.
 - [ ] Publish results and link the separate draft PR.
+
+### Revert build checks
+
+Both nightly binaries passed revision and checksum checks. Tests on the same build host used the locked nightly profile.
+
+| Check | Main | Combined reverts |
+| --- | --- | --- |
+| PromQL | 1,384 passed, 1 failed, 1 ignored | 1,384 passed, 1 failed, 1 ignored |
+| Query | 1,386 passed, 4 failed, 1 ignored | 1,385 passed, 4 failed, 1 ignored |
+| Mito2 | — | 3,226 passed, 1 ignored |
+| Table | — | 171 passed |
+| Selected native PromQL integration tests | — | 2 passed |
+| Formatting and Clippy for affected crates | — | Passed |
+
+Both revisions failed the same five tests. The histogram bridge test compared NaNs with opposite signs. The four planner failures cover mixed native histogram field selection, quantile, range functions and predict_linear. The candidate drops one test for pointer reuse in the removed global limit shortcut. Dependency checking passed with a redundant sqlparser ignore warning in common-query.
 
 ## Starting evidence
 
