@@ -1,19 +1,28 @@
 # Narthex flush performance
 
-**Status** · Streaming takes **6.67×** Parquet wall time in memory. Samples alone take 201 ms. The first experiment targets repeated key lookups, which dominate identity decoding.
+**Status** · Single-pass label traversal cut wall time by **17.6%** for streaming and **14.6%** for bulk in memory. The next experiment builds dictionaries directly because series blocks now account for half the streaming CPU samples.
 
 **Goal** · Write samples and the synchronous series index in at most 1.20× flat Parquet wall time. Keep changes that reduce median complete-writer wall time by at least 10% over the previous accepted revision. Track CPU, memory and file sizes alongside elapsed time.
 
 ## Writer results
 
-Lower is better. Each ratio uses Parquet on the same path and sink. A dash means unmeasured.
+Lower is better. Ratios use the fixed Parquet baseline for each path and sink. All times are median wall milliseconds.
 
 | Path | Sink | Parquet ms | Narthex baseline ms | Best ms | Best / flat |
 |---|---|---:|---:|---:|---:|
-| Streaming | Memory | 342 | 2,281 | 2,281 | 6.67× |
-| Bulk | Memory | 372 | 2,542 | 2,542 | 6.83× |
-| Streaming | Disk | 361 | 2,468 | 2,468 | 6.84× |
-| Bulk | Disk | 389 | 2,763 | 2,763 | 7.11× |
+| Streaming | Memory | 342 | 2,281 | 1,881 | 5.50× |
+| Bulk | Memory | 372 | 2,542 | 2,170 | 5.83× |
+| Streaming | Disk | 361 | 2,468 | 1,947 | 5.40× |
+| Bulk | Disk | 389 | 2,763 | 2,158 | 5.55× |
+
+### Optimization history
+
+| Revision | Streaming ms | Bulk ms | Streaming gain | Bulk gain | Decision |
+|---|---:|---:|---:|---:|---|
+| Baseline · `9aa6e14ff` | 2,281 | 2,542 | — | — | Reference |
+| Sparse labels · `41f117a2e` | 1,881 | 2,170 | 17.6% | 14.6% | Keep |
+
+Gains compare each memory run with its accepted parent. The first change cut disk time by 21.1% and 21.9% respectively. File sizes stayed identical.
 
 ### Baseline in memory
 
@@ -29,10 +38,12 @@ Lower is better. Each ratio uses Parquet on the same path and sink. A dash means
 
 Two separate 199 Hz pprof runs per path. Stack groups are mutually exclusive. The streaming profile recorded 171 of 753 samples in the sparse offset lookup alone.
 
-| Baseline | Identity and labels | Series blocks | Samples writer | Other |
+| Revision | Identity and labels | Series blocks | Samples writer | Other |
 |---|---:|---:|---:|---:|
-| Streaming | 48.9% | 40.0% | 8.1% | 3.1% |
-| Bulk | 46.7% | 32.4% | 18.1% | 2.8% |
+| Baseline streaming | 48.9% | 40.0% | 8.1% | 3.1% |
+| Baseline bulk | 46.7% | 32.4% | 18.1% | 2.8% |
+| Sparse labels, streaming | 33.6% | 49.7% | 11.6% | 5.1% |
+| Sparse labels, bulk | 29.1% | 43.7% | 25.1% | 2.2% |
 
 ## Plan
 
@@ -40,7 +51,7 @@ Two separate 199 Hz pprof runs per path. Stack groups are mutually exclusive. Th
 |---|---|---|
 | 1. Establish a baseline | Verify the fixture, time both writer paths and profile CPU separately | Complete |
 | 2. Optimize | Start with the largest measured cost, then profile again | In progress |
-| 3. Compare | Measure each commit against its accepted parent and confirm on disk | Pending |
+| 3. Compare | Measure each commit against its accepted parent and confirm on disk | First change confirmed |
 | 4. Validate | Check exact keys, values, counts and focused writer tests | Baseline round trips passed |
 
 Keep one commit per optimization on `perf/narthex-flush`. Save rejected experiments on local `backup/narthex-flush/*` branches. Avoid extra parallelism, hardware-specific code and assumptions about the fixture's label distribution.
@@ -49,8 +60,8 @@ Keep one commit per optimization on `perf/narthex-flush`. Save rejected experime
 
 | Candidate | Status | Evidence |
 |---|---|---|
-| Sparse label traversal | In progress | 17.93 present labels per series across 78 configured tags |
-| Direct column builders | Planned | Collecting each tag column revisits all rows |
+| Sparse label traversal | Accepted | 17.93 present labels per series across 78 configured tags |
+| Direct column builders | In progress | Collecting each tag column revisits all rows |
 | Shared series boundaries | Low priority | Series counting took 3 of 753 streaming samples |
 
 ## Method and validation
