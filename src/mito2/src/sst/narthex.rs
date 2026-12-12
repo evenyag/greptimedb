@@ -540,6 +540,9 @@ pub(crate) async fn abort_narthex_write(
     error
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod flush_bench;
+
 #[cfg(test)]
 mod key_count_tests {
     use datatypes::arrow::array::UInt32Array;
