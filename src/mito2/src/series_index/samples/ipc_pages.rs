@@ -117,6 +117,7 @@ pub(super) struct Encoder {
 }
 
 pub(super) struct EncodedPage<'a> {
+    pub(super) key_buffer: &'a Buffer,
     pub(super) key_runs: Vec<(&'a [u8], u16)>,
     pub(super) sample: EncodedData,
     pub(super) key_area: Vec<u8>,
@@ -295,6 +296,7 @@ impl Encoder {
         self.previous_key
             .extend_from_slice(keys_in_page.last().unwrap().0);
         Ok(Some(EncodedPage {
+            key_buffer: binary.values(),
             key_runs: keys_in_page,
             sample: data,
             key_area: std::mem::take(&mut self.key_area),

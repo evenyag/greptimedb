@@ -38,7 +38,7 @@ use crate::error::{ComputeArrowSnafu, Result, SerdeJsonSnafu};
 use crate::series_index::artifact_writer::Outputs;
 use crate::series_index::format::FormatWriter;
 use crate::series_index::identity::ExactSeriesKey;
-use crate::series_index::samples::bulk::{MemoryIpc, NarthexBulkPart};
+use crate::series_index::samples::bulk::{KeyBuffer, MemoryIpc, NarthexBulkPart};
 use crate::series_index::samples::histogram::ChunkBound;
 use crate::series_index::samples::ipc_pages;
 use crate::series_index::samples::metadata::{self, Block, Column, KeyRef, Page, PageReference};
@@ -430,6 +430,7 @@ impl SamplesWriter {
         }
         let (samples, key) = ipc_pages::input_columns(batch, &self.manifest)?;
         let page_rows = ipc_pages::Encoder::page_rows(&samples);
+        let mut resident_keys = None;
         let mut offset = 0;
         while offset < samples.num_rows() {
             if !self.outputs.is_open() {
@@ -455,10 +456,14 @@ impl SamplesWriter {
                 require(rows > 1, "single IPC sample exceeds page byte limit")?;
                 rows /= 2;
             };
-            if let Destination::Memory {
-                parts, keys, ipc, ..
-            } = &mut self.outputs
-            {
+            if let Destination::Memory { parts, ipc, .. } = &mut self.outputs {
+                let (_, _, keys) = resident_keys.get_or_insert_with(|| {
+                    (
+                        ipc.runs.len(),
+                        page.key_buffer.capacity(),
+                        Bytes::from_owner(KeyBuffer(page.key_buffer.clone())),
+                    )
+                });
                 ipc.append(parts.len(), keys, &page, &samples.slice(offset, rows))?;
             }
             let end = page.group.root.payload.end()?;
@@ -492,6 +497,11 @@ impl SamplesWriter {
             {
                 self.finish_part().await?;
             }
+        }
+        if let Some((first, capacity, _)) = resident_keys
+            && let Destination::Memory { ipc, .. } = &mut self.outputs
+        {
+            ipc.finish_batch(first, capacity);
         }
         Ok(())
     }

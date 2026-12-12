@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use datatypes::arrow::array::{Array, UInt8Array, UInt64Array};
+use datatypes::arrow::buffer::Buffer;
 use datatypes::arrow::datatypes::SchemaRef;
 use datatypes::arrow::record_batch::RecordBatch;
 use datatypes::timestamp::timestamp_array_to_primitive;
@@ -42,7 +43,8 @@ use crate::sst::{DEFAULT_WRITE_BUFFER_SIZE, DEFAULT_WRITE_CONCURRENCY};
 #[derive(Debug, Default)]
 pub(super) struct MemoryIpc {
     pub(super) pages: Vec<MemoryPage>,
-    pub(super) runs: Vec<(KeyRef, u16)>,
+    pub(super) runs: Vec<(Bytes, u16)>,
+    key_bytes: usize,
     series: u64,
     last: Option<(i64, u64)>,
 }
@@ -55,11 +57,40 @@ pub(super) struct MemoryPage {
     pub(super) schema: SchemaRef,
 }
 
+pub(super) struct KeyBuffer(pub(super) Buffer);
+
+impl AsRef<[u8]> for KeyBuffer {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_slice()
+    }
+}
+
 impl MemoryIpc {
+    /// Keep the input buffer when it is reasonably dense. Sliced batches,
+    /// repeated binary keys and dictionaries with unused entries may otherwise
+    /// pin a much larger allocation than the runs actually need.
+    pub(super) fn finish_batch(&mut self, first: usize, capacity: usize) {
+        let runs = &mut self.runs[first..];
+        let used = runs.iter().map(|(key, _)| key.len()).sum::<usize>();
+        if capacity >= used && capacity <= used.saturating_mul(2) {
+            self.key_bytes += capacity;
+            return;
+        }
+        let mut compact = Vec::with_capacity(used);
+        for (key, _) in runs.iter() {
+            compact.extend_from_slice(key);
+        }
+        let mut compact = Bytes::from(compact);
+        for (key, _) in runs {
+            *key = compact.split_to(key.len());
+        }
+        self.key_bytes += used;
+    }
+
     pub(super) fn append(
         &mut self,
         part: usize,
-        keys: &mut Vec<u8>,
+        keys: &Bytes,
         page: &ipc_pages::EncodedPage<'_>,
         samples: &RecordBatch,
     ) -> Result<()> {
@@ -83,21 +114,15 @@ impl MemoryIpc {
         let mut start = 0;
         for &(key, end) in &page.key_runs {
             // Only the first run can continue a series from the previous page.
-            let reference = if start == 0
-                && let Some(&(last, _)) = self.runs.last()
-                && &keys[last.offset as usize..] == key
+            if start != 0
+                || self
+                    .runs
+                    .last()
+                    .is_none_or(|(last, _)| last.as_ref() != key)
             {
-                last
-            } else {
                 self.last = None;
                 self.series += 1;
-                let reference = KeyRef {
-                    offset: keys.len() as u64,
-                    length: key.len() as u32,
-                };
-                keys.extend_from_slice(key);
-                reference
-            };
+            }
             for row in start..end {
                 let i = usize::from(row);
                 let time = times.value(i);
@@ -111,7 +136,7 @@ impl MemoryIpc {
                 }
                 self.last = Some((time, sequence));
             }
-            self.runs.push((reference, end - start));
+            self.runs.push((keys.slice_ref(key), end - start));
             start = end;
         }
         self.pages.push(MemoryPage {
@@ -135,7 +160,8 @@ impl NarthexBulkPart {
         let retained_bytes = size_of::<MemoryArtifact>()
             + artifact.keys.len()
             + artifact.ipc.pages.capacity() * size_of::<MemoryPage>()
-            + artifact.ipc.runs.capacity() * size_of::<(KeyRef, u16)>()
+            + artifact.ipc.key_bytes
+            + artifact.ipc.runs.capacity() * size_of::<(Bytes, u16)>()
             + artifact.parts.capacity() * size_of::<MemorySamplePart>()
             + artifact
                 .parts
@@ -245,8 +271,8 @@ impl NarthexBulkPart {
         if let Some((_, block)) = self.0.blocks.get(index) {
             (self.key(block.key), u64::from(block.rows))
         } else {
-            let (key, rows) = self.0.ipc.runs[index];
-            (self.key(key), u64::from(rows))
+            let (key, rows) = &self.0.ipc.runs[index];
+            (key.clone(), u64::from(*rows))
         }
     }
 

@@ -131,7 +131,7 @@ impl NarthexBulkPart {
                     |(i, (_, count))| std::iter::repeat_n(i as u32, usize::from(*count)),
                 ));
                 let values =
-                    BinaryArray::from_iter_values(runs.iter().map(|&(key, _)| part.key(key)));
+                    BinaryArray::from_iter_values(runs.iter().map(|(key, _)| key.as_ref()));
                 let keys = DictionaryArray::<UInt32Type>::new(indices, Arc::new(values));
                 let columns = schema
                     .fields()
