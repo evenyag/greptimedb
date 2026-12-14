@@ -1,6 +1,6 @@
 # Narthex flush performance
 
-[PR preparation and flush-only experiments](NARTHEX_FLUSH_REVIEW.md)
+**[Review results, PR links and flush-only measurements](NARTHEX_FLUSH_REVIEW.md)** · [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) and [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) are open as drafts. PR 3 and earlier index preparation remain separate.
 
 **Status** · Seven optimizations cut median memory wall time by **80.8% streaming** and **81.6% bulk**. Disk time fell by about 80% on both paths. The largest gain came from building tag dictionaries while visiting sparse labels.
 
