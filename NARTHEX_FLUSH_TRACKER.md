@@ -2,6 +2,8 @@
 
 **[Review results, PR links and flush-only measurements](NARTHEX_FLUSH_REVIEW.md)** · [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) and [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) are open as drafts. PR 3 and earlier index preparation remain separate.
 
+**[Sustained ingestion results](NARTHEX_INGESTION.md)** · Six 100M-sample o11ybench runs completed. Defaults produced no encoded parts. At an eight-part threshold, early preparation cut encoded-part flush time by 80.8% and aggregate data flush time by 3.1%. Ingestion took 0.58% longer and p95 rose 2.87%. Keep preparation experimental and retain the default threshold.
+
 **Status** · Seven optimizations cut median memory wall time by **80.8% streaming** and **81.6% bulk**. Disk time fell by about 80% on both paths. The largest gain came from building tag dictionaries while visiting sparse labels.
 
 **Goal** · Bring synchronous samples plus series publication close to flat Parquet. The provisional target is 1.20× Parquet wall time. Both paths are still above it.

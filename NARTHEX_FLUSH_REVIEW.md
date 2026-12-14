@@ -66,14 +66,7 @@ The following comparison uses the same binary and input with three preparation s
 
 ### Sustained ingestion with o11ybench
 
-**Default run complete.** Neither run produced any encoded parts. All 90 buffer-triggered data flushes occurred after 11 requests each. With the 1 GiB write buffer the 16-part merge threshold never fired. Treat the 1.2% difference as run variation. A second comparison at eight parts is underway. Logs already confirm reuse of prepared blocks.
-
-| Merge threshold | Prepare | Load s | Through flush s | Samples/s | p99 ms | CPU s/M | Data flushes | Encoded parts |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| 16 | Off | 759.76 | 760.54 | 131,620 | 1,094 | 13.55 | 94 | 0 |
-| 16 | On | 750.82 | 751.58 | 133,187 | 1,076 | 13.51 | 94 | 0 |
-
-Each run sent the same 100 million k8s-medium samples in 1,000 sequential requests to an empty standalone Narthex database with four CPUs, 6 GiB, no swap and normal compaction. Both default runs passed the HTTP and counter checks. Both logged a file-purge scheduling error during shutdown and exited successfully.
+**[Sustained ingestion results](NARTHEX_INGESTION.md)** · Six 100M-sample o11ybench runs completed. Defaults produced no encoded parts. At an eight-part threshold, early preparation cut encoded-part flush time by 80.8% and aggregate data flush time by 3.1%. Ingestion took 0.58% longer and p95 rose 2.87%. Keep preparation experimental and retain the default threshold.
 
 ## Reproduction and validation
 
