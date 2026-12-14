@@ -420,6 +420,14 @@ pub(crate) async fn write_bulk_series(
         Some(guard),
     )
     .await?;
+    if let Some(series) = part.prepared_series() {
+        match series.try_write(&mut index.writer).await {
+            Ok(true) => return index.finish(time_range).await,
+            // The region tag schema changed after compaction. Rebuild from exact keys.
+            Ok(false) => {}
+            Err(error) => return Err(abort_narthex_write(index.writer, error).await),
+        }
+    }
     for (key, count) in part.series_keys() {
         if let Err(error) = index.writer.append_key(&key, count).await {
             return Err(abort_narthex_write(index.writer, error).await);

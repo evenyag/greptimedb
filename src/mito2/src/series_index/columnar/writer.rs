@@ -51,18 +51,175 @@ struct SeriesBlock {
     decoded_bytes: usize,
 }
 
-pub(crate) struct ColumnarWriter {
-    options: ColumnarSeriesFormat,
-    prefix: String,
-    generation: FileId,
-    parts: Vec<Part>,
-    outputs: Outputs,
+type EncodedBlock = (Block, Vec<Vec<u8>>);
+
+/// Shared synchronous stage. Offsets, file IDs and publication belong to the flush.
+struct BlockBuilder {
     tags: Vec<(u32, std::sync::Arc<str>)>,
     offsets: SparseOffsetsCache,
     buffer: Vec<u8>,
     projection: SparseLabelProjection,
     last_key: Vec<u8>,
     block: SeriesBlock,
+}
+
+impl BlockBuilder {
+    fn new(tags: Vec<(u32, std::sync::Arc<str>)>) -> Self {
+        Self {
+            projection: SparseLabelProjection::new(tags.iter().map(|(id, _)| *id)),
+            block: SeriesBlock {
+                columns: (0..tags.len()).map(|_| None).collect(),
+                ..Default::default()
+            },
+            tags,
+            offsets: SparseOffsetsCache::new(),
+            buffer: Vec::new(),
+            last_key: Vec::new(),
+        }
+    }
+
+    /// Keep the last series open across batches and block boundaries. Two keys
+    /// sharing a table and TSID can still identify distinct series.
+    fn push(
+        &mut self,
+        key: &[u8],
+        count: u64,
+        options: &ColumnarSeriesFormat,
+    ) -> Result<Option<EncodedBlock>> {
+        if let Some(last) = self.block.counts.last_mut() {
+            match key.cmp(&self.last_key) {
+                std::cmp::Ordering::Equal => {
+                    *last = last
+                        .checked_add(count)
+                        .ok_or_else(|| invalid("series row count overflow"))?;
+                    return Ok(None);
+                }
+                std::cmp::Ordering::Less => {
+                    return Err(invalid("series input is not sorted by primary key"));
+                }
+                std::cmp::Ordering::Greater => {}
+            }
+        }
+
+        let view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
+        let block = &mut self.block;
+        // Budget the decoded representation including null slots, regardless of
+        // how many values the dictionaries share.
+        let bytes =
+            key.len() + size_of::<[u64; 2]>() + self.tags.len() * size_of::<Option<String>>();
+        let pending = if !block.counts.is_empty()
+            && (block.table_id != view.table_id()
+                || block.counts.len() >= options.block_rows
+                || block.decoded_bytes.saturating_add(bytes) > BLOCK_BYTE_BUDGET)
+        {
+            Some(block.encode(&self.tags, options)?)
+        } else {
+            None
+        };
+        let row = block.tsids.len();
+        self.projection
+            .visit(&view, |ordinal, label| {
+                block.columns[ordinal]
+                    .get_or_insert_with(Default::default)
+                    .append_label(row, label, &mut self.buffer)
+            })
+            .context(DecodeSnafu)?;
+        block.table_id = view.table_id();
+        block.tsids.push(view.tsid());
+        block.counts.push(count);
+        block.decoded_bytes += bytes;
+        self.last_key.clear();
+        self.last_key.extend_from_slice(key);
+        Ok(pending)
+    }
+
+    fn finish(&mut self, options: &ColumnarSeriesFormat) -> Result<Option<EncodedBlock>> {
+        if self.block.counts.is_empty() {
+            return Ok(None);
+        }
+        self.block.encode(&self.tags, options).map(Some)
+    }
+}
+
+/// Builds blocks from the exact, deduplicated sample runs produced by compaction.
+pub(crate) struct SeriesPreparation {
+    builder: BlockBuilder,
+    options: ColumnarSeriesFormat,
+    blocks: Vec<EncodedBlock>,
+}
+
+impl SeriesPreparation {
+    pub(crate) fn new(metadata: &RegionMetadataRef) -> Result<Self> {
+        validate_metadata(metadata)?;
+        Ok(Self {
+            builder: BlockBuilder::new(tag_columns(metadata)),
+            options: ColumnarSeriesFormat::default(),
+            blocks: Vec::new(),
+        })
+    }
+
+    pub(crate) fn push(&mut self, key: &[u8], rows: u64) -> Result<()> {
+        if let Some(block) = self.builder.push(key, rows, &self.options)? {
+            self.blocks.push(block);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(mut self) -> Result<PreparedSeries> {
+        if let Some(block) = self.builder.finish(&self.options)? {
+            self.blocks.push(block);
+        }
+        Ok(PreparedSeries {
+            tags: self.builder.tags,
+            blocks: self.blocks,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct PreparedSeries {
+    tags: Vec<(u32, std::sync::Arc<str>)>,
+    blocks: Vec<EncodedBlock>,
+}
+
+impl PreparedSeries {
+    pub(crate) fn size_bytes(&self) -> usize {
+        let mut size = size_of::<Self>()
+            + self.blocks.capacity() * size_of::<EncodedBlock>()
+            + self.tags.capacity() * size_of::<(u32, std::sync::Arc<str>)>();
+        for (block, chunks) in &self.blocks {
+            size += block.columns.capacity() * size_of::<Column>()
+                + chunks.capacity() * size_of::<Vec<u8>>()
+                + chunks.iter().map(Vec::capacity).sum::<usize>();
+            for c in &block.columns {
+                if let Some((min, max)) = &c.bounds {
+                    size += min.capacity() + max.capacity();
+                }
+            }
+        }
+        size
+    }
+
+    /// Retain immutable blocks for retries. A new file generation, page tree
+    /// and catalog are built through the normal guarded writer each time.
+    pub(crate) async fn try_write(&self, writer: &mut ColumnarWriter) -> Result<bool> {
+        if self.tags != writer.builder.tags {
+            return Ok(false);
+        }
+        for (block, chunks) in &self.blocks {
+            writer.write_block(block.clone(), chunks.clone()).await?;
+        }
+        Ok(true)
+    }
+}
+
+pub(crate) struct ColumnarWriter {
+    options: ColumnarSeriesFormat,
+    prefix: String,
+    generation: FileId,
+    parts: Vec<Part>,
+    outputs: Outputs,
+    builder: BlockBuilder,
     leaves: Vec<Vec<Block>>,
     leaf_bytes: usize,
     descriptor_bytes: usize,
@@ -109,15 +266,7 @@ impl ColumnarWriter {
                 committed: false,
                 upload: None,
             },
-            projection: SparseLabelProjection::new(tags.iter().map(|(id, _)| *id)),
-            block: SeriesBlock {
-                columns: (0..tags.len()).map(|_| None).collect(),
-                ..Default::default()
-            },
-            tags,
-            offsets: SparseOffsetsCache::new(),
-            buffer: Vec::new(),
-            last_key: Vec::new(),
+            builder: BlockBuilder::new(tags),
             leaves: Vec::new(),
             leaf_bytes: 12,
             descriptor_bytes: 0,
@@ -127,53 +276,8 @@ impl ColumnarWriter {
         })
     }
 
-    /// Keep the last series open across batches and block boundaries. Two keys
-    /// sharing a table and TSID can still identify distinct series.
     pub(crate) async fn append_key(&mut self, key: &[u8], count: u64) -> Result<()> {
-        if let Some(last) = self.block.counts.last_mut() {
-            match key.cmp(&self.last_key) {
-                std::cmp::Ordering::Equal => {
-                    *last = last
-                        .checked_add(count)
-                        .ok_or_else(|| invalid("series row count overflow"))?;
-                    return Ok(());
-                }
-                std::cmp::Ordering::Less => {
-                    return Err(invalid("series input is not sorted by primary key"));
-                }
-                std::cmp::Ordering::Greater => {}
-            }
-        }
-
-        let view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
-        let block = &mut self.block;
-        // Budget the decoded representation including null slots, regardless of
-        // how many values the dictionaries share.
-        let bytes =
-            key.len() + size_of::<[u64; 2]>() + self.tags.len() * size_of::<Option<String>>();
-        let pending = if !block.counts.is_empty()
-            && (block.table_id != view.table_id()
-                || block.counts.len() >= self.options.block_rows
-                || block.decoded_bytes.saturating_add(bytes) > BLOCK_BYTE_BUDGET)
-        {
-            Some(block.encode(&self.tags, &self.options)?)
-        } else {
-            None
-        };
-        let row = block.tsids.len();
-        self.projection
-            .visit(&view, |ordinal, label| {
-                block.columns[ordinal]
-                    .get_or_insert_with(Default::default)
-                    .append_label(row, label, &mut self.buffer)
-            })
-            .context(DecodeSnafu)?;
-        block.table_id = view.table_id();
-        block.tsids.push(view.tsid());
-        block.counts.push(count);
-        block.decoded_bytes += bytes;
-        self.last_key.clear();
-        self.last_key.extend_from_slice(key);
+        let pending = self.builder.push(key, count, &self.options)?;
         if let Some((block, chunks)) = pending {
             self.write_block(block, chunks).await?;
         }
@@ -331,7 +435,7 @@ impl ColumnarWriter {
             catalog::write_mapping(
                 &mut self.outputs,
                 &mut self.position,
-                &self.tags,
+                &self.builder.tags,
                 self.options.zstd_level,
             )
             .await?;
@@ -367,8 +471,7 @@ impl ColumnarWriter {
 
     async fn complete(&mut self) -> Result<(u64, NarthexSeriesIndexMeta)> {
         require(!self.failed, "series writer failed previously")?;
-        if !self.block.counts.is_empty() {
-            let (block, chunks) = self.block.encode(&self.tags, &self.options)?;
+        if let Some((block, chunks)) = self.builder.finish(&self.options)? {
             self.write_block(block, chunks).await?;
         }
         let trailer = self.finish_part(true).await?;

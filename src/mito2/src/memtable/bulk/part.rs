@@ -1591,6 +1591,7 @@ pub struct BulkPartEncoder {
     metadata: RegionMetadataRef,
     writer_props: Option<WriterProperties>,
     narthex_format: bool,
+    prepare_series: bool,
     dedup_mode: Option<MergeMode>,
 }
 
@@ -1625,6 +1626,7 @@ impl BulkPartEncoder {
             metadata,
             writer_props,
             narthex_format: false,
+            prepare_series: false,
             dedup_mode: None,
         })
     }
@@ -1633,6 +1635,11 @@ impl BulkPartEncoder {
 impl BulkPartEncoder {
     pub(crate) fn with_dedup_mode(mut self, mode: Option<MergeMode>) -> Self {
         self.dedup_mode = mode;
+        self
+    }
+
+    pub(crate) fn with_series_preparation(mut self, enabled: bool) -> Self {
+        self.prepare_series = enabled;
         self
     }
 
@@ -1690,6 +1697,12 @@ impl BulkPartEncoder {
                     ..Default::default()
                 },
             )?;
+            let mut series = self
+                .prepare_series
+                .then(|| {
+                    crate::series_index::columnar::writer::SeriesPreparation::new(&self.metadata)
+                })
+                .transpose()?;
             let iter = prefix.into_iter().map(Ok).chain(iter);
             let mut total_rows = 0;
             let mut var_len_bytes = 0;
@@ -1702,14 +1715,28 @@ impl BulkPartEncoder {
                 var_len_bytes += var_len_value_bytes(&batch);
                 total_rows += batch.num_rows();
                 let start = Instant::now();
+                let first = part.memory_ipc_runs().len();
                 part.push_memory(&batch)?;
+                if let Some(builder) = &mut series {
+                    for (key, rows) in &part.memory_ipc_runs()[first..] {
+                        builder.push(key, u64::from(*rows))?;
+                    }
+                }
                 metrics.write_cost += start.elapsed();
             }
             if total_rows == 0 {
                 return Ok(None);
             }
             let start = Instant::now();
-            let part = part.finish_memory()?;
+            let mut part = part.finish_memory()?;
+            if let Some(mut builder) = series {
+                if !sample.ipc_pages() {
+                    for (key, rows) in part.series_keys() {
+                        builder.push(&key, rows)?;
+                    }
+                }
+                part = part.with_series(builder.finish()?);
+            }
             metrics.write_cost += start.elapsed();
             let num_series = part.series_count();
             metrics.encoded_size += part.size_bytes();

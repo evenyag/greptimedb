@@ -3877,3 +3877,79 @@ async fn streamed_sst_selects_ipc_at_short_series_cutoff() {
         assert_eq!(rows, collect_rows(&batches));
     }
 }
+
+#[tokio::test]
+async fn prepared_series_survive_retry_and_reject_changed_tag_order() {
+    use crate::memtable::EncodedData;
+    use crate::memtable::bulk::part::BulkPartEncoder;
+    use crate::series_index::columnar::ColumnarSeriesFormat;
+    use crate::series_index::columnar::reader::ColumnarReader;
+
+    let meta = metadata();
+    let store = store();
+    for count in [2, 1100] {
+        let rows: Vec<Sample> = (0..count)
+            .map(|i| (1, 7, i, 2, 0, None))
+            .chain([(1, 8, 0, 1, 0, Some(99))])
+            .collect();
+        let input = batch(&meta, &rows, true);
+        let schema = input.schema();
+        let batches = vec![Ok(input.slice(0, 1)), Ok(input.slice(1, count as usize))];
+        let encoded = BulkPartEncoder::new(meta.clone(), 1024)
+            .unwrap()
+            .with_narthex_format(true)
+            .with_series_preparation(true)
+            .encode_record_batch_iter(
+                Box::new(batches.into_iter()),
+                schema,
+                0,
+                count - 1,
+                1..=2,
+                &mut Default::default(),
+            )
+            .unwrap()
+            .unwrap();
+        let EncodedData::Narthex(part) = encoded.encoded_data() else {
+            panic!("expected Narthex");
+        };
+        let prepared = part.prepared_series().unwrap();
+        assert!(part.size_bytes() > prepared.size_bytes());
+        let format = ColumnarSeriesFormat::default();
+        for _ in 0..2 {
+            let file_id = FileId::random();
+            let mut writer = format
+                .narthex_writer(meta.clone(), store.clone(), file_id, "region/")
+                .unwrap();
+            assert!(prepared.try_write(&mut writer).await.unwrap());
+            let (file_size, index) = writer.finish().await.unwrap();
+            let file = FileMeta {
+                region_id: meta.region_id,
+                file_id,
+                file_size,
+                format: FileFormat::NarthexSeriesIndex(Box::new(index)),
+                ..Default::default()
+            };
+            let handle = FileHandle::new(file, new_noop_file_purger());
+            let reader = ColumnarReader::open(store.clone(), handle, "region/")
+                .await
+                .unwrap();
+            let mut keys = reader.read_full_keys();
+            for (tsid, n) in [(7, count as u64), (8, 1)] {
+                let (key, rows) = keys.try_next().await.unwrap().unwrap();
+                assert_eq!(
+                    key.bytes(),
+                    new_sparse_primary_key(&["a", "b"], &meta, 1, tsid)
+                );
+                assert_eq!(rows, n);
+            }
+            assert!(keys.try_next().await.unwrap().is_none());
+        }
+        let mut changed = meta.clone();
+        Arc::make_mut(&mut changed).primary_key.swap(2, 3);
+        let mut writer = format
+            .narthex_writer(changed, store.clone(), FileId::random(), "region/")
+            .unwrap();
+        assert!(!prepared.try_write(&mut writer).await.unwrap());
+        writer.abort().await.unwrap();
+    }
+}

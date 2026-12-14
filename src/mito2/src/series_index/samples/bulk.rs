@@ -31,6 +31,7 @@ use crate::access_layer::OperationType;
 use crate::cache::file_cache::{FileType, IndexKey};
 use crate::cache::write_cache::{UploadOptions, WriteCache};
 use crate::error::{OpenDalSnafu, Result};
+use crate::series_index::columnar::writer::PreparedSeries;
 use crate::series_index::samples::metadata::{Block, Column, KeyRef};
 use crate::series_index::samples::{
     MemoryArtifact, MemorySamplePart, ValueColumn, invalid, ipc_pages, require,
@@ -153,7 +154,11 @@ impl MemoryIpc {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct NarthexBulkPart(pub(super) Arc<MemoryArtifact>, usize);
+pub(crate) struct NarthexBulkPart(
+    pub(super) Arc<MemoryArtifact>,
+    usize,
+    Option<Arc<PreparedSeries>>,
+);
 
 impl NarthexBulkPart {
     pub(super) fn new(artifact: MemoryArtifact) -> Self {
@@ -180,7 +185,17 @@ impl NarthexBulkPart {
                 .iter()
                 .map(|f| f.name.capacity() + f.data_type.capacity())
                 .sum::<usize>();
-        Self(Arc::new(artifact), retained_bytes)
+        Self(Arc::new(artifact), retained_bytes, None)
+    }
+
+    pub(crate) fn with_series(mut self, series: PreparedSeries) -> Self {
+        self.1 += series.size_bytes();
+        self.2 = Some(Arc::new(series));
+        self
+    }
+
+    pub(crate) fn prepared_series(&self) -> Option<&PreparedSeries> {
+        self.2.as_deref()
     }
 
     pub(crate) async fn upload(

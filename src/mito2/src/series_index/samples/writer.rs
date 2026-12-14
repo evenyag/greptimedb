@@ -395,6 +395,15 @@ impl SamplesWriter {
             .expect("memory writer is synchronous")
     }
 
+    /// IPC runs are finalized as each batch is written. Grouped blocks may
+    /// remain open until finish_memory, so their runs are consumed afterwards.
+    pub(crate) fn memory_ipc_runs(&self) -> &[(Bytes, u16)] {
+        let Destination::Memory { ipc, .. } = &self.outputs else {
+            unreachable!()
+        };
+        &ipc.runs
+    }
+
     pub(crate) fn finish_memory(mut self) -> Result<NarthexBulkPart> {
         self.finish_parts()
             .now_or_never()
