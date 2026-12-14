@@ -63,8 +63,17 @@ The following comparison uses the same binary and input with three preparation s
 - **Latency** · The three disk flush medians for prepared blocks were 97.9, 76.5 and 76.8 ms. The first run had outliers across all strategies. In memory, flush fell from 227.4 to 5.2 ms and total time fell from 465.7 to 447.8 ms.
 - **Cost** · Preparing blocks adds about 208 ms of encoding and 4.4 MiB per part. Staging memory includes the extra serialized payload. Neither approach clears 10% on total writer time. The main benefit is shifting CPU work away from flush.
 - **Scope** · The prototype builds blocks on newly encoded compaction outputs, after merge and deduplication. It consumes finalized IPC runs per batch and grouped runs at part completion. It adds no workers. No extra pass runs when the compactor picks no groups. Foreground writes stay unchanged.
-- **Sustained ingestion in progress** · Compare the same release binary with preparation off and on. Each run starts with an empty Narthex table and replays 100 million o11ybench k8s-medium samples in 1,000 sequential requests. The inputs passed SHA-256 verification. Use four CPUs, 6 GiB, no swap and normal compaction. Compare load wall time and time through the final flush, then check tail latency, CPU, memory and the fraction of prepared parts reused.
-- **Open questions** · Replacing a part before flush discards its prepared work. Measure replacement frequency, memory pressure, and foreground latency under sustained ingestion before enabling this. No live ingestion, WAL, scheduler or manifest latency is included.
+
+### Sustained ingestion with o11ybench
+
+**Default run complete.** Neither run produced any encoded parts. All 90 buffer-triggered data flushes occurred after 11 requests each. With the 1 GiB write buffer the 16-part merge threshold never fired. Treat the 1.2% difference as run variation. A second comparison at eight parts is underway. Logs already confirm reuse of prepared blocks.
+
+| Merge threshold | Prepare | Load s | Through flush s | Samples/s | p99 ms | CPU s/M | Data flushes | Encoded parts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 16 | Off | 759.76 | 760.54 | 131,620 | 1,094 | 13.55 | 94 | 0 |
+| 16 | On | 750.82 | 751.58 | 133,187 | 1,076 | 13.51 | 94 | 0 |
+
+Each run sent the same 100 million k8s-medium samples in 1,000 sequential requests to an empty standalone Narthex database with four CPUs, 6 GiB, no swap and normal compaction. Both default runs passed the HTTP and counter checks. Both logged a file-purge scheduling error during shutdown and exited successfully.
 
 ## Reproduction and validation
 
