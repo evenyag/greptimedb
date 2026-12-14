@@ -8,8 +8,8 @@
 |---|---|---|---|
 | PR 1 | Visit sparse labels and build dictionaries directly | Original and optimized writers, correctness | 892 ms streaming, 1,280 ms bulk in memory |
 | PR 2 | Reuse label positions, validated IDs and dictionary codes | Measure the exact stack without IPC | 444 ms streaming, 783 ms bulk in memory |
-| PR 3 | Choose IPC for short series and share dense key buffers | Compare complete writer, pre-encoded flush, resident reads, memory and file sizes | Pending |
-| Follow-up | Prepare series indexes before flush | Measure added foreground or compaction cost, saved flush time and retained bytes | Pending |
+| PR 3 | Choose IPC for short series and share dense key buffers | Compare complete writer, pre-encoded flush, resident reads, memory and file sizes | 438 ms streaming, 468 ms bulk in memory |
+| Follow-up | Prepare series indexes before flush | Measure added foreground or compaction cost, saved flush time and retained bytes | Staging measured, block preparation under test |
 
 The [builder](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-builder), [cache](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-cache) and [bulk IPC](https://github.com/evenyag/greptimedb/tree/perf/narthex-bulk-ipc) branches are on GitHub. The fixture and profiling dependencies stay outside the PRs. Review PR 3 separately given its 12% larger bulk samples file. Keep the original development branch intact.
 
@@ -47,3 +47,17 @@ The second experiment keeps compressed index blocks with the encoded part. Compa
 Staging cut local flush wall time 79.6% while changing total time by less than 1%. This measures a change in timing of the work. It excludes WAL, scheduling and the manifest commit.
 
 The baseline reader at `9877c5e9c` opened both files and verified all 406,610 exact series and counts for the streaming, encoded and staged PR 2 outputs. The PR 1 and PR 2 release binaries passed 3,227 and 3,228 mito2 tests respectively. A resident PR 2 scan decoded 406,610 batches in 757 ms and the encoded part reported 347.8 MiB held.
+
+## PR 3 comparison
+
+| Median on the same fixture | PR 2 | PR 3 | Change |
+|---|---:|---:|---:|
+| Complete bulk writer in memory | 783 ms | 468 ms | 40.2% faster |
+| Complete bulk writer on disk | 862 ms | 545 ms | 36.7% faster |
+| Disk encode | 568 ms | 241 ms | 57.6% faster |
+| Disk flush of an encoded part | 294 ms | 304 ms | 3.6% slower |
+| Full resident scan | 757 ms | 31 ms | 95.9% faster |
+| Encoded part held | 347.8 MiB | 325.6 MiB | 6.4% smaller |
+| Bulk samples file | 32.79 MiB | 36.71 MiB | 12.0% larger |
+
+IPC returns 977 batches instead of 406,610. The scan consumes all columns and counts all rows over five timed trials. It excludes SQL and downstream operators. The original reader passed for all PR 3 outputs. The IPC change accelerates encoding and resident reads. Upload of the larger sample file takes longer, and building the index at flush still takes 244 ms on disk. Staging the full index moves 231 ms of work into preparation and leaves a 65 ms flush.
