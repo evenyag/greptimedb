@@ -1,5 +1,7 @@
 # Narthex flush performance
 
+[PR preparation and flush-only experiments](NARTHEX_FLUSH_REVIEW.md)
+
 **Status** · Seven optimizations cut median memory wall time by **80.8% streaming** and **81.6% bulk**. Disk time fell by about 80% on both paths. The largest gain came from building tag dictionaries while visiting sparse labels.
 
 **Goal** · Bring synchronous samples plus series publication close to flat Parquet. The provisional target is 1.20× Parquet wall time. Both paths are still above it.
