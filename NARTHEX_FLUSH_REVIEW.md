@@ -1,13 +1,13 @@
 # Narthex flush review
 
-**Status** · PRs 1–3 measured. Baseline stage timings and the block preparation experiment are running. PR 2 reduced pre-encoded disk flush time 60.6% from PR 1. PR 3 reduced total disk time by 36.7% but increased the pre-encoded flush median by 3.6%.
+**Two drafts are open.** The series changes cut pre-encoded disk flush time from 2,099 to 294 ms, an 86.0% reduction. PR 3 saves another 36.7% of total disk writer time through faster encoding, but the pre-encoded flush median rose 3.6%. The block preparation experiment is running.
 
 [Original experiment log](NARTHEX_FLUSH_TRACKER.md) · [Base `9877c5e9c`](https://github.com/GreptimeTeam/greptimedb/tree/9877c5e9c)
 
 | Review | Change | Branch | Status |
 |---|---|---|---|
-| PR 1 | Build dictionaries while traversing sparse labels | [narthex-series-builder](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-builder) | Branch pushed |
-| PR 2 | Reuse validated label positions and dictionary codes | [narthex-series-cache](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-cache) | Branch pushed |
+| [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) | Build dictionaries while traversing sparse labels | [narthex-series-builder](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-builder) | Draft |
+| [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) | Reuse validated label positions and dictionary codes | [narthex-series-cache](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-cache) | Draft |
 | PR 3 | Use existing IPC pages for short series and share key buffers | [narthex-bulk-ipc](https://github.com/evenyag/greptimedb/tree/perf/narthex-bulk-ipc) | Separate review |
 
 
@@ -17,8 +17,9 @@ Median wall milliseconds. Both paths include the samples and series files. Bulk 
 
 | Revision | Memory stream | Reduction | Memory bulk | Reduction | Disk stream | Disk bulk |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| PR 1 | 893.5 | — | 1,252.7 | — | 965.8 | 1,317.1 |
-| PR 2 | 444.2 | 50.3% | 783.2 | 37.5% | 512.6 | 862.3 |
+| Original | 2,253.1 | — | 2,512.9 | — | 2,377.7 | 2,670.4 |
+| [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) | 893.5 | 60.3% | 1,252.7 | 50.1% | 965.8 | 1,317.1 |
+| [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) | 444.2 | 50.3% | 783.2 | 37.5% | 512.6 | 862.3 |
 | PR 3 | 438.1 | 1.4% | 468.3 | 40.2% | 511.3 | 545.4 |
 | Flat Parquet (PR 3 run) | 320.2 | — | 363.6 | — | 340.0 | 377.7 |
 
@@ -28,6 +29,7 @@ The production `write_batch` metric stops after `put_narthex_part`. The harness 
 
 | Revision | Memory flush | Disk encode | Disk upload | Disk series | Disk flush | Disk range | Disk flush CPU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1,940.1 | 565.9 | 52.2 | 2,047.3 | 2,099.0 | 2070.0–2121.5 | 2,068.7 |
 | PR 1 | 675.1 | 570.3 | 50.4 | 696.2 | 745.9 | 740.1–768.0 | 715.9 |
 | PR 2 | 230.7 | 568.4 | 51.8 | 242.0 | 293.5 | 291.9–299.9 | 262.2 |
 | PR 3 | 227.3 | 241.1 | 58.4 | 244.3 | 304.1 | 298.8–1116.0 | 263.0 |
@@ -67,6 +69,7 @@ Staged memory includes the serialized index payload. Preparing blocks includes i
 
 | Case | Benchmark commit | Old reader | Focused tests |
 | --- | ---: | ---: | ---: |
+| Original | `1fb2b5365` | Passed | 246 |
 | PR 1 | `2233e2cec` | Passed | 247 |
 | PR 2 | `a5729d0ff` | Passed | 248 |
 | PR 3 | `a3aeedcfc` | Passed | 251 |
