@@ -220,6 +220,7 @@ enum Case {
     BulkFlat,
     BulkBoth,
     Prepared,
+    Fused,
 }
 
 impl Fixture {
@@ -249,11 +250,15 @@ impl Fixture {
         let mut phases = None;
         let mut resident = None;
         let start = Instant::now();
-        let (info, series) = if matches!(case, Case::BulkFlat | Case::BulkBoth | Case::Prepared) {
+        let (info, series) = if matches!(
+            case,
+            Case::BulkFlat | Case::BulkBoth | Case::Prepared | Case::Fused
+        ) {
             let schema = batches[0].schema();
             let part = BulkPartEncoder::new(self.metadata.clone(), options.row_group_size)
                 .unwrap()
                 .with_narthex_format(!flat)
+                .with_series_preparation(case == Case::Fused)
                 .encode_record_batch_iter(
                     Box::new(batches.into_iter().map(Ok)),
                     schema.clone(),
@@ -434,7 +439,10 @@ impl Fixture {
         assert_eq!(info.time_range, self.file.time_range);
         assert_eq!(
             series.is_some(),
-            matches!(case, Case::Both | Case::BulkBoth | Case::Prepared)
+            matches!(
+                case,
+                Case::Both | Case::BulkBoth | Case::Prepared | Case::Fused
+            )
         );
         if let Some((encode, build, upload, index, flush, flush_cpu)) = phases {
             let ms = |t: std::time::Duration| t.as_secs_f64() * 1000.;
@@ -570,10 +578,10 @@ async fn bench_narthex_flush() {
     let profile = env::var("FLUSH_PROFILE").ok();
     let disk = env::var_os("FLUSH_DISK").is_some();
     let filter = env::var("FLUSH_CASES").unwrap_or_default();
-    let mut cases = [Flat, Both, Samples, BulkFlat, BulkBoth, Prepared]
+    let mut cases = [Flat, Both, Samples, BulkFlat, BulkBoth, Prepared, Fused]
         .into_iter()
         .filter(|c| {
-            (filter.is_empty() && *c != Prepared)
+            (filter.is_empty() && *c != Prepared && *c != Fused)
                 || filter.split(',').any(|s| s == format!("{c:?}"))
         })
         .collect::<Vec<_>>();
