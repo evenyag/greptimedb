@@ -61,6 +61,11 @@ struct SeriesBlock {
     // Physical tag ordinal -> builder in this block. Builders can change
     // ordinals at the next block boundary, including across logical tables.
     slots: Vec<usize>,
+    scan: bool,
+    drop_builders: bool,
+    upper_only: bool,
+    always_count: bool,
+    physical: bool,
     active: Vec<usize>,
     builders: Vec<DictionaryBuilder>,
     // Decoded payload excluding the code vectors and null dictionary entries.
@@ -127,6 +132,11 @@ impl ColumnarWriter {
             },
             projection: SparseLabelProjection::new(tags.iter().map(|(id, _)| *id)),
             block: SeriesBlock {
+                scan: std::env::var_os("SP_SCAN").is_some(),
+                drop_builders: std::env::var_os("SP_DROP").is_some(),
+                upper_only: std::env::var_os("SP_UPPER").is_some(),
+                always_count: std::env::var_os("SP_COUNT").is_some(),
+                physical: std::env::var_os("SP_PHYSICAL").is_some(),
                 slots: vec![usize::MAX; tags.len()],
                 ..Default::default()
             },
@@ -197,7 +207,12 @@ impl ColumnarWriter {
         block.counts.push(count);
         // The encoded key covers the string payload. Each projected
         // label can add at most one dictionary entry.
-        block.value_bytes += bytes + labels * size_of::<Option<String>>();
+        block.value_bytes += bytes
+            + (if block.physical {
+                block.slots.len()
+            } else {
+                labels
+            }) * size_of::<Option<String>>();
         self.last_key.clear();
         self.last_key.extend_from_slice(key);
         if let Some((block, chunks)) = pending {
@@ -455,15 +470,24 @@ impl SeriesBlock {
         view: &SparsePrimaryKeyView<'_, '_>,
         projection: &mut SparseLabelProjection,
     ) -> Result<bool> {
+        if self.physical {
+            return Ok(
+                self.value_bytes + bytes + self.slots.len() * size_of::<Option<String>>()
+                    > BLOCK_BYTE_BUDGET,
+            );
+        }
         // Each sparse label includes a four-byte column ID. If even the
         // maximum number of new columns fits, append directly in one pass.
         let labels = self.slots.len().min(bytes / size_of::<u32>());
         let new_columns = labels.min(self.slots.len() - self.active.len());
         let upper = bytes.saturating_add(labels.saturating_mul(size_of::<Option<String>>()));
-        if self.projected_bytes(upper, new_columns) <= BLOCK_BYTE_BUDGET {
+        if !self.always_count && self.projected_bytes(upper, new_columns) <= BLOCK_BYTE_BUDGET {
             return Ok(false);
         }
 
+        if self.upper_only {
+            return Ok(true);
+        }
         // Near the limit, count the actual columns before mutating any
         // dictionary. A late tag needs code space for the preceding rows.
         let mut actual = bytes;
@@ -547,8 +571,22 @@ impl SeriesBlock {
         let mut scratch = Vec::new();
         // The descriptor requires strictly increasing ordinals. Input order
         // can differ, especially when a tag first appears late in the block.
-        self.active.sort_unstable();
-        for &index in &self.active {
+        if !self.scan {
+            self.active.sort_unstable();
+        }
+        for i in 0..if self.scan {
+            self.slots.len()
+        } else {
+            self.active.len()
+        } {
+            let index = if self.scan {
+                if self.slots[i] == usize::MAX {
+                    continue;
+                }
+                i
+            } else {
+                self.active[i]
+            };
             let name = &tags[index].1;
             let column = &self.builders[self.slots[index]];
             let Some((min, max)) = column.bounds() else {
@@ -594,8 +632,16 @@ impl SeriesBlock {
         // Keep at most this block's working set and drop unused builders
         // after a transition to a narrower logical table.
         self.builders.truncate(self.active.len());
-        for ordinal in self.active.drain(..) {
-            self.slots[ordinal] = usize::MAX;
+        if self.scan {
+            self.slots.fill(usize::MAX);
+            self.active.clear();
+        } else {
+            for ordinal in self.active.drain(..) {
+                self.slots[ordinal] = usize::MAX;
+            }
+        }
+        if self.drop_builders {
+            self.builders.clear();
         }
         let mut retained = 0;
         self.builders.retain_mut(|column| {
