@@ -562,3 +562,18 @@ impl SeriesBlock {
         Ok((block, chunks))
     }
 }
+
+#[test]
+fn projected_bytes_charge_late_columns_for_the_whole_block() {
+    let block = SeriesBlock {
+        counts: vec![1; 100],
+        value_bytes: 4096,
+        ..Default::default()
+    };
+    let before = block.projected_bytes(30, 0);
+    let after = block.projected_bytes(30, 2);
+    assert_eq!(
+        after - before,
+        2 * (101 * size_of::<u32>() + size_of::<Option<String>>())
+    );
+}

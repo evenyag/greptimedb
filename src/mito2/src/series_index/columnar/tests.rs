@@ -2037,3 +2037,102 @@ fn sparse_columns_delay_cache_growth_and_hit_the_promoting_value() {
         }
     }
 }
+
+#[tokio::test]
+async fn sparse_blocks_reset_ordinals_and_backfill_late_tags() {
+    use mito_codec::row_converter::SparsePrimaryKeyCodec;
+    let codec = SparsePrimaryKeyCodec::schemaless();
+    let key = |table, tsid, tags: &[(u32, &str)]| {
+        let mut key = Vec::new();
+        codec.encode_internal(table, tsid, &mut key).unwrap();
+        codec
+            .encode_raw_tag_value(tags.iter().map(|(id, s)| (*id, s.as_bytes())), &mut key)
+            .unwrap();
+        key
+    };
+    // The first builder moves from tag_1 to tag_0. The final two
+    // rows activate tag_0 after tag_1 in the opposite ordinal order.
+    let keys = [
+        key(1, 1, &[(1, "same")]),
+        key(2, 1, &[(0, "other")]),
+        key(2, 2, &[(0, "same")]),
+        key(2, 3, &[(1, "")]),
+        key(2, 4, &[(0, "last"), (1, "same")]),
+    ];
+    let format = ColumnarSeriesFormat {
+        block_rows: 2,
+        ..Default::default()
+    };
+    let store = store();
+    let file = entry();
+    let mut writer = format
+        .narthex_writer(metadata(), store.clone(), file.file_id, &region_dir())
+        .unwrap();
+    for k in &keys {
+        writer.append_key(k, 1).await.unwrap();
+        writer.append_key(k, 2).await.unwrap();
+    }
+    let handle = finished_file(file, writer.finish().await.unwrap());
+    let reader = super::reader::ColumnarReader::open(store, handle, &region_dir())
+        .await
+        .unwrap();
+    let mut stream = reader.read_full_keys();
+    for k in &keys {
+        let (actual, count) = stream.try_next().await.unwrap().unwrap();
+        assert_eq!(actual.bytes(), k);
+        assert_eq!(count, 3);
+    }
+    assert!(stream.try_next().await.unwrap().is_none());
+    let result = reader
+        .read(request(&["tag_0", "tag_1"]))
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(result.len(), 3);
+    let values = |col| {
+        result
+            .iter()
+            .flat_map(|b| {
+                b.column(col)
+                    .as_any()
+                    .downcast_ref::<StringArray>()
+                    .unwrap()
+                    .iter()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        values(0),
+        [None, Some("other"), Some("same"), None, Some("last")]
+    );
+    assert_eq!(
+        values(1),
+        [Some("same"), None, None, Some(""), Some("same")]
+    );
+}
+
+#[tokio::test]
+async fn oversized_series_stays_in_its_own_block() {
+    let meta = metadata();
+    let huge = "a".repeat(8 * 1024 * 1024);
+    let keys = [
+        new_sparse_primary_key(&["before"], &meta, 1, 1),
+        new_sparse_primary_key(&[&huge], &meta, 1, 2),
+        new_sparse_primary_key(&["after"], &meta, 1, 3),
+    ];
+    let obj = store();
+    let format = ColumnarSeriesFormat::default();
+    let handle = build(&format, &obj, &[batch(&keys, false, 0)]).await;
+    let reader = format.reader(obj, handle).await.unwrap();
+    let batches = reader
+        .read(request(&[TSID_COLUMN]))
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(
+        batches.iter().map(|b| b.num_rows()).collect::<Vec<_>>(),
+        [1, 1, 1]
+    );
+}
