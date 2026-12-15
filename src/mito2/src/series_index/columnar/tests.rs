@@ -2229,7 +2229,8 @@ pub(crate) fn sparse_input() -> (RegionMetadataRef, Vec<Vec<u8>>) {
                     "alternating" => r % 2,
                     _ => r % 16,
                 };
-                let value = format!("{:012x}", (v * 65537 + j) ^ 42);
+                let width = if f[5] == "long" { 128 } else { 12 };
+                let value = format!("{:0width$x}", (v * 65537 + j) ^ 42);
                 codec
                     .encode_raw_tag_value([(pk[k + 2], value.as_bytes())].into_iter(), &mut key)
                     .unwrap();
