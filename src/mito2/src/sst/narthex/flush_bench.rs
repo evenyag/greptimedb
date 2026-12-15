@@ -398,9 +398,17 @@ impl Fixture {
                 )
             } else {
                 let sequence = request.sequence_override();
-                write_samples(layer, request, sequence, None, None, case == Case::Both)
-                    .await
-                    .unwrap()
+                write_samples(
+                    layer,
+                    request,
+                    sequence,
+                    None,
+                    None,
+                    case == Case::Both,
+                    false,
+                )
+                .await
+                .unwrap()
             };
             assert_eq!(files.len(), 1);
             (files.pop().unwrap(), series)
