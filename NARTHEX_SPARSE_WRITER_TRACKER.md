@@ -1,6 +1,6 @@
 # Narthex sparse writer benchmark tracker
 
-**In progress** · The [generator and counters](https://github.com/evenyag/greptimedb/commit/31b84033d) are on the benchmark branch. Building the release baseline. Timing and allocation scans run separately. The PR 2 branch stays unchanged.
+**In progress** · Width sweep complete. Turnover and controlled comparisons running. The [benchmark](https://github.com/evenyag/greptimedb/commit/31b84033d) uses PR 2 code at `fbfcde2ae`. Two warmups precede seven timed release runs. Detailed counters come from a separate process.
 
 When each logical table uses 10 tags out of 10,000, how much flush time and
 memory depend on the physical schema width? Find out whether retaining dictionary
@@ -68,11 +68,17 @@ when available. Record any schema limits encountered.
 - [ ] Summarize which changes to adopt or defer, including dense regressions,
       memory trade-offs and any missing evidence. Link benchmark commits here.
 
-## Results
+## Baseline width sweep
 
-Add one row per case and variant. Link raw trials and detailed allocation
-counters so another agent can reproduce the recommendation.
+One writer, one logical table, 100,000 series, ten 12-byte tags cycling through 16 values. Memory store, AMD EPYC 7T83, 8 vCPUs, Rust 1.98.1. The generated keys stay identical. RSS includes the input, schema and output. The builder columns below report tracked buffer capacities.
 
-| Case | Revision | Series/s | Rows/block | Peak RSS MiB | Peak / retained cache KiB | Hit rate | Series file MiB | Read ms |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Baseline width sweep | fbfcde2ae | pending | | | | | | |
+| Physical tags | Median ms | Blocks | Rows/block | Hits | Peak RSS MiB | File MiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 31.9 | 32 | 3,125 | 93.2% | 84.4 | 0.05 |
+| 1,000 | 63.2 | 290 | 345 | 89.3% | 87.7 | 0.41 |
+| 10,000 | 805.0 | 2,942 | 34 | 0% | 115.6 | 4.13 |
+| 50,000 | 8,569.9 | 16,667 | 6 | 0% | 212.5 | 13.02 |
+
+The 8 MiB estimate causes every split in this sweep. At 10,000 physical tags, the blocks never reach the 64-value cache promotion threshold. In the separate warm-then-narrow case the writer retains 595 builders for a final working set of five.
+
+[Case summaries](SPARSE_RESULTS.csv) · [Raw timing and allocation trials](SPARSE_TRIALS.csv)
