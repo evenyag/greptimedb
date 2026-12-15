@@ -57,4 +57,4 @@ Use the [same host settings and build commands](NARTHEX_SPARSE_REPLAY.md) at `ca
 
 The release ablation binary with `SP_UPPER=1` passed 3,270 mito2 library tests with three ignored. The old reader at `9877c5e9c` verified all 406,610 series and 7,290,537 labels in both streaming and bulk exports from this setting. The file version is unchanged. This checks the original replay fixture only.
 
-The [production change](https://github.com/evenyag/greptimedb/commit/37ebdf930) uses the same upper-bound calculation. Two interrupted builds prevented an independent release rerun, so all simplified timings above come from the paired ablation. The 128-byte case requires the ablation generator.
+The [production change](https://github.com/evenyag/greptimedb/commit/37ebdf930) uses the same upper-bound calculation. Clippy passed on the production mito2 library and tests with warnings denied. Two interrupted builds prevented an independent release rerun, so all simplified timings above come from the paired ablation. The 128-byte case requires the ablation generator.
