@@ -1046,17 +1046,16 @@ impl ProjectedBlock {
             self.position += 1;
         }
         let selected = &self.selected[start..self.position];
+        // Absent tags are all nullable strings with the same selected length.
+        // Share immutable buffers only within this batch. Keep charging the
+        // full logical width above for downstream consumers.
         let mut nulls = None;
-        let share = std::env::var_os("SP_SHARE").is_some();
         let arrays = self
             .columns
             .iter()
-            .map(|column| {
-                if share && matches!(column.as_ref(), Decoded::Null(_)) {
-                    nulls.get_or_insert_with(|| column.array(selected)).clone()
-                } else {
-                    column.array(selected)
-                }
+            .map(|column| match column.as_ref() {
+                Decoded::Null(_) => nulls.get_or_insert_with(|| column.array(selected)).clone(),
+                _ => column.array(selected),
             })
             .collect();
         Ok(Some(

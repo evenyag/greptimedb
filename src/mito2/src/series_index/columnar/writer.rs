@@ -21,7 +21,6 @@ use datatypes::arrow::record_batch::RecordBatch;
 use mito_codec::row_converter::SparseOffsetsCache;
 use mito_codec::row_converter::sparse::{SparseLabelProjection, SparsePrimaryKeyView};
 use object_store::ObjectStore;
-use smallvec::SmallVec;
 use snafu::ResultExt;
 use store_api::metadata::RegionMetadataRef;
 use store_api::storage::FileId;
@@ -54,22 +53,6 @@ pub(super) fn measure(f: impl FnOnce(&mut [usize; 20])) {
 /// Bound decoded block size, allowing one oversized series on its own.
 const BLOCK_BYTE_BUDGET: usize = 8 * 1024 * 1024;
 
-#[derive(Default, PartialEq, Clone, Copy)]
-enum Policy {
-    #[default]
-    Full,
-    Active,
-    Sizing,
-    Pool,
-}
-impl Policy {
-    fn pooled(self) -> bool {
-        matches!(self, Self::Pool | Self::Full)
-    }
-    fn sparse(self) -> bool {
-        matches!(self, Self::Sizing | Self::Full)
-    }
-}
 #[derive(Default)]
 struct SeriesBlock {
     table_id: u32,
@@ -78,9 +61,6 @@ struct SeriesBlock {
     // Physical tag ordinal -> builder in this block. Builders can change
     // ordinals at the next block boundary, including across logical tables.
     slots: Vec<usize>,
-    by_id: Vec<Option<Box<DictionaryBuilder>>>,
-    stored: usize,
-    policy: Policy,
     active: Vec<usize>,
     builders: Vec<DictionaryBuilder>,
     // Decoded payload excluding the code vectors and null dictionary entries.
@@ -133,12 +113,6 @@ impl ColumnarWriter {
             "invalid columnar writer options",
         )?;
         let tags = tag_columns(&metadata);
-        let policy = match std::env::var("SP_MODE").unwrap_or_default().as_str() {
-            "active" => Policy::Active,
-            "sizing" => Policy::Sizing,
-            "pool" => Policy::Pool,
-            _ => Policy::Full,
-        };
         Ok(Self {
             options,
             prefix,
@@ -154,12 +128,6 @@ impl ColumnarWriter {
             projection: SparseLabelProjection::new(tags.iter().map(|(id, _)| *id)),
             block: SeriesBlock {
                 slots: vec![usize::MAX; tags.len()],
-                policy,
-                by_id: if policy.pooled() {
-                    Vec::new()
-                } else {
-                    (0..tags.len()).map(|_| None).collect()
-                },
                 ..Default::default()
             },
             tags,
@@ -195,87 +163,41 @@ impl ColumnarWriter {
 
         let view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
         let block = &mut self.block;
-        let pending = if block.policy.sparse() {
-            // Discover new ordinals before choosing a block. Borrow the framed
-            // values so a split needs neither a second parse nor a dictionary rollback.
-            let mut labels = SmallVec::<[_; 32]>::new();
-            let mut new_columns = 0;
-            self.projection
-                .visit(&view, |ordinal, label| {
-                    new_columns += usize::from(block.slots[ordinal] == usize::MAX);
-                    labels.push((ordinal, label));
-                    Ok(())
-                })
-                .context(DecodeSnafu)?;
-            // Each label can add at most one dictionary value. The key includes
-            // the string payload, even when the value turns out to be a repeat.
-            let bytes =
-                key.len() + size_of::<[u64; 2]>() + labels.len() * size_of::<Option<String>>();
-            let pending = if !block.counts.is_empty()
-                && (block.table_id != view.table_id()
-                    || block.counts.len() >= self.options.block_rows
-                    || block.projected_bytes(bytes, new_columns) > BLOCK_BYTE_BUDGET)
-            {
-                measure(|v| {
-                    v[if block.table_id != view.table_id() {
-                        1
-                    } else if block.counts.len() >= self.options.block_rows {
-                        2
-                    } else {
-                        3
-                    }] += 1
-                });
-                Some(block.encode(&self.tags, &self.options)?)
-            } else {
-                None
-            };
-            let row = block.tsids.len();
-            for (ordinal, label) in labels {
+        let bytes = key.len() + size_of::<[u64; 2]>();
+        let pending = if !block.counts.is_empty()
+            && (block.table_id != view.table_id()
+                || block.counts.len() >= self.options.block_rows
+                || block.exceeds_budget(bytes, &view, &mut self.projection)?)
+        {
+            measure(|v| {
+                v[if block.table_id != view.table_id() {
+                    1
+                } else if block.counts.len() >= self.options.block_rows {
+                    2
+                } else {
+                    3
+                }] += 1
+            });
+            Some(block.encode(&self.tags, &self.options)?)
+        } else {
+            None
+        };
+        let row = block.tsids.len();
+        let mut labels = 0;
+        self.projection
+            .visit(&view, |ordinal, label| {
+                labels += 1;
                 block
                     .column(ordinal)
                     .append_label(row, label, &mut self.buffer)
-                    .context(DecodeSnafu)?;
-            }
-            block.value_bytes += bytes;
-            pending
-        } else {
-            // Budget the decoded representation including null slots, regardless of
-            // how many values the dictionaries share.
-            let bytes =
-                key.len() + size_of::<[u64; 2]>() + self.tags.len() * size_of::<Option<String>>();
-            let pending = if !block.counts.is_empty()
-                && (block.table_id != view.table_id()
-                    || block.counts.len() >= self.options.block_rows
-                    || block.value_bytes.saturating_add(bytes) > BLOCK_BYTE_BUDGET)
-            {
-                measure(|v| {
-                    v[if block.table_id != view.table_id() {
-                        1
-                    } else if block.counts.len() >= self.options.block_rows {
-                        2
-                    } else {
-                        3
-                    }] += 1
-                });
-                Some(block.encode(&self.tags, &self.options)?)
-            } else {
-                None
-            };
-            let row = block.tsids.len();
-            self.projection
-                .visit(&view, |ordinal, label| {
-                    block
-                        .column(ordinal)
-                        .append_label(row, label, &mut self.buffer)
-                })
-                .context(DecodeSnafu)?;
-            block.value_bytes += bytes;
-            pending
-        };
+            })
+            .context(DecodeSnafu)?;
         block.table_id = view.table_id();
         block.tsids.push(view.tsid());
         block.counts.push(count);
-
+        // The encoded key covers the string payload. Each projected
+        // label can add at most one dictionary entry.
+        block.value_bytes += bytes + labels * size_of::<Option<String>>();
         self.last_key.clear();
         self.last_key.extend_from_slice(key);
         if let Some((block, chunks)) = pending {
@@ -527,6 +449,35 @@ impl FormatWriter for ColumnarWriter {
 }
 
 impl SeriesBlock {
+    fn exceeds_budget(
+        &self,
+        bytes: usize,
+        view: &SparsePrimaryKeyView<'_, '_>,
+        projection: &mut SparseLabelProjection,
+    ) -> Result<bool> {
+        // Each sparse label includes a four-byte column ID. If even the
+        // maximum number of new columns fits, append directly in one pass.
+        let labels = self.slots.len().min(bytes / size_of::<u32>());
+        let new_columns = labels.min(self.slots.len() - self.active.len());
+        let upper = bytes.saturating_add(labels.saturating_mul(size_of::<Option<String>>()));
+        if self.projected_bytes(upper, new_columns) <= BLOCK_BYTE_BUDGET {
+            return Ok(false);
+        }
+
+        // Near the limit, count the actual columns before mutating any
+        // dictionary. A late tag needs code space for the preceding rows.
+        let mut actual = bytes;
+        let mut new_columns = 0;
+        projection
+            .visit(view, |ordinal, _| {
+                actual += size_of::<Option<String>>();
+                new_columns += usize::from(self.slots[ordinal] == usize::MAX);
+                Ok(())
+            })
+            .context(DecodeSnafu)?;
+        Ok(self.projected_bytes(actual, new_columns) > BLOCK_BYTE_BUDGET)
+    }
+
     fn projected_bytes(&self, bytes: usize, new_columns: usize) -> usize {
         // Each physically present dictionary has one null entry and a u32
         // code for every row, including rows before its first occurrence.
@@ -543,15 +494,9 @@ impl SeriesBlock {
         if *slot == usize::MAX {
             *slot = self.active.len();
             self.active.push(ordinal);
-            if !self.policy.pooled() {
-                let col = self.by_id[ordinal].get_or_insert_with(Default::default);
-                self.stored -= col.capacity_bytes();
-            } else if *slot == self.builders.len() {
+            if *slot == self.builders.len() {
                 self.builders.push(DictionaryBuilder::default());
             }
-        }
-        if !self.policy.pooled() {
-            return self.by_id[ordinal].as_mut().unwrap();
         }
         &mut self.builders[*slot]
     }
@@ -603,20 +548,9 @@ impl SeriesBlock {
         // The descriptor requires strictly increasing ordinals. Input order
         // can differ, especially when a tag first appears late in the block.
         self.active.sort_unstable();
-        let mut ids: Box<dyn Iterator<Item = usize>> = if self.policy == Policy::Sizing {
-            Box::new(0..tags.len())
-        } else {
-            Box::new(self.active.iter().copied())
-        };
-        for index in &mut ids {
+        for &index in &self.active {
             let name = &tags[index].1;
-            let column = if self.policy.pooled() {
-                &self.builders[self.slots[index]]
-            } else if let Some(c) = &self.by_id[index] {
-                c.as_ref()
-            } else {
-                continue;
-            };
+            let column = &self.builders[self.slots[index]];
             let Some((min, max)) = column.bounds() else {
                 continue;
             };
@@ -642,7 +576,6 @@ impl SeriesBlock {
             tag_bounds.push((min, max));
             chunks.push(bytes);
         }
-        drop(ids);
         // Bounds are optional. Keep them only when the descriptor fits in a metadata page.
         let bounds_size: usize = tag_bounds
             .iter()
@@ -658,78 +591,27 @@ impl SeriesBlock {
         self.tsids.clear();
         self.counts.clear();
         self.value_bytes = 0;
-        if !self.policy.pooled() {
-            if self.policy == Policy::Sizing {
-                self.stored = 0;
-                for col in &mut self.by_id {
-                    if let Some(c) = col {
-                        let cap = c.capacity_bytes();
-                        if self.stored + cap > BLOCK_BYTE_BUDGET {
-                            *col = None;
-                        } else {
-                            self.stored += cap;
-                            c.clear();
-                        }
-                    }
-                }
-            }
-            for ordinal in self.active.drain(..) {
-                self.slots[ordinal] = usize::MAX;
-                if self.policy == Policy::Active {
-                    let col = &mut self.by_id[ordinal];
-                    let c = col.as_mut().unwrap();
-                    let cap = c.capacity_bytes();
-                    if self.stored + cap > BLOCK_BYTE_BUDGET {
-                        *col = None;
-                    } else {
-                        self.stored += cap;
-                        c.clear();
-                    }
-                }
-            }
-        } else {
-            // Keep at most this block's working set and drop unused builders
-            // after a transition to a narrower logical table.
-            self.builders.truncate(self.active.len());
-            for ordinal in self.active.drain(..) {
-                self.slots[ordinal] = usize::MAX;
-            }
-            let mut retained = 0;
-            self.builders.retain_mut(|column| {
-                let capacity = column.capacity_bytes();
-                if retained + capacity > BLOCK_BYTE_BUDGET {
-                    return false;
-                }
-                retained += capacity;
-                column.clear();
-                true
-            });
+        // Keep at most this block's working set and drop unused builders
+        // after a transition to a narrower logical table.
+        self.builders.truncate(self.active.len());
+        for ordinal in self.active.drain(..) {
+            self.slots[ordinal] = usize::MAX;
         }
+        let mut retained = 0;
+        self.builders.retain_mut(|column| {
+            let capacity = column.capacity_bytes();
+            if retained + capacity > BLOCK_BYTE_BUDGET {
+                return false;
+            }
+            retained += capacity;
+            column.clear();
+            true
+        });
         measure(|v| v[5] += start.elapsed().as_nanos() as usize);
         if *DETAIL {
             self.snapshot(true);
         }
         Ok((block, chunks))
-    }
-}
-impl SeriesBlock {
-    fn snapshot(&self, post: bool) {
-        let mut sums = [0usize; 5];
-        for col in self
-            .by_id
-            .iter()
-            .flatten()
-            .map(|c| c.as_ref())
-            .chain(self.builders.iter())
-        {
-            col.sample(&mut sums);
-        }
-        measure(|v| {
-            for (i, n) in sums.iter().enumerate() {
-                let k = 6 + i + 5 * usize::from(post);
-                v[k] = v[k].max(*n);
-            }
-        });
     }
 }
 
@@ -746,4 +628,18 @@ fn projected_bytes_charge_late_columns_for_the_whole_block() {
         after - before,
         2 * (101 * size_of::<u32>() + size_of::<Option<String>>())
     );
+}
+impl SeriesBlock {
+    fn snapshot(&self, post: bool) {
+        let mut sums = [0usize; 5];
+        for col in &self.builders {
+            col.sample(&mut sums);
+        }
+        measure(|v| {
+            for (i, n) in sums.iter().enumerate() {
+                let k = 6 + i + 5 * usize::from(post);
+                v[k] = v[k].max(*n);
+            }
+        });
+    }
 }

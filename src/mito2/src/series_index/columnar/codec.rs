@@ -327,12 +327,6 @@ pub(super) struct DictionaryBuilder {
     cache: Vec<(Vec<u8>, u32)>,
 }
 
-static CACHE_BYTES: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
-    std::env::var("SP_CACHE")
-        .ok()
-        .map(|s| s.parse().unwrap())
-        .unwrap_or(usize::MAX)
-});
 impl DictionaryBuilder {
     pub(super) fn sample(&self, sums: &mut [usize; 5]) {
         sums[0] += usize::from(self.present > 0);
@@ -369,15 +363,6 @@ impl DictionaryBuilder {
         label: SparseLabel<'_>,
         scratch: &mut Vec<u8>,
     ) -> mito_codec::error::Result<()> {
-        if *CACHE_BYTES == 0 {
-            if let Some(value) = label.decode(scratch)? {
-                if *super::writer::DETAIL {
-                    super::writer::measure(|v| v[17] += 1);
-                }
-                self.append(row, value);
-            }
-            return Ok(());
-        }
         let encoded = label.encoded();
         let mut slot = self.cache_slot(encoded);
         if let Some((bytes, code)) = self.cache.get(slot)
@@ -406,7 +391,6 @@ impl DictionaryBuilder {
                 if self.cache.len() == 1
                     && self.present >= Self::CACHE_SLOTS
                     && self.lookup.len() > 1
-                    && *CACHE_BYTES >= Self::CACHE_SLOTS * (size_of::<(Vec<u8>, u32)>() + 256)
                 {
                     if *super::writer::DETAIL {
                         super::writer::measure(|v| v[18] += 1);
