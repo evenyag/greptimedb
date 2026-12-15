@@ -1,6 +1,26 @@
 # Narthex sparse writer benchmark tracker
 
-**Complete · Keep the sparse writer as a separate follow-up to [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192).** With ten active tags per table out of 10,000, local-disk bulk wall time fell **90.8%**, from 16.08 s to 1.47 s. The original fixture regressed 4.1% on that measure. The dense series-only control regressed 6.6%. PR 2 remains at `fbfcde2ae`.
+**Ablation complete** · [Trimmed follow-up](https://github.com/evenyag/greptimedb/compare/fbfcde2ae...37ebdf930) · [Feature comparisons, interactions and raw trials](NARTHEX_SPARSE_ABLATION.md) · [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) remains separate.
+
+Keep block sizing based on active labels, builder reuse and iteration over active columns. Each cleared 10% on at least one relevant workload. Keep shared null arrays in a separate reader commit. [Remove the second key scan](https://github.com/evenyag/greptimedb/commit/37ebdf930). Its best disk bulk advantage was 1.6%. The simpler estimate can split early, increasing series bytes by 0.34% on replay and 50% in the 128-byte repeating-label stress case.
+
+| Wall time or memory | PR 2 | Simplified | Change |
+|---|---:|---:|---:|
+| Sparse series only | 14,690.7 ms | 455.4 ms | −96.9% |
+| Sparse streaming, disk | 15,622.9 ms | 812.1 ms | −94.8% |
+| Sparse flush after encoding, disk | 15,125.3 ms | 542.4 ms | −96.4% |
+| Sparse bulk including encoding, disk | 16,084.7 ms | 1,509.5 ms | −90.6% |
+| Original replay bulk, disk | 809.5 ms | 824.0 ms | +1.8% |
+| Dense series only | 36.8 ms | 38.8 ms | +5.5% |
+| Sparse retained builder capacity | 8,191.9 KiB | 44.8 KiB | −99.5% |
+| Sparse series-only peak RSS | 561.9 MiB | 456.6 MiB | −18.7% |
+| Sparse bulk process peak RSS, median | 1,122.8 MiB | 1,120.6 MiB | −0.2% |
+
+Medians use seven trials after two warmups. Series-only peak RSS comes from one fresh process per variant. Sparse uses ten active tags per table out of 10,000. The PR 2 baseline comes from the earlier sweep. The simplified result uses the `upper` setting in the ablation binary. The memory savings are concentrated in the series writer. Full bulk peak RSS barely moved. These are local writer tests, excluding live ingestion and network latency.
+
+## Before ablation · 96348cb11
+
+The remaining sections describe the original candidate with exact counting. The `final` rows in the SPARSE files refer to this earlier revision.
 
 [Implementation diff](https://github.com/evenyag/greptimedb/compare/fbfcde2ae...96348cb11) · [Reproduction and revisions](NARTHEX_SPARSE_REPLAY.md) · [Series results](SPARSE_RESULTS.csv) · [Raw counters](SPARSE_TRIALS.csv) · [Complete flush trials](SPARSE_FLUSH.csv)
 
