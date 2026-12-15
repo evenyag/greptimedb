@@ -14,14 +14,12 @@
 
 //! Streaming aggregation and owned OpenDAL outputs.
 
-use std::collections::HashMap;
-
 use async_trait::async_trait;
 use datatypes::arrow::array::{Array, BinaryArray, DictionaryArray};
 use datatypes::arrow::datatypes::UInt32Type;
 use datatypes::arrow::record_batch::RecordBatch;
 use mito_codec::row_converter::SparseOffsetsCache;
-use mito_codec::row_converter::sparse::SparsePrimaryKeyView;
+use mito_codec::row_converter::sparse::{SparseLabelProjection, SparsePrimaryKeyView};
 use object_store::ObjectStore;
 use snafu::ResultExt;
 use store_api::metadata::RegionMetadataRef;
@@ -36,7 +34,6 @@ use crate::series_index::columnar::metadata::{
 };
 use crate::series_index::columnar::{ColumnarSeriesFormat, Part, catalog, invalid, require};
 use crate::series_index::format::FormatWriter;
-use crate::series_index::identity::visit_series_labels;
 use crate::series_index::writer::{tag_columns, validate_metadata};
 use crate::series_index::{MetricSeriesId, ROW_COUNT_COLUMN, TSID_COLUMN};
 use crate::sst::file::{NarthexPartMeta, NarthexSeriesIndexMeta};
@@ -63,7 +60,7 @@ pub(crate) struct ColumnarWriter {
     tags: Vec<(u32, std::sync::Arc<str>)>,
     offsets: SparseOffsetsCache,
     buffer: Vec<u8>,
-    ordinals: HashMap<u32, usize>,
+    projection: SparseLabelProjection,
     last_key: Vec<u8>,
     block: SeriesBlock,
     leaves: Vec<Vec<Block>>,
@@ -112,11 +109,7 @@ impl ColumnarWriter {
                 committed: false,
                 upload: None,
             },
-            ordinals: tags
-                .iter()
-                .enumerate()
-                .map(|(i, (id, _))| (*id, i))
-                .collect(),
+            projection: SparseLabelProjection::new(tags.iter().map(|(id, _)| *id)),
             block: SeriesBlock {
                 columns: (0..tags.len()).map(|_| None).collect(),
                 ..Default::default()
@@ -152,7 +145,7 @@ impl ColumnarWriter {
             }
         }
 
-        let mut view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
+        let view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
         let block = &mut self.block;
         // Budget the decoded representation including null slots, regardless of
         // how many values the dictionaries share.
@@ -168,16 +161,13 @@ impl ColumnarWriter {
             None
         };
         let row = block.tsids.len();
-        visit_series_labels(
-            &mut view,
-            &self.ordinals,
-            &mut self.buffer,
-            |ordinal, value| {
+        self.projection
+            .visit(&view, |ordinal, label| {
                 block.columns[ordinal]
                     .get_or_insert_with(Default::default)
-                    .append(row, value);
-            },
-        )?;
+                    .append_label(row, label, &mut self.buffer)
+            })
+            .context(DecodeSnafu)?;
         block.table_id = view.table_id();
         block.tsids.push(view.tsid());
         block.counts.push(count);
