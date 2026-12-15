@@ -4,15 +4,38 @@
 
 | Review | Change | Branch | Status |
 |---|---|---|---|
-| [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) | Build dictionaries while traversing sparse labels | [narthex-series-builder](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-builder) | Draft |
+| [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) | Build dictionaries while traversing sparse labels | [996aa7794](https://github.com/GreptimeTeam/greptimedb/commit/996aa77945a804dfb857ad6beec828820ef327fc) | Merged |
 | [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) | Reuse validated label positions and dictionary codes | [narthex-series-cache](https://github.com/evenyag/greptimedb/tree/perf/narthex-series-cache) | Draft |
 | PR 3 | Use existing IPC pages for short series and share key buffers | [narthex-bulk-ipc](https://github.com/evenyag/greptimedb/tree/perf/narthex-bulk-ipc) | Separate review |
 
-**Decision** · Review PR 1 and PR 2 in order. Together they cut disk flush of a pre-encoded part from **2,099 to 294 ms** (86.0%). PR 2 targets upstream main and includes PR 1. Use the [incremental diff](https://github.com/evenyag/greptimedb/compare/perf/narthex-series-builder...perf/narthex-series-cache) for the second review.
+**PR 2 is ready for a separate review.** [Its diff](https://github.com/GreptimeTeam/greptimedb/pull/11192/files) now contains only the cache and projection changes with their tests. The cache starts with one slot, delays growth until at least 64 non-null occurrences and recomputes the insertion slot after growth.
 
 PR 3 cuts complete disk writer time another 36.7%, but flush of an already encoded part takes 3.6% longer. Keep it separate. Preparing series blocks during compaction cuts the remaining flush time by 74.6% with a 3.1% total improvement. It remains an [experiment](https://github.com/evenyag/greptimedb/tree/perf/narthex-prepared-series).
 
-## Complete writer
+## PR 2 after the PR 1 merge
+
+Compared `main` at `2fdf575f4` with `fbfcde2ae` using the same release writer harness and 1M-row fixture. Seven measured trials per case followed two warmups on an 8-vCPU AMD EPYC 7T83. Negative reductions mean a slowdown.
+
+| Path | Sink | Main ms | PR 2 ms | Wall reduction | Peak RSS MiB, main → PR 2 |
+|---|---|---:|---:|---:|---:|
+| Streaming | Memory | 868.3 | 459.7 | 47.1% | 567 → 403 |
+| Bulk encoding | Memory | 523.2 | 568.2 | -8.6% | — |
+| Bulk flush alone | Memory | 651.3 | 231.7 | 64.4% | — |
+| Bulk total | Memory | 1,174.5 | 801.1 | 31.8% | 759 → 646 |
+| Streaming | Local disk | 934.6 | 518.1 | 44.6% | 535 → 601 |
+| Bulk encoding | Local disk | 547.4 | 553.6 | -1.1% | — |
+| Bulk flush alone | Local disk | 712.4 | 298.7 | 58.1% | — |
+| Bulk total | Local disk | 1,261.2 | 852.3 | 32.4% | 760 → 829 |
+
+Bulk stage medians are independent. The process RSS measurements cover complete cases only. Disk runs showed higher peak RSS, and memory runs showed lower peak RSS. Sample and series file sizes matched across revisions for each path.
+
+The old reader verified both outputs. The release library suites passed 3,266 mito2 and 72 mito-codec tests. Formatting and targeted Clippy passed. The dependency check flagged the existing redundant ignore in common-query.
+
+## Original stack measurements
+
+The following comparisons preserve the pre-merge revisions and their matched baselines.
+
+### Complete writer
 
 Median wall milliseconds. Both paths include the samples and series files. Bulk starts with sorted rows and includes memtable encoding. Each percentage compares to the previous row. These runs use a common harness that holds the encoded part until after the timer stops. The original experiment log used separate runs that included releasing the part.
 

@@ -1,6 +1,6 @@
 # Narthex flush performance
 
-**[Review results, PR links and flush-only measurements](NARTHEX_FLUSH_REVIEW.md)** · [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) and [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) are open as drafts. PR 3 and earlier index preparation remain separate.
+**[Review results, PR links and flush-only measurements](NARTHEX_FLUSH_REVIEW.md)** · [PR 1](https://github.com/GreptimeTeam/greptimedb/pull/11191) merged. [PR 2](https://github.com/GreptimeTeam/greptimedb/pull/11192) is a standalone draft against main. The updated disk benchmark shows a 58.1% reduction in encoded-part flush time. PR 3 and earlier index preparation remain separate.
 
 **[Sustained ingestion results](NARTHEX_INGESTION.md)** · Six 100M-sample o11ybench runs completed. Defaults produced no encoded parts. At an eight-part threshold, early preparation cut encoded-part flush time by 80.8% and aggregate data flush time by 3.1%. Ingestion took 0.58% longer and p95 rose 2.87%. Keep preparation experimental and retain the default threshold.
 
