@@ -1046,10 +1046,18 @@ impl ProjectedBlock {
             self.position += 1;
         }
         let selected = &self.selected[start..self.position];
+        let mut nulls = None;
+        let share = std::env::var_os("SP_SHARE").is_some();
         let arrays = self
             .columns
             .iter()
-            .map(|column| column.array(selected))
+            .map(|column| {
+                if share && matches!(column.as_ref(), Decoded::Null(_)) {
+                    nulls.get_or_insert_with(|| column.array(selected)).clone()
+                } else {
+                    column.array(selected)
+                }
+            })
             .collect();
         Ok(Some(
             RecordBatch::try_new_with_options(
