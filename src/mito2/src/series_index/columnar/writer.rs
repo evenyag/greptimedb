@@ -21,7 +21,6 @@ use datatypes::arrow::record_batch::RecordBatch;
 use mito_codec::row_converter::SparseOffsetsCache;
 use mito_codec::row_converter::sparse::{SparseLabelProjection, SparsePrimaryKeyView};
 use object_store::ObjectStore;
-use smallvec::SmallVec;
 use snafu::ResultExt;
 use store_api::metadata::RegionMetadataRef;
 use store_api::storage::FileId;
@@ -152,40 +151,32 @@ impl ColumnarWriter {
 
         let view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
         let block = &mut self.block;
-        // Discover new ordinals before choosing a block. Borrow the framed
-        // values so a split needs neither a second parse nor a dictionary rollback.
-        let mut labels = SmallVec::<[_; 32]>::new();
-        let mut new_columns = 0;
-        self.projection
-            .visit(&view, |ordinal, label| {
-                new_columns += usize::from(block.slots[ordinal] == usize::MAX);
-                labels.push((ordinal, label));
-                Ok(())
-            })
-            .context(DecodeSnafu)?;
-        // Each label can add at most one dictionary value. The key includes
-        // the string payload, even when the value turns out to be a repeat.
-        let bytes = key.len() + size_of::<[u64; 2]>() + labels.len() * size_of::<Option<String>>();
+        let bytes = key.len() + size_of::<[u64; 2]>();
         let pending = if !block.counts.is_empty()
             && (block.table_id != view.table_id()
                 || block.counts.len() >= self.options.block_rows
-                || block.projected_bytes(bytes, new_columns) > BLOCK_BYTE_BUDGET)
+                || block.exceeds_budget(bytes, &view, &mut self.projection)?)
         {
             Some(block.encode(&self.tags, &self.options)?)
         } else {
             None
         };
         let row = block.tsids.len();
-        for (ordinal, label) in labels {
-            block
-                .column(ordinal)
-                .append_label(row, label, &mut self.buffer)
-                .context(DecodeSnafu)?;
-        }
+        let mut labels = 0;
+        self.projection
+            .visit(&view, |ordinal, label| {
+                labels += 1;
+                block
+                    .column(ordinal)
+                    .append_label(row, label, &mut self.buffer)
+            })
+            .context(DecodeSnafu)?;
         block.table_id = view.table_id();
         block.tsids.push(view.tsid());
         block.counts.push(count);
-        block.value_bytes += bytes;
+        // The encoded key covers the string payload. Each projected
+        // label can add at most one dictionary entry.
+        block.value_bytes += bytes + labels * size_of::<Option<String>>();
         self.last_key.clear();
         self.last_key.extend_from_slice(key);
         if let Some((block, chunks)) = pending {
@@ -437,6 +428,35 @@ impl FormatWriter for ColumnarWriter {
 }
 
 impl SeriesBlock {
+    fn exceeds_budget(
+        &self,
+        bytes: usize,
+        view: &SparsePrimaryKeyView<'_, '_>,
+        projection: &mut SparseLabelProjection,
+    ) -> Result<bool> {
+        // Each sparse label includes a four-byte column ID. If even the
+        // maximum number of new columns fits, append directly in one pass.
+        let labels = self.slots.len().min(bytes / size_of::<u32>());
+        let new_columns = labels.min(self.slots.len() - self.active.len());
+        let upper = bytes.saturating_add(labels.saturating_mul(size_of::<Option<String>>()));
+        if self.projected_bytes(upper, new_columns) <= BLOCK_BYTE_BUDGET {
+            return Ok(false);
+        }
+
+        // Near the limit, count the actual columns before mutating any
+        // dictionary. A late tag needs code space for the preceding rows.
+        let mut actual = bytes;
+        let mut new_columns = 0;
+        projection
+            .visit(view, |ordinal, _| {
+                actual += size_of::<Option<String>>();
+                new_columns += usize::from(self.slots[ordinal] == usize::MAX);
+                Ok(())
+            })
+            .context(DecodeSnafu)?;
+        Ok(self.projected_bytes(actual, new_columns) > BLOCK_BYTE_BUDGET)
+    }
+
     fn projected_bytes(&self, bytes: usize, new_columns: usize) -> usize {
         // Each physically present dictionary has one null entry and a u32
         // code for every row, including rows before its first occurrence.
