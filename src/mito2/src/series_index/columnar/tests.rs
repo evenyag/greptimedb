@@ -2136,3 +2136,28 @@ async fn oversized_series_stays_in_its_own_block() {
         [1, 1, 1]
     );
 }
+
+#[tokio::test]
+async fn missing_tags_share_one_null_array_per_batch() {
+    let obj = store();
+    let meta = metadata();
+    let format = ColumnarSeriesFormat::default();
+    let keys = [
+        new_sparse_primary_key(&[], &meta, 1, 1),
+        new_sparse_primary_key(&[], &meta, 1, 2),
+        new_sparse_primary_key(&[""], &meta, 2, 1),
+    ];
+    let handle = build(&format, &obj, &[batch(&keys, false, 0)]).await;
+    let reader = format.reader(obj, handle).await.unwrap();
+    let batches = reader
+        .read(request(&["tag_0", "tag_1"]))
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(batches.len(), 2);
+    assert!(Arc::ptr_eq(batches[0].column(0), batches[0].column(1)));
+    assert_eq!(batches[0].column(0).null_count(), 2);
+    assert_eq!(batches[1].column(0).null_count(), 0);
+    assert_eq!(batches[1].column(1).null_count(), 1);
+}
