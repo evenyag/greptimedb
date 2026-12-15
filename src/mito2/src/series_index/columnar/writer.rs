@@ -21,6 +21,7 @@ use datatypes::arrow::record_batch::RecordBatch;
 use mito_codec::row_converter::SparseOffsetsCache;
 use mito_codec::row_converter::sparse::{SparseLabelProjection, SparsePrimaryKeyView};
 use object_store::ObjectStore;
+use smallvec::SmallVec;
 use snafu::ResultExt;
 use store_api::metadata::RegionMetadataRef;
 use store_api::storage::FileId;
@@ -51,7 +52,8 @@ struct SeriesBlock {
     slots: Vec<usize>,
     active: Vec<usize>,
     builders: Vec<DictionaryBuilder>,
-    decoded_bytes: usize,
+    // Decoded payload excluding the code vectors and null dictionary entries.
+    value_bytes: usize,
 }
 
 pub(crate) struct ColumnarWriter {
@@ -150,31 +152,40 @@ impl ColumnarWriter {
 
         let view = SparsePrimaryKeyView::new(key, &mut self.offsets).context(DecodeSnafu)?;
         let block = &mut self.block;
-        // Budget the decoded representation including null slots, regardless of
-        // how many values the dictionaries share.
-        let bytes =
-            key.len() + size_of::<[u64; 2]>() + self.tags.len() * size_of::<Option<String>>();
+        // Discover new ordinals before choosing a block. Borrow the framed
+        // values so a split needs neither a second parse nor a dictionary rollback.
+        let mut labels = SmallVec::<[_; 32]>::new();
+        let mut new_columns = 0;
+        self.projection
+            .visit(&view, |ordinal, label| {
+                new_columns += usize::from(block.slots[ordinal] == usize::MAX);
+                labels.push((ordinal, label));
+                Ok(())
+            })
+            .context(DecodeSnafu)?;
+        // Each label can add at most one dictionary value. The key includes
+        // the string payload, even when the value turns out to be a repeat.
+        let bytes = key.len() + size_of::<[u64; 2]>() + labels.len() * size_of::<Option<String>>();
         let pending = if !block.counts.is_empty()
             && (block.table_id != view.table_id()
                 || block.counts.len() >= self.options.block_rows
-                || block.decoded_bytes.saturating_add(bytes) > BLOCK_BYTE_BUDGET)
+                || block.projected_bytes(bytes, new_columns) > BLOCK_BYTE_BUDGET)
         {
             Some(block.encode(&self.tags, &self.options)?)
         } else {
             None
         };
         let row = block.tsids.len();
-        self.projection
-            .visit(&view, |ordinal, label| {
-                block
-                    .column(ordinal)
-                    .append_label(row, label, &mut self.buffer)
-            })
-            .context(DecodeSnafu)?;
+        for (ordinal, label) in labels {
+            block
+                .column(ordinal)
+                .append_label(row, label, &mut self.buffer)
+                .context(DecodeSnafu)?;
+        }
         block.table_id = view.table_id();
         block.tsids.push(view.tsid());
         block.counts.push(count);
-        block.decoded_bytes += bytes;
+        block.value_bytes += bytes;
         self.last_key.clear();
         self.last_key.extend_from_slice(key);
         if let Some((block, chunks)) = pending {
@@ -426,6 +437,17 @@ impl FormatWriter for ColumnarWriter {
 }
 
 impl SeriesBlock {
+    fn projected_bytes(&self, bytes: usize, new_columns: usize) -> usize {
+        // Each physically present dictionary has one null entry and a u32
+        // code for every row, including rows before its first occurrence.
+        let codes = (self.counts.len() + 1).saturating_mul(size_of::<u32>());
+        let per_column = codes.saturating_add(size_of::<Option<String>>());
+        let columns = self.active.len() + new_columns;
+        self.value_bytes
+            .saturating_add(bytes)
+            .saturating_add(columns.saturating_mul(per_column))
+    }
+
     fn column(&mut self, ordinal: usize) -> &mut DictionaryBuilder {
         let slot = &mut self.slots[ordinal];
         if *slot == usize::MAX {
@@ -520,7 +542,7 @@ impl SeriesBlock {
         }
         self.tsids.clear();
         self.counts.clear();
-        self.decoded_bytes = 0;
+        self.value_bytes = 0;
         // Keep at most this block's working set and drop unused builders
         // after a transition to a narrower logical table.
         self.builders.truncate(self.active.len());
