@@ -82,3 +82,15 @@ One writer, one logical table, 100,000 series, ten 12-byte tags cycling through 
 The 8 MiB estimate causes every split in this sweep. At 10,000 physical tags, the blocks never reach the 64-value cache promotion threshold. In the separate warm-then-narrow case the writer retains 595 builders for a final working set of five.
 
 [Case summaries](SPARSE_RESULTS.csv) · [Raw timing and allocation trials](SPARSE_TRIALS.csv)
+
+## Baseline table turnover
+
+One million series across 1,000 logical tables. Each has 10 of 10,000 tags. All three cases produced 30,000 blocks and zero cache hits. Builder counts at cleanup include previously visited tags. Capacity excludes allocator overhead, boxes and hash table control bytes.
+
+| Overlap | Median ms | Encoding ms | Cleanup ms | Builders after cleanup | Retained KiB |
+|---|---:|---:|---:|---:|---:|
+| Identical | 11,424 | 2,762 | 213 | 10 | 13 |
+| Half shared | 13,342 | 3,040 | 1,868 | 5,005 | 6,354 |
+| Disjoint | 14,691 | 3,184 | 2,876 | 6,453 | 8,192 |
+
+On local disk, the disjoint case took 15,623 ms streaming and 16,085 ms bulk including 959 ms encoding. Of the 15,125 ms spent flushing the encoded bulk part, 15,102 ms went to the series file. The reader verified all one million exact keys and ten million labels. [Complete writer trials](SPARSE_FLUSH.csv).
