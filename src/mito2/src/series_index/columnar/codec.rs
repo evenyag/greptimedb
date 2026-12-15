@@ -328,6 +328,13 @@ pub(super) struct DictionaryBuilder {
 }
 
 impl DictionaryBuilder {
+    pub(super) fn sample(&self, sums: &mut [usize; 5]) {
+        sums[0] += usize::from(self.present > 0);
+        sums[1] += 1;
+        sums[2] += self.cache.capacity();
+        sums[3] += self.cache.iter().map(|x| x.0.capacity()).sum::<usize>();
+        sums[4] += self.capacity_bytes();
+    }
     const CACHE_SLOTS: usize = 64;
 
     fn cache_slot(&self, encoded: &[u8]) -> usize {
@@ -361,8 +368,17 @@ impl DictionaryBuilder {
         if let Some((bytes, code)) = self.cache.get(slot)
             && encoded == bytes
         {
+            if *super::writer::DETAIL {
+                super::writer::measure(|v| {
+                    v[16] += 1;
+                    v[19] += usize::from(self.cache.len() > 1);
+                });
+            }
             self.push_code(row, *code);
         } else if let Some(value) = label.decode(scratch)? {
+            if *super::writer::DETAIL {
+                super::writer::measure(|v| v[17] += 1);
+            }
             let code = self.append(row, value);
             // Bound the additional memory per column even for very large labels.
             if encoded.len() <= 256 {
@@ -376,6 +392,9 @@ impl DictionaryBuilder {
                     && self.present >= Self::CACHE_SLOTS
                     && self.lookup.len() > 1
                 {
+                    if *super::writer::DETAIL {
+                        super::writer::measure(|v| v[18] += 1);
+                    }
                     self.cache.resize_with(Self::CACHE_SLOTS, Default::default);
                     slot = self.cache_slot(encoded);
                 }

@@ -23,7 +23,7 @@ pub(crate) use metadata::{
 };
 pub(crate) mod reader;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 pub(crate) mod writer;
 
 use std::sync::Arc;

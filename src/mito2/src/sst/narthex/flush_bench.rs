@@ -171,12 +171,61 @@ async fn verify_series(store: ObjectStore, dir: &str, file: FileMeta, batches: &
         }
     }
     assert_eq!(remaining, 0);
-    assert_eq!(series, SERIES);
+    assert_eq!(series, series_count());
     println!("Verified {series} exact series with {labels} labels");
     assert!(index.try_next().await.unwrap().is_none());
 }
 
+fn series_count() -> u64 {
+    if env::var_os("SP_CASE").is_some() {
+        ROWS as u64
+    } else {
+        SERIES
+    }
+}
 async fn fixture() -> Fixture {
+    if env::var_os("SP_CASE").is_some() {
+        let (metadata, keys) = crate::series_index::columnar::tests::sparse_input();
+        assert_eq!(keys.len(), ROWS);
+        let schema = to_flat_sst_arrow_schema(
+            &metadata,
+            &FlatSchemaOptions::from_encoding(metadata.primary_key_encoding),
+        );
+        let mut batches = Vec::new();
+        for chunk in keys.chunks(8192) {
+            let mut b = BinaryDictionaryBuilder::<UInt32Type>::new();
+            for key in chunk {
+                b.append(key).unwrap();
+            }
+            let n = chunk.len();
+            batches.push(
+                RecordBatch::try_new(
+                    schema.clone(),
+                    vec![
+                        Arc::new(Float64Array::from(vec![1.; n])),
+                        Arc::new(TimestampMillisecondArray::from(vec![1000; n])),
+                        Arc::new(b.finish()),
+                        Arc::new(UInt64Array::from(vec![1; n])),
+                        Arc::new(UInt8Array::from(vec![api::v1::OpType::Put as u8; n])),
+                    ],
+                )
+                .unwrap(),
+            );
+        }
+        let ts = common_time::Timestamp::new_millisecond(1000);
+        let file = FileMeta {
+            region_id: metadata.region_id,
+            file_id: FileId::random(),
+            sequence: std::num::NonZeroU64::new(1),
+            time_range: (ts, ts),
+            ..Default::default()
+        };
+        return Fixture {
+            metadata,
+            file,
+            batches,
+        };
+    }
     let root = PathBuf::from(env::var_os("FLUSH_FIXTURE").unwrap()).join("current");
     let json = |name: &str| {
         serde_json::from_slice::<Value>(&std::fs::read(root.join(name)).unwrap()).unwrap()
@@ -514,7 +563,7 @@ impl Fixture {
             }
             assert_eq!(count, self.batches.len());
         } else {
-            assert_eq!(info.num_series, SERIES);
+            assert_eq!(info.num_series, series_count());
             let file = FileMeta {
                 region_id: region,
                 file_id: info.file_id,

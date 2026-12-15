@@ -2037,3 +2037,174 @@ fn sparse_columns_delay_cache_growth_and_hit_the_promoting_value() {
         }
     }
 }
+
+pub(crate) fn sparse_input() -> (RegionMetadataRef, Vec<Vec<u8>>) {
+    use mito_codec::row_converter::SparsePrimaryKeyCodec;
+
+    use store_api::metadata::RegionMetadataBuilder;
+    let case = std::env::var("SP_CASE").unwrap();
+    let f = case.split(',').collect::<Vec<_>>();
+    let arg = |i: usize| f[i].parse::<usize>().unwrap();
+    let (width, tables, rows, labels) = (arg(0), arg(1), arg(2), arg(3));
+    let base = metadata();
+    let mut builder = RegionMetadataBuilder::new(base.region_id);
+    for c in &base.column_metadatas {
+        let mut c = c.clone();
+        if c.column_id < 2 {
+            c.column_schema.name = format!("tag_{:05}", c.column_id);
+        }
+        if c.column_id == 2 {
+            c.column_schema = datatypes::schema::ColumnSchema::new(
+                "greptime_value",
+                datatypes::prelude::ConcreteDataType::float64_datatype(),
+                true,
+            );
+        }
+        if c.column_id == 3 {
+            c.column_schema.name = "greptime_timestamp".to_string();
+        }
+        builder.push_column_metadata(c);
+    }
+    let mut pk = base.primary_key.clone();
+    for i in 2..width {
+        let mut c = base.column_by_id(0).unwrap().clone();
+        c.column_id = (i + 2) as u32;
+        c.column_schema.name = format!("tag_{i:05}");
+        pk.push(c.column_id);
+        builder.push_column_metadata(c);
+    }
+    builder
+        .primary_key(pk.clone())
+        .primary_key_encoding(PrimaryKeyEncoding::Sparse);
+    let meta = Arc::new(builder.build().unwrap());
+    let codec = SparsePrimaryKeyCodec::schemaless();
+    let mut keys = Vec::new();
+    for t in 0..tables {
+        for r in 0..rows {
+            let n = if t > 0 && f[4].starts_with("warm") {
+                5
+            } else {
+                labels
+            };
+            let mut key = Vec::new();
+            codec
+                .encode_internal(1 + t as u32, r as u64, &mut key)
+                .unwrap();
+            for j in 0..n {
+                let k = match f[4] {
+                    "disjoint" => t * n + j,
+                    "half" if j >= n / 2 => t * (n / 2) + j,
+                    "warmdrop" if t > 0 => labels + (t - 1) * n + j,
+                    "rotate" => (r * n + j) % width,
+                    "late" if r % 1024 == 1023 => width - n + j,
+                    _ => j,
+                };
+                let v = match f[5] {
+                    "constant" => 0,
+                    "unique" => t * rows + r,
+                    "alternating" => r % 2,
+                    _ => r % 16,
+                };
+                let value = format!("{:012x}", (v * 65537 + j) ^ 42);
+                codec
+                    .encode_raw_tag_value([(pk[k + 2], value.as_bytes())].into_iter(), &mut key)
+                    .unwrap();
+            }
+            keys.push(key);
+        }
+    }
+    (meta, keys)
+}
+// SP_CASE=width,tables,rows_per_table,labels,layout,values
+#[tokio::test]
+#[ignore]
+async fn bench_sparse_writer() {
+    use std::time::Instant;
+    let case = std::env::var("SP_CASE").unwrap();
+    let (meta, keys) = sparse_input();
+    let width = meta.primary_key.len() - 2;
+    let rss = || {
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap()
+            .lines()
+            .find(|l| l.starts_with("VmHWM:"))
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+    };
+    let reset = || std::fs::write("/proc/self/clear_refs", "5").unwrap();
+    let fmt = ColumnarSeriesFormat::default();
+    let dir = region_dir();
+    let runs = std::env::var("SP_RUNS")
+        .unwrap_or("1".into())
+        .parse::<usize>()
+        .unwrap();
+    for i in 0..runs {
+        let obj = store();
+        let file = entry();
+        reset();
+        let initial = rss();
+        super::writer::SP.with(|s| s.set(Default::default()));
+        let start = Instant::now();
+        let mut w = fmt
+            .narthex_writer(meta.clone(), obj.clone(), file.file_id, &dir)
+            .unwrap();
+        for key in &keys {
+            w.append_key(key, 1).await.unwrap();
+        }
+        let output = w.finish().await.unwrap();
+        let ms = start.elapsed().as_secs_f64() * 1000.;
+        let peak = rss();
+        let size = output.0;
+        let stats = super::writer::SP.with(|s| s.get());
+        let mut read = [0.; 2];
+        let mut rpeak = [0; 2];
+        if std::env::var_os("SP_READ").is_some() {
+            let handle = finished_file(file, output);
+            let reader = super::reader::ColumnarReader::open(obj, handle, &dir)
+                .await
+                .unwrap();
+            if i == 0 {
+                let mut stream = reader.read_full_keys();
+                for key in &keys {
+                    let (actual, count) = stream.try_next().await.unwrap().unwrap();
+                    assert_eq!(actual.bytes(), key);
+                    assert_eq!(count, 1);
+                }
+                assert!(stream.try_next().await.unwrap().is_none());
+            }
+            for (p, n) in [1, width].into_iter().enumerate() {
+                let req = SeriesReadRequest {
+                    projection: (0..n).map(|j| format!("tag_{j:05}")).collect(),
+                    ..Default::default()
+                };
+                reset();
+                let start = Instant::now();
+                let mut stream = reader.read(req).unwrap();
+                let mut count = 0;
+                while let Some(b) = stream.try_next().await.unwrap() {
+                    count += b.num_rows();
+                    assert_eq!(b.num_columns(), n);
+                }
+                assert_eq!(count, keys.len());
+                read[p] = start.elapsed().as_secs_f64() * 1000.;
+                rpeak[p] = rss();
+            }
+        }
+        println!(
+            "SP {case} {i} {ms:.4} {size} {initial} {peak} {:.4} {:.4} {} {} {}",
+            read[0],
+            read[1],
+            rpeak[0],
+            rpeak[1],
+            stats
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+}

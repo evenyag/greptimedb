@@ -38,6 +38,18 @@ use crate::series_index::writer::{tag_columns, validate_metadata};
 use crate::series_index::{MetricSeriesId, ROW_COUNT_COLUMN, TSID_COLUMN};
 use crate::sst::file::{NarthexPartMeta, NarthexSeriesIndexMeta};
 
+thread_local! {
+    pub(super) static SP: std::cell::Cell<[usize; 20]> = const { std::cell::Cell::new([0;20]) };
+}
+pub(super) static DETAIL: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("SP_STATS").is_some());
+pub(super) fn measure(f: impl FnOnce(&mut [usize; 20])) {
+    SP.with(|s| {
+        let mut v = s.get();
+        f(&mut v);
+        s.set(v)
+    })
+}
 /// Bound decoded block size, allowing one oversized series on its own.
 const BLOCK_BYTE_BUDGET: usize = 8 * 1024 * 1024;
 
@@ -156,6 +168,15 @@ impl ColumnarWriter {
                 || block.counts.len() >= self.options.block_rows
                 || block.decoded_bytes.saturating_add(bytes) > BLOCK_BYTE_BUDGET)
         {
+            measure(|v| {
+                v[if block.table_id != view.table_id() {
+                    1
+                } else if block.counts.len() >= self.options.block_rows {
+                    2
+                } else {
+                    3
+                }] += 1
+            });
             Some(block.encode(&self.tags, &self.options)?)
         } else {
             None
@@ -428,6 +449,11 @@ impl SeriesBlock {
         tags: &[(u32, std::sync::Arc<str>)],
         options: &ColumnarSeriesFormat,
     ) -> Result<(Block, Vec<Vec<u8>>)> {
+        measure(|v| v[0] += 1);
+        if *DETAIL {
+            self.snapshot(false);
+        }
+        let start = std::time::Instant::now();
         let mut block = Block {
             table_id: self.table_id,
             first: *self
@@ -501,6 +527,8 @@ impl SeriesBlock {
                 column.bounds = Some((min.to_owned(), max.to_owned()));
             }
         }
+        measure(|v| v[4] += start.elapsed().as_nanos() as usize);
+        let start = std::time::Instant::now();
         self.tsids.clear();
         self.counts.clear();
         self.decoded_bytes = 0;
@@ -517,6 +545,25 @@ impl SeriesBlock {
                 }
             }
         }
+        measure(|v| v[5] += start.elapsed().as_nanos() as usize);
+        if *DETAIL {
+            self.snapshot(true);
+        }
         Ok((block, chunks))
+    }
+}
+
+impl SeriesBlock {
+    fn snapshot(&self, post: bool) {
+        let mut sums = [0usize; 5];
+        for col in self.columns.iter().flatten() {
+            col.sample(&mut sums);
+        }
+        measure(|v| {
+            for (i, n) in sums.iter().enumerate() {
+                let k = 6 + i + 5 * usize::from(post);
+                v[k] = v[k].max(*n);
+            }
+        });
     }
 }
