@@ -1,6 +1,6 @@
 # Narthex sparse writer benchmark tracker
 
-**Open · Baseline measurements pending**
+**In progress** · The [generator and counters](https://github.com/evenyag/greptimedb/commit/31b84033d) are on the benchmark branch. Building the release baseline. Timing and allocation scans run separately. The PR 2 branch stays unchanged.
 
 When each logical table uses 10 tags out of 10,000, how much flush time and
 memory depend on the physical schema width? Find out whether retaining dictionary
