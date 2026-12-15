@@ -167,7 +167,7 @@ impl ColumnarWriter {
         let pending = if !block.counts.is_empty()
             && (block.table_id != view.table_id()
                 || block.counts.len() >= self.options.block_rows
-                || block.exceeds_budget(bytes, &view, &mut self.projection)?)
+                || block.projected_bytes(bytes) > BLOCK_BYTE_BUDGET)
         {
             measure(|v| {
                 v[if block.table_id != view.table_id() {
@@ -449,43 +449,18 @@ impl FormatWriter for ColumnarWriter {
 }
 
 impl SeriesBlock {
-    fn exceeds_budget(
-        &self,
-        bytes: usize,
-        view: &SparsePrimaryKeyView<'_, '_>,
-        projection: &mut SparseLabelProjection,
-    ) -> Result<bool> {
-        // Each sparse label includes a four-byte column ID. If even the
-        // maximum number of new columns fits, append directly in one pass.
+    fn projected_bytes(&self, bytes: usize) -> usize {
+        // Each label needs at least a u32 column ID. Assume every possible
+        // label is new to decide whether to split without a second key scan.
         let labels = self.slots.len().min(bytes / size_of::<u32>());
-        let new_columns = labels.min(self.slots.len() - self.active.len());
-        let upper = bytes.saturating_add(labels.saturating_mul(size_of::<Option<String>>()));
-        if self.projected_bytes(upper, new_columns) <= BLOCK_BYTE_BUDGET {
-            return Ok(false);
-        }
-
-        // Near the limit, count the actual columns before mutating any
-        // dictionary. A late tag needs code space for the preceding rows.
-        let mut actual = bytes;
-        let mut new_columns = 0;
-        projection
-            .visit(view, |ordinal, _| {
-                actual += size_of::<Option<String>>();
-                new_columns += usize::from(self.slots[ordinal] == usize::MAX);
-                Ok(())
-            })
-            .context(DecodeSnafu)?;
-        Ok(self.projected_bytes(actual, new_columns) > BLOCK_BYTE_BUDGET)
-    }
-
-    fn projected_bytes(&self, bytes: usize, new_columns: usize) -> usize {
-        // Each physically present dictionary has one null entry and a u32
-        // code for every row, including rows before its first occurrence.
+        let columns = self.slots.len().min(self.active.len() + labels);
+        // A new dictionary needs a null entry and a code for every row,
+        // including all rows before the first occurrence of this tag.
         let codes = (self.counts.len() + 1).saturating_mul(size_of::<u32>());
         let per_column = codes.saturating_add(size_of::<Option<String>>());
-        let columns = self.active.len() + new_columns;
         self.value_bytes
             .saturating_add(bytes)
+            .saturating_add(labels.saturating_mul(size_of::<Option<String>>()))
             .saturating_add(columns.saturating_mul(per_column))
     }
 
@@ -618,16 +593,15 @@ impl SeriesBlock {
 #[test]
 fn projected_bytes_charge_late_columns_for_the_whole_block() {
     let block = SeriesBlock {
+        slots: vec![usize::MAX; 2],
         counts: vec![1; 100],
         value_bytes: 4096,
         ..Default::default()
     };
-    let before = block.projected_bytes(30, 0);
-    let after = block.projected_bytes(30, 2);
-    assert_eq!(
-        after - before,
-        2 * (101 * size_of::<u32>() + size_of::<Option<String>>())
-    );
+    let entries = 2 * size_of::<Option<String>>();
+    let codes = 2 * 101 * size_of::<u32>();
+    // One null entry and one potential value per dictionary.
+    assert_eq!(block.projected_bytes(30), 4096 + 30 + 2 * entries + codes);
 }
 impl SeriesBlock {
     fn snapshot(&self, post: bool) {
