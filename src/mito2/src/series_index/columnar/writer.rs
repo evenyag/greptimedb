@@ -46,8 +46,11 @@ struct SeriesBlock {
     table_id: u32,
     tsids: Vec<u64>,
     counts: Vec<u64>,
-    // A wide region can contain many tags that are absent from this table.
-    columns: Vec<Option<Box<DictionaryBuilder>>>,
+    // Physical tag ordinal -> builder in this block. Builders can change
+    // ordinals at the next block boundary, including across logical tables.
+    slots: Vec<usize>,
+    active: Vec<usize>,
+    builders: Vec<DictionaryBuilder>,
     decoded_bytes: usize,
 }
 
@@ -111,7 +114,7 @@ impl ColumnarWriter {
             },
             projection: SparseLabelProjection::new(tags.iter().map(|(id, _)| *id)),
             block: SeriesBlock {
-                columns: (0..tags.len()).map(|_| None).collect(),
+                slots: vec![usize::MAX; tags.len()],
                 ..Default::default()
             },
             tags,
@@ -163,8 +166,8 @@ impl ColumnarWriter {
         let row = block.tsids.len();
         self.projection
             .visit(&view, |ordinal, label| {
-                block.columns[ordinal]
-                    .get_or_insert_with(Default::default)
+                block
+                    .column(ordinal)
                     .append_label(row, label, &mut self.buffer)
             })
             .context(DecodeSnafu)?;
@@ -423,6 +426,18 @@ impl FormatWriter for ColumnarWriter {
 }
 
 impl SeriesBlock {
+    fn column(&mut self, ordinal: usize) -> &mut DictionaryBuilder {
+        let slot = &mut self.slots[ordinal];
+        if *slot == usize::MAX {
+            *slot = self.active.len();
+            self.active.push(ordinal);
+            if *slot == self.builders.len() {
+                self.builders.push(DictionaryBuilder::default());
+            }
+        }
+        &mut self.builders[*slot]
+    }
+
     fn encode(
         &mut self,
         tags: &[(u32, std::sync::Arc<str>)],
@@ -462,10 +477,12 @@ impl SeriesBlock {
         }
         let mut tag_bounds = Vec::new();
         let mut scratch = Vec::new();
-        for (index, (_, name)) in tags.iter().enumerate() {
-            let Some(column) = &self.columns[index] else {
-                continue;
-            };
+        // The descriptor requires strictly increasing ordinals. Input order
+        // can differ, especially when a tag first appears late in the block.
+        self.active.sort_unstable();
+        for &index in &self.active {
+            let name = &tags[index].1;
+            let column = &self.builders[self.slots[index]];
             let Some((min, max)) = column.bounds() else {
                 continue;
             };
@@ -504,19 +521,22 @@ impl SeriesBlock {
         self.tsids.clear();
         self.counts.clear();
         self.decoded_bytes = 0;
-        // Avoid retaining the sum of unrelated high-cardinality tables' peaks.
-        let mut retained = 0;
-        for slot in &mut self.columns {
-            if let Some(column) = slot {
-                let capacity = column.capacity_bytes();
-                if retained + capacity > BLOCK_BYTE_BUDGET {
-                    *slot = None;
-                } else {
-                    retained += capacity;
-                    column.clear();
-                }
-            }
+        // Keep at most this block's working set and drop unused builders
+        // after a transition to a narrower logical table.
+        self.builders.truncate(self.active.len());
+        for ordinal in self.active.drain(..) {
+            self.slots[ordinal] = usize::MAX;
         }
+        let mut retained = 0;
+        self.builders.retain_mut(|column| {
+            let capacity = column.capacity_bytes();
+            if retained + capacity > BLOCK_BYTE_BUDGET {
+                return false;
+            }
+            retained += capacity;
+            column.clear();
+            true
+        });
         Ok((block, chunks))
     }
 }
