@@ -1,6 +1,6 @@
 # Narthex sparse writer benchmark tracker
 
-**In progress** · Width sweep complete. Turnover and controlled comparisons running. The [benchmark](https://github.com/evenyag/greptimedb/commit/31b84033d) uses PR 2 code at `fbfcde2ae`. Two warmups precede seven timed release runs. Detailed counters come from a separate process.
+**In progress** · Controlled comparisons complete. Checking the direct-append candidate and original fixture. The [benchmark](https://github.com/evenyag/greptimedb/commit/31b84033d) uses PR 2 code at `fbfcde2ae`. Two warmups precede seven timed release runs. Detailed counters come from a separate process.
 
 When each logical table uses 10 tags out of 10,000, how much flush time and
 memory depend on the physical schema width? Find out whether retaining dictionary
@@ -11,6 +11,34 @@ as the code baseline. This branch holds the investigation notes. See the
 [earlier flush measurements](NARTHEX_FLUSH_REVIEW.md) for the harness, external
 fixture and timing boundaries. The sparse cases should run from a deterministic
 generator without the external fixture.
+
+## Controlled experiments
+
+[Reproduction, revisions and measurement limits](NARTHEX_SPARSE_REPLAY.md) · [Case summaries](SPARSE_RESULTS.csv) · [Raw trials](SPARSE_TRIALS.csv) · [Complete flush trials](SPARSE_FLUSH.csv)
+
+Series writer only. Each run spans 1,000 logical tables with disjoint tags, one million rows in total.
+
+| Variant | Median ms | Blocks | Peak builders | Max retained KiB | Cache hits |
+|---|---:|---:|---:|---:|---:|
+| PR 2 | 14,691 | 30,000 | 6,463 | 8,192 | 0% |
+| Active ordinals | 11,330 | 30,000 | 6,463 | 8,192 | 0% |
+| Active ordinals + pool | 10,973 | 30,000 | 10 | 13 | 0% |
+| Sparse sizing alone | 751 | 1,000 | 1,839 | 8,191 | 86.3% |
+| First combination | 512 | 1,000 | 10 | 45 | 92.3% |
+
+The byte estimate drives most of the time reduction. At fixed boundaries, active-only cleanup saves 23%. Pooling removes almost all retained buffers from earlier tables. Sparse sizing alone enables cache promotion but retains up to 4,247 KiB of cache across old ordinals. The combination limits reuse to the current working set. The first combination stages borrowed labels per row and slowed the dense control from 36.8 to 45.7 ms.
+
+### Cache and reader controls
+
+Median wall ms on the first combined writer. The single-slot policy limits cached payload and slot storage per dictionary to 288 bytes for these fixed-length labels. These are separate controls, with all other settings held fixed.
+
+| Input | 64 slots after promotion | Single slot | Cache disabled |
+|---|---:|---:|---:|
+| Ten repeating tags of 10k, 100k series | 38.7 | 83.6 | 71.9 |
+| Ten unique tags of 10k, 100k series | 279.8 | 264.4 | 248.0 |
+| 100 alternating tags, 100 tables × 256 series | 145.2 | 266.5 | 237.3 |
+
+Keep the existing promotion policy for now. The unique case saves 11.4% with no cache, but disabling the cache costs 85.6% on repeating values. For 4,096 rows projected across 10k tags, sharing the immutable all-null array within each batch cut read time from 1,063 to 333 ms with identical writer settings.
 
 ## What to isolate
 
