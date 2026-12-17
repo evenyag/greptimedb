@@ -23,6 +23,7 @@ The matched standalone release harness uses the same optimized dependencies and 
 | Local 3 | Visit only active columns | 2,659 | 2,659 | 14.3% | 14.3% | 83.4% | 5.59× | 381 | 105.3 |
 | Local 4 | Index dictionary bytes in place | 2,305 | 2,305 | 13.3% | 13.3% | 85.6% | 4.79× | 381 | 105.3 |
 | Local 5 | Reuse matching label ordinals | 2,032 | 2,032 | 11.9% | 11.9% | 87.3% | 4.33× | 381 | 105.3 |
+| Local 6 | Reuse bounded Zstd contexts | 1,810 | 1,810 | 10.9% | 10.9% | 88.7% | 3.88× | 391 | 105.3 |
 | Reference | Original Parquet | 491 | 490 | — | — | — | 1.00× | 382 | 57.7 |
 
 The [initial Cargo test builds](https://github.com/evenyag/greptimedb/commit/8ed4c51a272fc0d81754effaefb3e44e90c6899b) showed 8,047 → 3,957 ms for change 1. Queue scanning cost is sensitive to the build. Keep the standalone comparison separate from frontend results.
@@ -33,13 +34,13 @@ All three supplied windows have 960,000 series with one point each, 4,459 metric
 
 Peak RSS includes prepared input. Extra heap measures peak live glibc allocation bytes above prepared input in separate runs. Reject sustained growth above 5% in peak RSS or 10% in additional heap. No explicit SIMD or additional writer threads.
 
-| Pair wall ms | Original | Local 1 | Local 2 | Local 3 | Local 4 | Local 5 |
-|---|---:|---:|---:|---:|---:|---:|
-| Held-out window B | 16,041 | 4,825 | 3,111 | 2,654 | 2,288 | 2,034 |
-| Held-out window C | 16,144 | 4,850 | 3,220 | 2,635 | 2,319 | 2,017 |
-| Window A on disk | 15,953 | 5,113 | 3,173 | 2,724 | 2,373 | 2,117 |
-| 16 points per series, 8 tags | 432 | 368 | 268 | 264 | 259 | 247 |
-| 3 points per series, 36 tags | 2,274 | 1,115 | 821 | 815 | 665 | 589 |
+| Pair wall ms | Original | Local 1 | Local 2 | Local 3 | Local 4 | Local 5 | Local 6 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Held-out window B | 16,041 | 4,825 | 3,111 | 2,654 | 2,288 | 2,034 | 1,777 |
+| Held-out window C | 16,144 | 4,850 | 3,220 | 2,635 | 2,319 | 2,017 | 1,815 |
+| Window A on disk | 15,953 | 5,113 | 3,173 | 2,724 | 2,373 | 2,117 | 1,870 |
+| 16 points per series, 8 tags | 432 | 368 | 268 | 264 | 259 | 247 | 249 |
+| 3 points per series, 36 tags | 2,274 | 1,115 | 821 | 815 | 665 | 589 | 550 |
 
 ## Profile findings
 
@@ -48,3 +49,12 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 - Visiting and resetting only populated columns avoids scanning the full schema for each metric. Retained dictionary storage is bounded by the block budget.
 - Using encoded dictionary bytes for comparisons avoids duplicating strings. Allocation calls fell from 4.77 million to 0.77 million.
 - Matching label IDs in adjacent series can reuse column ordinals with a schema lookup on mismatch. The cache is bounded by the schema.
+- Reuse a Zstd context up to 1 MiB and shrink compressed buffers before queuing. A second run across A/B/C measured 2,038/2,029/1,993 → 1,781/1,829/1,821 ms. The improvement averaged 10.3% across those windows. The last-value cache trial missed the threshold and was discarded.
+
+## Pending work and PR overlap
+
+- [#27](https://github.com/evenyag/greptimedb/pull/27) at [37ebdf93](https://github.com/evenyag/greptimedb/commit/37ebdf93076b16fa2c893b2bc322cef8c22af1c7) covers the core of changes 2–3. The pinned writer also needs time bounds and merge accounting.
+- [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [fbfcde2a](https://github.com/GreptimeTeam/greptimedb/commit/fbfcde2aefeaaa23d6e39369d75d0aced9721647) overlaps change 5 and adds encoded value caching and duplicate checks.
+- [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) at [d8a58f41](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) covers default-level small-column compressor reuse. Compare peak memory with change 6.
+
+Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries. Check smaller shuffled batches before changing buffering.
