@@ -30,7 +30,7 @@ The [initial Cargo test builds](https://github.com/evenyag/greptimedb/commit/8ed
 
 ## Workload and memory
 
-All three supplied windows have 960,000 series with one point each, 4,459 metrics, and 928 label sets. Each metric has a fixed subset of 12 labels across its series. The frontend replay shuffles rows before batching. The writer checks use the sorted output expected at the SST boundary. Verify exact keys, timestamps, values and counts by reading back the first pair in each case.
+The supplied windows are synthetic, including metric names, label names and values. They test repeatability and do not estimate production compression or dictionary hit rates. All three windows have 960,000 series with one point each, 4,459 metrics, and 928 label sets. Each metric has a fixed subset of 12 labels across its series. The frontend replay shuffles rows before batching and uses table IDs as stand-in metric names. The writer checks use the sorted output expected at the SST boundary. Verify exact keys, timestamps, values and counts by reading back the first pair in each case.
 
 Peak RSS includes prepared input. Extra heap measures peak live glibc allocation bytes above prepared input in separate runs. Reject sustained growth above 5% in peak RSS or 10% in additional heap. No explicit SIMD or additional writer threads.
 
@@ -51,10 +51,10 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 - Matching label IDs in adjacent series can reuse column ordinals with a schema lookup on mismatch. The cache is bounded by the schema.
 - Reuse a Zstd context up to 1 MiB and shrink compressed buffers before queuing. A second run across A/B/C measured 2,038/2,029/1,993 → 1,781/1,829/1,821 ms. The improvement averaged 10.3% across those windows. The last-value cache trial missed the threshold and was discarded.
 
-## Pending work and PR overlap
+## PR overlap and follow-up
 
-- [#27](https://github.com/evenyag/greptimedb/pull/27) at [37ebdf93](https://github.com/evenyag/greptimedb/commit/37ebdf93076b16fa2c893b2bc322cef8c22af1c7) covers the core of changes 2–3. The pinned writer also needs time bounds and merge accounting.
-- [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [fbfcde2a](https://github.com/GreptimeTeam/greptimedb/commit/fbfcde2aefeaaa23d6e39369d75d0aced9721647) overlaps change 5 and adds encoded value caching and duplicate checks.
-- [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) at [d8a58f41](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) covers default-level small-column compressor reuse. Compare peak memory with change 6.
+- [#27](https://github.com/evenyag/greptimedb/pull/27) at [37ebdf93](https://github.com/evenyag/greptimedb/commit/37ebdf93076b16fa2c893b2bc322cef8c22af1c7) covers the core of changes 2–3. The pinned writer also needs time bounds and merge accounting. Retain the sparse strategy. These results measure the local adaptation, not that entire PR.
+- [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [fbfcde2a](https://github.com/GreptimeTeam/greptimedb/commit/fbfcde2aefeaaa23d6e39369d75d0aced9721647) overlaps change 5 and adds encoded value caching and duplicate checks. Adapting that path on top of change 6 gave 1,645/1,647/1,653 ms on A/B/C (9.1%, 7.3%, 8.9% faster). Extra heap was 105.5 MiB. Repeated and wide cases took 256/562 ms. Leave the extra caching out for this workload.
+- [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) at [d8a58f41](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) covers default-level small-column compressor reuse. Porting the compressor to change 5 took 1,768 ms on A, with 175.0 MiB extra heap vs 105.3 MiB for change 6. Bulk output retains its worst-case reservation while queued. Keep output capacity bounded.
 
 Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries. Check smaller shuffled batches before changing buffering.
