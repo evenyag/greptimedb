@@ -4,7 +4,7 @@
 
 - [x] Verify the three paired L0 inputs and pin [upstream 79f3ff7a](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8).
 - [x] Measure writer baselines and verify label sets in all three windows.
-- [ ] Measure end-to-end frontend batching and writing.
+- [ ] Measure frontend batching and writing.
 - [x] Compare peak RSS and additional live heap for each change.
 - [x] Profile the gap and test changes individually.
 - [x] Confirm on held-out windows, repeated series and disk.
@@ -57,4 +57,30 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 - [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [fbfcde2a](https://github.com/GreptimeTeam/greptimedb/commit/fbfcde2aefeaaa23d6e39369d75d0aced9721647) overlaps change 5 and adds encoded value caching and duplicate checks. Adapting that path on top of change 6 gave 1,645/1,647/1,653 ms on A/B/C (9.1%, 7.3%, 8.9% faster). Extra heap was 105.5 MiB. Repeated and wide cases took 256/562 ms. Leave the extra caching out for this workload.
 - [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) at [d8a58f41](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) covers default-level small-column compressor reuse. Porting the compressor to change 5 took 1,768 ms on A, with 175.0 MiB extra heap vs 105.3 MiB for change 6. Bulk output retains its worst-case reservation while queued. Keep output capacity bounded.
 
-Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries. Check smaller shuffled batches before changing buffering.
+Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries. The table below varies the shuffled batch size before a single window write.
+
+
+## Frontend replay
+
+Replay shuffled input (seed 1729) in groups of 4,096 rows through the existing request append, finish and SST write functions. Time starts with prepared raw requests and ends with one window written to an in-memory object store. Exclude fixture preparation, transport, DDL and datanode notification. The frontend uses its release build and jemalloc. Peak RSS includes the fixture and request buffers. The glibc heap probe applies only to standalone trials.
+
+| Path | Total ms | CPU ms | Append ms | Write ms | Write CPU ms | Peak RSS MiB | Bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | 9,857 | 9,854 | 1,842 | 7,489 | 7,489 | 1,679 | 92,506,172 |
+| Parquet (original build) | 2,155 | 2,129 | 1,084 | 509 | 508 | 1,795 | 31,468,389 |
+
+Medians in milliseconds over nine timed trials after two warmups. Rows below vary the total rows buffered before one write. The final two rows change the request size or workload.
+
+| Rows | Original write | Optimized write | Parquet write¹ | Original total | Optimized total | Parquet total¹ |
+|---|---:|---:|---:|---:|---:|---:|
+| 4,096 | 889.4 | pending | 4.2 | 895.6 | pending | 8.1 |
+| 16,384 | 2,209.6 | pending | 11.0 | 2,236.8 | pending | 26.8 |
+| 65,536 | 2,451.9 | pending | 38.3 | 2,599.6 | pending | 131.2 |
+| 262,144 | 2,490.9 | pending | 153.1 | 3,108.5 | pending | 578.0 |
+| 960,000 | 7,489.4 | pending | 508.6 | 9,856.7 | pending | 2,155.2 |
+| 960,000 in 65,536-row requests | 7,489.1 | pending | 521.2 | 9,644.8 | pending | 1,909.9 |
+| 240,000 skewed | 1,343.7 | pending | 151.8 | 1,961.9 | pending | 583.5 |
+
+¹ Use the Parquet timing from the optimized build when available.
+
+The separate synthetic skew check has 960 metrics with 1–8,192 series each, 1–32 labels chosen per metric, a unique label per series, mixed cardinalities and two points per series. The standalone writer took 1,458 → 341 ms (76.6% less time), vs 124 ms for Parquet. Extra heap fell from 40.8 to 27.4 MiB. Adding the #11192 adaptation yielded 332 ms (2.5% faster).
