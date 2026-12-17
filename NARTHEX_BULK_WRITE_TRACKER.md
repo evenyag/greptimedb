@@ -1,32 +1,74 @@
 # Narthex bulk SST writes
 
-**Goal** Bring combined series and sample write time close to frontend Parquet while keeping CPU and peak memory bounded. Use portable Rust without explicit SIMD.
+**Result** On 960,000 shuffled rows, writing the series and samples together took **77.3% less time**. The full frontend replay took **59.8% less time** and used 7.6% less peak RSS. It still takes 1.90× Parquet overall and 3.48× in the writer.
 
-- [x] Verify the three paired L0 inputs and pin [upstream 79f3ff7a](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8).
-- [x] Measure writer baselines and verify label sets in all three windows.
-- [ ] Measure frontend batching and writing.
-- [x] Compare peak RSS and additional live heap for each change.
-- [x] Profile the gap and test changes individually.
-- [x] Confirm on held-out windows, repeated series and disk.
+**Scope** All fixtures are synthetic, including metric names, label names and values. Treat the three similar windows as repeatability checks. Validate on a representative production sample before changing buffering defaults.
+
+- [x] Replay shuffled input, compare Parquet, profile CPU and check memory, disk, skew and round trips.
+- [x] Measure each portable writer change against its parent. No explicit SIMD or extra writer threads.
+- [ ] Link each code commit when published. Only this tracker is published. The separate ID-only sample change remains deferred.
+
+## Frontend replay
+
+Replay shuffled input (seed 1729) in groups of 4,096 rows through the existing request append, finish and SST write functions. Time starts with prepared raw requests and ends with one window written to an in-memory object store. Exclude fixture preparation, transport, DDL and datanode notification. The frontend uses its release build and jemalloc. Peak RSS includes the fixture and request buffers. The glibc heap probe applies only to standalone trials.
+
+| Path | Total ms | CPU ms | Append ms | Write ms | Write CPU ms | Peak RSS MiB | Bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | 9,857 | 9,854 | 1,842 | 7,489 | 7,489 | 1,679 | 92,506,172 |
+| Optimized | 3,960 | 3,959 | 1,761 | 1,703 | 1,703 | 1,551 | 85,507,250 |
+| Parquet (original build) | 2,155 | 2,129 | 1,084 | 509 | 508 | 1,795 | 31,468,389 |
+| Parquet (optimized build) | 2,084 | 2,084 | 1,081 | 489 | 489 | 1,664 | 31,468,389 |
+
+<details>
+<summary>Batch sizes, skew and small-window memory checks</summary>
+
+Medians in milliseconds over nine timed trials after two warmups. Rows below vary the total rows buffered before one write. The final two rows change the request size or workload.
+
+| Rows | Original write | Optimized write | Parquet write | Original total | Optimized total | Parquet total |
+|---|---:|---:|---:|---:|---:|---:|
+| 4,096 | 889.4 | 75.6 | 4.2 | 895.6 | 81.4 | 7.4 |
+| 16,384 | 2,209.6 | 144.5 | 11.0 | 2,236.8 | 171.8 | 25.5 |
+| 65,536 | 2,451.9 | 274.1 | 37.6 | 2,599.6 | 406.7 | 126.3 |
+| 262,144 | 2,490.9 | 640.9 | 142.9 | 3,108.5 | 1,226.2 | 541.3 |
+| 960,000 | 7,489.4 | 1,703.2 | 489.4 | 9,856.7 | 3,959.7 | 2,084.1 |
+| 960,000 in 65,536-row requests | 7,489.1 | 1,704.6 | 497.2 | 9,644.8 | 3,680.1 | 1,770.1 |
+| 240,000 skewed | 1,343.7 | 369.4 | 148.4 | 1,961.9 | 957.3 | 568.7 |
+
+Parquet rows in the size comparison use the optimized build.
+
+The separate synthetic skew check has 960 metrics with 1–8,192 series each, 1–32 labels chosen per metric, a unique label per series, mixed cardinalities and two points per series. The standalone writer took 1,458 → 341 ms (76.6% less time), vs 124 ms for Parquet. Extra heap fell from 40.8 to 27.4 MiB. Adding the #11192 adaptation yielded 332 ms (2.5% faster).
+
+**Batching** Combining sixteen 4,096-row requests into one 65,536-row window costs 274 ms to write vs an estimated 1,209 ms for sixteen separate writes at the measured median. This excludes waiting to fill the buffer. Median RSS was 553 MiB at 4,096 rows and 611 MiB at 65,536 including the replay fixture. Existing requests already share one physical window, with a separate series block per metric. Keep byte and latency bounds. Larger individual requests barely change SST time at fixed window size.
+
+**Memory** Short runs retained more fixture memory under jemalloc. Separate five-trial runs with immediate page purging are recorded below. Do not use those runs for timings.
+
+- 4,096 rows, median peak RSS 231.7 → 235.2 MiB.
+
+- 16,384 rows, median peak RSS 346.6 → 349.2 MiB.
+
+</details>
 
 ## Writer results
 
-Each local row builds on its predecessor. Only the tracker is published. Replace local IDs with code commit links on publication. The separate ID-only sample experiment is deferred.
+Each local row builds on its predecessor. Links on local rows go to measurement commits. The upstream baseline links to source.
 
 The matched standalone release harness uses the same optimized dependencies and Rust flags for all rows (opt-level 3, 16 codegen units, LTO off). Measure sorted SST input after batch preparation. Alternate formats, discard two warmups and take the median of nine writes. CPU includes all threads. Compare against Parquet in the same run. Require at least 10% less combined write time per change and no CPU increase beyond 3% noise. All timings exclude verification and profiling.
 
 | Revision | Change | Wall ms | CPU ms | Wall saved vs parent | CPU saved vs parent | Wall saved vs original | Wall / Parquet | Peak RSS MiB | Extra heap MiB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [79f3ff7a](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8) | Original pair | 16,006 | 16,004 | — | — | — | 32.63× | 409 | 124.3 |
-| Local 1 | One write per series block | 4,740 | 4,740 | 70.4% | 70.4% | 70.4% | 10.05× | 407 | 122.2 |
-| Local 2 | Size blocks by active tags | 3,103 | 3,103 | 34.5% | 34.5% | 80.6% | 6.64× | 386 | 107.1 |
-| Local 3 | Visit only active columns | 2,659 | 2,659 | 14.3% | 14.3% | 83.4% | 5.59× | 381 | 105.3 |
-| Local 4 | Index dictionary bytes in place | 2,305 | 2,305 | 13.3% | 13.3% | 85.6% | 4.79× | 381 | 105.3 |
-| Local 5 | Reuse matching label ordinals | 2,032 | 2,032 | 11.9% | 11.9% | 87.3% | 4.33× | 381 | 105.3 |
-| Local 6 | Reuse bounded Zstd contexts | 1,810 | 1,810 | 10.9% | 10.9% | 88.7% | 3.88× | 391 | 105.3 |
+| [Local 1](https://github.com/evenyag/greptimedb/commit/fa3ded8a5855c7a5c4a2bb83704172d655882909) | One write per series block | 4,740 | 4,740 | 70.4% | 70.4% | 70.4% | 10.05× | 407 | 122.2 |
+| [Local 2](https://github.com/evenyag/greptimedb/commit/fa3ded8a5855c7a5c4a2bb83704172d655882909) | Size blocks by active tags | 3,103 | 3,103 | 34.5% | 34.5% | 80.6% | 6.64× | 386 | 107.1 |
+| [Local 3](https://github.com/evenyag/greptimedb/commit/fa3ded8a5855c7a5c4a2bb83704172d655882909) | Visit only active columns | 2,659 | 2,659 | 14.3% | 14.3% | 83.4% | 5.59× | 381 | 105.3 |
+| [Local 4](https://github.com/evenyag/greptimedb/commit/5d2755d56b6a6b73248371440694ed5260d91e20) | Index dictionary bytes in place | 2,305 | 2,305 | 13.3% | 13.3% | 85.6% | 4.79× | 381 | 105.3 |
+| [Local 5](https://github.com/evenyag/greptimedb/commit/5d2755d56b6a6b73248371440694ed5260d91e20) | Reuse matching label ordinals | 2,032 | 2,032 | 11.9% | 11.9% | 87.3% | 4.33× | 381 | 105.3 |
+| [Local 6](https://github.com/evenyag/greptimedb/commit/db1ea33e5427c4605b3a107c7b8d61409dfcdfda) | Reuse bounded Zstd contexts | 1,810 | 1,810 | 10.9% | 10.9% | 88.7% | 3.88× | 391 | 105.3 |
 | Reference | Original Parquet | 491 | 490 | — | — | — | 1.00× | 382 | 57.7 |
 
 The [initial Cargo test builds](https://github.com/evenyag/greptimedb/commit/8ed4c51a272fc0d81754effaefb3e44e90c6899b) showed 8,047 → 3,957 ms for change 1. Queue scanning cost is sensitive to the build. Keep the standalone comparison separate from frontend results.
+
+<details>
+<summary>Workload, memory and profiles</summary>
 
 ## Workload and memory
 
@@ -51,6 +93,8 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 - Matching label IDs in adjacent series can reuse column ordinals with a schema lookup on mismatch. The cache is bounded by the schema.
 - Reuse a Zstd context up to 1 MiB and shrink compressed buffers before queuing. A second run across A/B/C measured 2,038/2,029/1,993 → 1,781/1,829/1,821 ms. The improvement averaged 10.3% across those windows. The last-value cache trial missed the threshold and was discarded.
 
+</details>
+
 ## PR overlap and follow-up
 
 - [#27](https://github.com/evenyag/greptimedb/pull/27) at [37ebdf93](https://github.com/evenyag/greptimedb/commit/37ebdf93076b16fa2c893b2bc322cef8c22af1c7) covers the core of changes 2–3. The pinned writer also needs time bounds and merge accounting. Retain the sparse strategy. These results measure the local adaptation, not that entire PR.
@@ -59,28 +103,15 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 
 Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries. The table below varies the shuffled batch size before a single window write.
 
+<details>
+<summary>Other trials and validation</summary>
 
-## Frontend replay
+## Other trials
 
-Replay shuffled input (seed 1729) in groups of 4,096 rows through the existing request append, finish and SST write functions. Time starts with prepared raw requests and ends with one window written to an in-memory object store. Exclude fixture preparation, transport, DDL and datanode notification. The frontend uses its release build and jemalloc. Peak RSS includes the fixture and request buffers. The glibc heap probe applies only to standalone trials.
+- Leaving columns up to 64 bytes uncompressed cut standalone pair time from 92 to 46 ms at 4,096 rows and from 180 to 125 ms at 16,384. Series output grew 3.4% at 65,536 rows and speed was flat at 960,000. Keep this out of the default path.
+- Zstd level −1 for series saved 9.8%, 11.0% and 5.8% on A/B/C but grew series files by 18%. Retain level 1.
+- The optimized frontend CPU profile still spends 14.6% in label validation. Preserve pre-staging UTF-8 validation. Review it alongside the remaining series and sample costs.
 
-| Path | Total ms | CPU ms | Append ms | Write ms | Write CPU ms | Peak RSS MiB | Bytes |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Original | 9,857 | 9,854 | 1,842 | 7,489 | 7,489 | 1,679 | 92,506,172 |
-| Parquet (original build) | 2,155 | 2,129 | 1,084 | 509 | 508 | 1,795 | 31,468,389 |
+Four frontend tests passed in the release test binary. A focused runner executed 47 columnar checks in isolated threads. Writer trials also read back and compared the first pair in each workload. The full workspace suite was not run.
 
-Medians in milliseconds over nine timed trials after two warmups. Rows below vary the total rows buffered before one write. The final two rows change the request size or workload.
-
-| Rows | Original write | Optimized write | Parquet write¹ | Original total | Optimized total | Parquet total¹ |
-|---|---:|---:|---:|---:|---:|---:|
-| 4,096 | 889.4 | pending | 4.2 | 895.6 | pending | 8.1 |
-| 16,384 | 2,209.6 | pending | 11.0 | 2,236.8 | pending | 26.8 |
-| 65,536 | 2,451.9 | pending | 38.3 | 2,599.6 | pending | 131.2 |
-| 262,144 | 2,490.9 | pending | 153.1 | 3,108.5 | pending | 578.0 |
-| 960,000 | 7,489.4 | pending | 508.6 | 9,856.7 | pending | 2,155.2 |
-| 960,000 in 65,536-row requests | 7,489.1 | pending | 521.2 | 9,644.8 | pending | 1,909.9 |
-| 240,000 skewed | 1,343.7 | pending | 151.8 | 1,961.9 | pending | 583.5 |
-
-¹ Use the Parquet timing from the optimized build when available.
-
-The separate synthetic skew check has 960 metrics with 1–8,192 series each, 1–32 labels chosen per metric, a unique label per series, mixed cardinalities and two points per series. The standalone writer took 1,458 → 341 ms (76.6% less time), vs 124 ms for Parquet. Extra heap fell from 40.8 to 27.4 MiB. Adding the #11192 adaptation yielded 332 ms (2.5% faster).
+</details>
