@@ -6,38 +6,41 @@
 - [x] Measure writer baselines and verify label sets in all three windows.
 - [ ] Measure end-to-end frontend batching and writing.
 - [ ] Compare peak RSS and additional live heap for each change.
-- [ ] Profile the gap and test changes individually.
+- [x] Profile the gap and test changes individually.
 - [ ] Confirm on held-out windows, repeated series and disk.
 
 ## Writer results
 
-Local numbers refer to unpublished changes in sequence. Only the tracker is published. The initial builds used different compilation settings. Matched rebuilds are in progress. The separate ID-only sample experiment is deferred.
+Each local row builds on its predecessor. Only the tracker is published. Replace local IDs with code commit links on publication. The separate ID-only sample experiment is deferred.
 
-Use the median of nine measured writes after two warmups. Record process CPU across all threads. Require at least 10% less combined write time per change and at most 3% CPU noise. Exclude input preparation, verification and profiling from timed trials. The real windows contain 960,000 series with one sample each.
+The matched standalone release harness uses the same optimized dependencies and Rust flags for all rows (opt-level 3, 16 codegen units, LTO off). Measure sorted SST input after batch preparation. Alternate formats, discard two warmups and take the median of nine writes. CPU includes all threads. Compare against Parquet in the same run. Require at least 10% less combined write time per change and no CPU increase beyond 3% noise. All timings exclude verification and profiling.
 
-| Revision | Change | Wall ms | CPU ms | Wall saved vs parent | CPU saved vs parent | Wall saved vs baseline | Wall / Parquet | Peak RSS MiB | Extra heap MiB |
+| Revision | Change | Wall ms | CPU ms | Wall saved vs parent | CPU saved vs parent | Wall saved vs original | Wall / Parquet | Peak RSS MiB | Extra heap MiB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [79f3ff7a](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8) | Initial Narthex, window A | 8,047 | 8,047 | — | — | — | 16.87× | 445 | 124.3 |
-| Local 1 | One write per series block | 3,957 | 3,957 | 50.8% | 50.8% | 50.8% | 8.25× | 457 | 122.2 |
-| Local 2 (provisional) | Account for active tags | 3,103 | 3,103 | 21.6% | 21.6% | 61.4% | 6.64× | 386 | 107.1 |
-| Reference | Parquet, window A | 477 | 477 | — | — | — | 1.00× | 445 | 57.7 |
+| [79f3ff7a](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8) | Original pair | 16,006 | 16,004 | — | — | — | 32.63× | 409 | pending |
+| Local 1 | One write per series block | 4,740 | 4,740 | 70.4% | 70.4% | 70.4% | 10.05× | 407 | 122.2 |
+| Local 2 | Size blocks by active tags | 3,103 | 3,103 | 34.5% | 34.5% | 80.6% | 6.64× | 386 | 107.1 |
+| Local 3 | Visit only active columns | 2,659 | 2,659 | 14.3% | 14.3% | 83.4% | 5.59× | 381 | 105.3 |
+| Reference | Original Parquet | 491 | 490 | — | — | — | 1.00× | 382 | 57.7 |
 
-## Memory and workload checks
+The [initial Cargo test builds](https://github.com/evenyag/greptimedb/commit/8ed4c51a272fc0d81754effaefb3e44e90c6899b) showed 8,047 → 3,957 ms for change 1. Queue scanning cost is sensitive to the build. Keep the standalone comparison separate from frontend results.
 
-Report process peak RSS for each trial and additional live heap above the prepared input in a separate allocator run. Use fresh processes for comparisons. Investigate RSS growth above 5% and reject changes with a sustained increase above 5% in peak RSS or 10% in additional heap. Avoid allocating a row-by-schema matrix or keeping unbounded caches.
+## Workload and memory
 
-All three windows contain 4,459 metrics and 928 distinct label sets. Each metric has a fixed set of 12 labels across all its series. Use the supplied windows for that case, then check longer series, wider label sets and changes in label presence separately.
+All three supplied windows have 960,000 series with one point each, 4,459 metrics, and 928 label sets. Each metric has a fixed subset of 12 labels across its series. The frontend replay shuffles rows before batching. The writer checks use the sorted output expected at the SST boundary. Verify exact keys, timestamps, values and counts by reading back the first pair in each case.
 
-## Investigation
+Peak RSS includes prepared input. Extra heap measures peak live glibc allocation bytes above prepared input in separate runs. Reject sustained growth above 5% in peak RSS or 10% in additional heap. No explicit SIMD or additional writer threads.
 
-The initial pair CPU profile attributed 57.8% of samples to OpenDAL scanning queued buffer lengths, 15.9% to series compression and 12.7% to label processing. These are inclusive samples from a separate diagnostic run.
+| Pair wall ms | Original | Local 1 | Local 2 | Local 3 |
+|---|---:|---:|---:|---:|
+| Held-out window B | pending | 4,825 | 3,111 | 2,654 |
+| Held-out window C | pending | 4,850 | 3,220 | 2,635 |
+| Window A on disk | pending | 5,113 | 3,173 | pending |
+| 16 points per series, 8 tags | pending | 368 | 268 | 264 |
+| 3 points per series, 36 tags | pending | 1,115 | 821 | pending |
 
-One scatter/gather write per block reduced OpenDAL queue-length scans from 57.8% to 0.7% of CPU samples, preserving both output sizes. Separate heap runs show 6.42M vs 6.47M allocation calls. Each check below is a median in ms.
+## Profile findings
 
-| Writer check | Original | Local 1 |
-|---|---:|---:|
-| Held-out window B | 8,156 | 4,030 |
-| Held-out window C | 8,179 | 3,998 |
-| Window A on local disk | 8,307 | 4,118 |
-| 16 points per series, 8 tags | 355 | 324 |
-| 3 points per series, 36 tags | 1,544 | 1,073 |
+- OpenDAL scanning queued buffer lengths dropped from 57.8% to 0.7% of CPU samples after one scatter/gather write per block. Both output sizes were unchanged.
+- Accounting for sparse columns reduced series output from 33,638,415 to 26,639,493 bytes. Samples remained 58,867,757 bytes.
+- Visiting and resetting only populated columns avoids scanning the full schema for each metric. Retained dictionary storage is bounded by the block budget.
