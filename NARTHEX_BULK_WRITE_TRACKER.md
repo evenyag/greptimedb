@@ -29,6 +29,20 @@ The times above are cumulative measurements of the original patches. No standalo
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
 
+## Direct tag lookup regression
+
+[PR #11386 results and method](https://github.com/GreptimeTeam/greptimedb/pull/11386#issuecomment-7835902607) compare [525fb683](https://github.com/GreptimeTeam/greptimedb/commit/525fb68316c39a18c8460ea78a8cd789f7feea50) with [b7cb5916](https://github.com/GreptimeTeam/greptimedb/commit/b7cb5916faab5a4848504eba35a47c66360692b7). On window A, wall time fell 15,789 → 13,615 ms (13.8%), process CPU 15,788 → 13,614 ms, peak RSS 407.4 → 415.0 MiB and extra heap 124.3 → 124.2 MiB. Queue scans dominated the standalone profiles, so use the step 4 comparison to assess lookup costs.
+
+| Step 4 writer, pair wall ms | Hash map | #11386 direct lookup | #11192 ordinal reuse |
+|---|---:|---:|---:|
+| Compact IDs | 2,293 | 1,981 | 2,000 |
+| Compact IDs, same-core repeat | 2,297 | 1,954 | 1,997 |
+| Same rows, extra unused tag at ID 1,000,000 | 2,335 | 2,225 | 2,000 |
+| 32 tags, one point per series | 381 | 346 | 333 |
+| 8 tags, 16 points per series | 252 | 261 | 254 |
+
+Direct lookup saved 13.6–15.0% on compact IDs. The extra tag triggered the hash-map fallback and reduced savings to 4.7%. The repeated-point delta reversed on retest (251 → 244 ms). Treat direct lookup and ordinal reuse as alternatives. No combined gain was measured. All inputs were synthetic and passed read-back checks.
+
 ## Frontend replay
 
 Replay shuffled input (seed 1729) in groups of 4,096 rows through the existing request append, finish and SST write functions. Time starts with prepared raw requests and ends with one window written to an in-memory object store. Exclude fixture preparation, transport, DDL and datanode notification. The frontend uses its release build and jemalloc. Peak RSS includes the fixture and request buffers. The glibc heap probe applies only to standalone trials.
