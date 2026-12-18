@@ -4,7 +4,7 @@
 
 ## Upstream drafts
 
-The four writer drafts target `GreptimeTeam/greptimedb:main` from [525fb6831](https://github.com/GreptimeTeam/greptimedb/commit/525fb68316c39a18c8460ea78a8cd789f7feea50). The table maps the original cumulative measurements to the port. The drafts are independent, so their standalone gains on current main may differ.
+The original four writer PRs targeted `GreptimeTeam/greptimedb:main` from [525fb6831](https://github.com/GreptimeTeam/greptimedb/commit/525fb68316c39a18c8460ea78a8cd789f7feea50). The table maps the original cumulative measurements to the port. The measurements below predate direct tag lookup.
 
 | Original step | Upstream PR | Source | Historical pair wall ms |
 |---|---|---|---:|
@@ -20,7 +20,9 @@ The four writer drafts target `GreptimeTeam/greptimedb:main` from [525fb6831](ht
 
 **Review revisions** #11354 and #11388 have merged. The [review benchmarks](NARTHEX_BULK_WRITE_TRACKER.md#review-revisions-after-block-submission) cover [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) at [94c929ec7](https://github.com/evenyag/greptimedb/commit/94c929ec78879dca746ad60ee1ba4c6cfd5f16e5), [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) at [a49560d26](https://github.com/evenyag/greptimedb/commit/a49560d262612b5a9d83368cea9775850e06f31f) and [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [4c94c9a38](https://github.com/evenyag/greptimedb/commit/4c94c9a3877981c0a5e72e4b167d9202f26292ec). The table above records historical commits.
 
-**Merge order** Apply the active tag changes before the dictionary change. Both branches include the current compressor and segmented writer. When combining them, keep the loop over active columns in `columnar/writer.rs` and use `column.bounds()?` to propagate errors. Keep #11192 on hold. If #11386 lands, adapt ordinal misses to `TagOrdinals::get` and remeasure before reconsidering #11192.
+**Merge order** Apply the active tag changes before the dictionary change. Both branches include the current compressor and segmented writer. When combining them, keep the loop over active columns in `columnar/writer.rs` and use `column.bounds()?` to propagate errors. [#11386](https://github.com/GreptimeTeam/greptimedb/pull/11386) merged as [bd85fc8cb](https://github.com/GreptimeTeam/greptimedb/commit/bd85fc8cb557e60f7cdbf84e22e7fdd5b1fea3ae). #11192 closed after the [combined lookup comparison](NARTHEX_BULK_WRITE_TRACKER.md#combined-lookup-comparison). Revisit ordinal reuse only with evidence of frequent fallback on production schemas.
+
+**Follow-up fixes** Include [saturating byte accounting](https://github.com/evenyag/greptimedb/commit/3dc3970af95d2b9b81c5cb87917b235f027d0b97) in #11387 and [allocated hash table bytes](https://github.com/evenyag/greptimedb/commit/0ea06d44db154032e92b65546b00272d06f8cf53) in #11389. See the [dictionary offset comparison](NARTHEX_BULK_WRITE_TRACKER.md#dictionary-offset-comparison) for the combined result.
 
 **Earlier drafts** [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) supersedes the write side of [fork #27](https://github.com/evenyag/greptimedb/pull/27), now closed. Its reader-side null array reuse remains on the original branch. [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) was updated in place and drops the value cache. Skip the original patch 06 when using [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) and the shared compression trim.
 

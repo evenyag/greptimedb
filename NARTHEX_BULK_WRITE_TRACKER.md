@@ -29,6 +29,21 @@ The times above are cumulative measurements of the original patches. No standalo
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
 
+## Dictionary offset comparison
+
+On [merged #11386](https://github.com/GreptimeTeam/greptimedb/commit/bd85fc8cb557e60f7cdbf84e22e7fdd5b1fea3ae), combine [#11387 at 3dc3970af](https://github.com/evenyag/greptimedb/commit/3dc3970af95d2b9b81c5cb87917b235f027d0b97) and [#11389 at 0ea06d44d](https://github.com/evenyag/greptimedb/commit/0ea06d44db154032e92b65546b00272d06f8cf53). The two follow-ups saturate the running byte count and charge the hash table's allocated bytes. These are accounting fixes. No isolated speedup is attributed to them. Keep truncating idle builders pending a memory and time comparison with alternating narrow and wide metrics.
+
+The benchmark-only variant converts both byte offsets with checked `u32::try_from` on insertion and aborts if an offset overflows. That shrinks the entry from 24 to 12 bytes on x86-64. Each cell shows **usize → u32**, even for the second pass where u32 ran first. Each pass uses one pinned CPU, two warmups and nine timed sorted pair writes per binary with the original release dependencies. The first pass overlapped build work on other cores. Each process checked exact read-back on its first write. Peak RSS covers the whole process including input and read-back. Extra live heap was measured separately during writing.
+
+| Synthetic input | Wall ms | CPU ms | Reverse wall ms | Reverse CPU ms | Peak RSS MiB, pass 1 / 2 | Extra heap MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Window A, 960k rows | 1830 → 1745 | 1830 → 1745 | 1751 → 1784 | 1751 → 1784 | 381 → 382 / 381 → 380 | 105.18 → 105.17 |
+| 60k series, 32 labels, 1 point | 324 → 302 | 324 → 302 | 305 → 301 | 305 → 301 | 113 → 111 / 119 → 112 | 14.73 → 14.23 |
+| 60k series, 8 labels, 16 points | 245 → 236 | 245 → 236 | 234 → 237 | 234 → 237 | 285 → 404 / 360 → 341 | 20.45 → 20.42 |
+| 120k series, alternating disjoint sets of 12 labels | 211 → 207 | 211 → 207 | 219 → 206 | 219 → 206 | 107 → 108 / 104 → 114 | 10.68 → 10.56 |
+
+Keep `usize`. Across the four inputs no run pair met the 10% threshold. Window A went from 4.6% faster to 1.9% slower in reverse order. The largest heap saving was 0.50 MiB. The repeated-sample RSS difference changed direction. File sizes matched in all cases.
+
 ## Review revisions after block submission
 
 Benchmarked against [5a2ae120b](https://github.com/GreptimeTeam/greptimedb/commit/5a2ae120b0fbdcbba46d129a0ca2f53584c0fdb7), including merged #11354 and #11388. Each standalone row changes just one writer path. The combined row uses the active-column loop and propagates dictionary bounds errors. The inputs, release harness and measurement protocol match window A above. All outputs passed read-back.
@@ -43,7 +58,7 @@ Benchmarked against [5a2ae120b](https://github.com/GreptimeTeam/greptimedb/commi
 
 - [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) at [94c929ec7](https://github.com/evenyag/greptimedb/commit/94c929ec78879dca746ad60ee1ba4c6cfd5f16e5) saved 47.3% and reduced series bytes from 33,638,415 to 26,639,493. Tests check the late-column budget transition and builder reset.
 - [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) at [a49560d26](https://github.com/evenyag/greptimedb/commit/a49560d262612b5a9d83368cea9775850e06f31f) saved 27.0% alone and 16.5% after active tags. Tests cover invalid UTF-8 and a duplicate value at full capacity.
-- [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [4c94c9a38](https://github.com/evenyag/greptimedb/commit/4c94c9a3877981c0a5e72e4b167d9202f26292ec) saved 9.6% alone. Keep it on hold. The test now checks exact cached ordinals, including the retained suffix for shorter matching prefixes.
+- [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [4c94c9a38](https://github.com/evenyag/greptimedb/commit/4c94c9a3877981c0a5e72e4b167d9202f26292ec) saved 9.6% alone. Closed after #11386 merged. See the [combined comparison](#combined-lookup-comparison). The test now checks exact cached ordinals, including the retained suffix for shorter matching prefixes.
 
 The cache stress test uses 120,000 one-point series with 12 labels each. A fixed ID sequence took 524.5 → 477.0 ms. Alternating between disjoint ID sets took 610.4 → 619.2 ms. In reverse order the alternating case took 591.1 → 594.4 ms. The alternating case deliberately breaks the usual per-metric layout to exercise the cost of cache misses. It is a synthetic stress test.
 
@@ -96,7 +111,7 @@ Direct lookup saved 13.6–15.0% on compact IDs. The extra tag triggered the has
 
 Prefer #11386 alone for compact IDs. It saved 12.4–18.4% across A/B/C. Adding #11192 saved another 0.7–1.3%, or 0.6% when repeating A in reverse order on another core. On A, process CPU was 1,973 vs 1,946 ms, peak RSS 383.3 vs 380.8 MiB and extra heap 105.1 MiB for both options.
 
-One extra unused tag at ID 1,000,000 forced the hash-map fallback without changing the rows. Adding #11192 then saved 14.1% over #11386 alone and 10.7% on the reverse run. Extra heap was 105.3 MiB for all variants in this case. Check how often production schemas exceed two slots per user tag before stacking the drafts. Sparse rows alone do not imply widely spaced IDs. The skew case covers 120,000 series across 960 metrics with a fixed subset of 1–32 labels per metric and two points per series. All fixtures are synthetic.
+One extra unused tag at ID 1,000,000 forced the hash-map fallback without changing the rows. Adding #11192 then saved 14.1% over #11386 alone and 10.7% on the reverse run. Extra heap was 105.3 MiB for all variants in this case. Check how often production schemas exceed two slots per user tag before revisiting ordinal reuse. Sparse rows alone do not imply widely spaced IDs. The skew case covers 120,000 series across 960 metrics with a fixed subset of 1–32 labels per metric and two points per series. All fixtures are synthetic.
 
 ## Frontend replay
 
