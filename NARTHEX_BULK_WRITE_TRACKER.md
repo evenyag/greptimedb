@@ -29,6 +29,25 @@ The times above are cumulative measurements of the original patches. No standalo
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
 
+## Block submission and frame capacity
+
+[PR #11388](https://github.com/GreptimeTeam/greptimedb/pull/11388) now includes the chunk-boundary test and column count assertion from [#11385](https://github.com/GreptimeTeam/greptimedb/pull/11385). Use the [revised block submission](https://github.com/evenyag/greptimedb/commit/7544cfec0cd0e14f63967b311fd51d6595f70803) and [shared Zstd trim](https://github.com/evenyag/greptimedb/commit/49d49f332d389250f5db88d555195670ef04ec82). The trim moved from queued column chunks to `codec::compress` so it also covers pages and catalog frames.
+
+Standalone synthetic window A with the writer sources from [0388839de](https://github.com/GreptimeTeam/greptimedb/commit/0388839debcaa702920585291aa4d46de7fea5ca), then with [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) at `d8a58f415`. Each group isolates block submission and then adds the shared trim. Other writer optimizations were excluded.
+
+| Compressor | Writer | Wall ms | CPU ms | Peak RSS MiB | Extra heap MiB |
+|---|---|---:|---:|---:|---:|
+| 0388839de | Per column | 15,921 | 15,920 | 409.2 | 124.3 |
+| 0388839de | Per block | 4,985 | 4,985 | 404.1 | 122.2 |
+| 0388839de | Per block + shared trim | 4,784 | 4,784 | 408.0 | 122.2 |
+| #11354 | Per column | 13,900 | 13,899 | 495.0 | 208.3 |
+| #11354 | Per block | 4,766 | 4,765 | 493.1 | 206.4 |
+| #11354 | Per block + shared trim | 4,498 | 4,497 | 405.9 | 121.8 |
+
+Batching alone cut pair wall and CPU time by 68.7% on the streaming compressor and 65.7% with #11354. With #11354, the shared trim reduced extra heap from 206.4 to 121.8 MiB (41.0%) and peak RSS from 493.1 to 405.9 MiB. The additional wall saving was 5.6%. The reason to keep the trim is the reduction in retained memory.
+
+Medians of nine pair writes after two warmups on a single pinned vCPU with the original release harness and in-memory store. RSS includes input. Extra heap was measured separately. Exact read-back passed for each variant. Samples stayed at 58,867,757 bytes and series at 33,638,415 bytes. The focused runner passed 51 checks including the boundary regression, cleanup and cancellation. The combined port results above predate these revisions.
+
 ## Direct tag lookup regression
 
 [PR #11386 results and method](https://github.com/GreptimeTeam/greptimedb/pull/11386#issuecomment-7835902607) compare [525fb683](https://github.com/GreptimeTeam/greptimedb/commit/525fb68316c39a18c8460ea78a8cd789f7feea50) with [b7cb5916](https://github.com/GreptimeTeam/greptimedb/commit/b7cb5916faab5a4848504eba35a47c66360692b7). On window A, wall time fell 15,789 → 13,615 ms (13.8%), process CPU 15,788 → 13,614 ms, peak RSS 407.4 → 415.0 MiB and extra heap 124.3 → 124.2 MiB. Queue scans dominated the standalone profiles, so use the step 4 comparison to assess lookup costs.
