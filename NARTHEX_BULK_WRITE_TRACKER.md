@@ -41,7 +41,25 @@ The times above are cumulative measurements of the original patches. No standalo
 | 32 tags, one point per series | 381 | 346 | 333 |
 | 8 tags, 16 points per series | 252 | 261 | 254 |
 
-Direct lookup saved 13.6–15.0% on compact IDs. The extra tag triggered the hash-map fallback and reduced savings to 4.7%. The repeated-point delta reversed on retest (251 → 244 ms). Treat direct lookup and ordinal reuse as alternatives. No combined gain was measured. All inputs were synthetic and passed read-back checks.
+Direct lookup saved 13.6–15.0% on compact IDs. The extra tag triggered the hash-map fallback and reduced savings to 4.7%. The repeated-point delta reversed on retest (251 → 244 ms). The first comparison measured each lookup strategy separately. All inputs were synthetic and passed read-back checks.
+
+### Combined lookup comparison
+
+[Follow-up on #11386](https://github.com/GreptimeTeam/greptimedb/pull/11386#issuecomment-7836229088) tests [direct lookup](https://github.com/GreptimeTeam/greptimedb/commit/8fa01ace25c7a861bc6342e88021153e3e1e5ac4) and [ordinal reuse](https://github.com/evenyag/greptimedb/commit/bddf70ff10af4a3406991742676f40ce77111017) against step 4. The local combination checks the previous layout first and calls `TagOrdinals::get` on mismatches. Median pair wall ms from nine writes after two warmups follow. Read-back passed and output sizes matched within each row.
+
+| Synthetic input | Hash map | [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) | [#11386](https://github.com/GreptimeTeam/greptimedb/pull/11386) | Both |
+|---|---:|---:|---:|---:|
+| Window A | 2,286 | 2,030 | 1,973 | 1,946 |
+| Window B | 2,411 | 2,142 | 1,967 | 1,943 |
+| Window C | 2,247 | 2,010 | 1,968 | 1,954 |
+| A with forced fallback | 2,258 | 2,022 | 2,255 | 1,937 |
+| Skewed metrics | 418 | 391 | 382 | 380 |
+| 32 labels, one point | 367 | 346 | 328 | 326 |
+| 8 labels, 16 points | 259 | 256 | 251 | 252 |
+
+Prefer #11386 alone for compact IDs. It saved 12.4–18.4% across A/B/C. Adding #11192 saved another 0.7–1.3%, or 0.6% when repeating A in reverse order on another core. On A, process CPU was 1,973 vs 1,946 ms, peak RSS 383.3 vs 380.8 MiB and extra heap 105.1 MiB for both options.
+
+One extra unused tag at ID 1,000,000 forced the hash-map fallback without changing the rows. Adding #11192 then saved 14.1% over #11386 alone and 10.7% on the reverse run. Extra heap was 105.3 MiB for all variants in this case. Check how often production schemas exceed two slots per user tag before stacking the drafts. Sparse rows alone do not imply widely spaced IDs. The skew case covers 120,000 series across 960 metrics with a fixed subset of 1–32 labels per metric and two points per series. All fixtures are synthetic.
 
 ## Frontend replay
 
