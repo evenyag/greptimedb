@@ -29,6 +29,24 @@ The times above are cumulative measurements of the original patches. No standalo
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
 
+## Review revisions after block submission
+
+Benchmarked against [5a2ae120b](https://github.com/GreptimeTeam/greptimedb/commit/5a2ae120b0fbdcbba46d129a0ca2f53584c0fdb7), including merged #11354 and #11388. Each standalone row changes just one writer path. The combined row uses the active-column loop and propagates dictionary bounds errors. The inputs, release harness and measurement protocol match window A above. All outputs passed read-back.
+
+| Writer | Wall ms | CPU ms | Peak RSS MiB | Extra heap MiB |
+|---|---:|---:|---:|---:|
+| Main at `5a2ae120b` | 4,768 | 4,768 | 405.1 | 121.8 |
+| Active tags only | 2,513 | 2,513 | 381.5 | 105.3 |
+| Dictionary index only | 3,481 | 3,481 | 407.4 | 121.8 |
+| Active tags + dictionary index | 2,099 | 2,099 | 381.2 | 105.3 |
+| Ordinal reuse only | 4,311 | 4,310 | 407.2 | 121.8 |
+
+- [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) at [94c929ec7](https://github.com/evenyag/greptimedb/commit/94c929ec78879dca746ad60ee1ba4c6cfd5f16e5) saved 47.3% and reduced series bytes from 33,638,415 to 26,639,493. Tests check the late-column budget transition and builder reset.
+- [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) at [a49560d26](https://github.com/evenyag/greptimedb/commit/a49560d262612b5a9d83368cea9775850e06f31f) saved 27.0% alone and 16.5% after active tags. Tests cover invalid UTF-8 and a duplicate value at full capacity.
+- [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [4c94c9a38](https://github.com/evenyag/greptimedb/commit/4c94c9a3877981c0a5e72e4b167d9202f26292ec) saved 9.6% alone. Keep it on hold. The test now checks exact cached ordinals, including the retained suffix for shorter matching prefixes.
+
+The cache stress test uses 120,000 one-point series with 12 labels each. A fixed ID sequence took 524.5 → 477.0 ms. Alternating between disjoint ID sets took 610.4 → 619.2 ms. In reverse order the alternating case took 591.1 → 594.4 ms. The alternating case deliberately breaks the usual per-metric layout to exercise the cost of cache misses. It is a synthetic stress test.
+
 ## Block submission and frame capacity
 
 [PR #11388](https://github.com/GreptimeTeam/greptimedb/pull/11388) now includes the chunk-boundary test and column count assertion from [#11385](https://github.com/GreptimeTeam/greptimedb/pull/11385). Use the [revised block submission](https://github.com/evenyag/greptimedb/commit/7544cfec0cd0e14f63967b311fd51d6595f70803) and [shared Zstd trim](https://github.com/evenyag/greptimedb/commit/49d49f332d389250f5db88d555195670ef04ec82). The trim moved from queued column chunks to `codec::compress` so it also covers pages and catalog frames.
