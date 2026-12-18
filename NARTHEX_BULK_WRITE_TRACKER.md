@@ -1,12 +1,14 @@
 # Narthex bulk SST writes
 
+[Results report](NARTHEX_BULK_WRITE_REPORT.md) · [Porting handoff](NARTHEX_BULK_WRITE_PORTING.md)
+
 **Result** On 960,000 shuffled rows, writing the series and samples together took **77.3% less time**. The full frontend replay took **59.8% less time** and used 7.6% less peak RSS. It still takes 1.90× Parquet overall and 3.48× in the writer.
 
 **Scope** All fixtures are synthetic, including metric names, label names and values. Treat the three similar windows as repeatability checks. Validate on a representative production sample before changing buffering defaults.
 
 - [x] Replay shuffled input, compare Parquet, profile CPU and check memory, disk, skew and round trips.
 - [x] Measure each portable writer change against its parent. No explicit SIMD or extra writer threads.
-- [ ] Link each code commit when published. Only this tracker is published. The separate ID-only sample change remains deferred.
+- [ ] Link each code commit when published. Only the documentation is published. The separate ID-only sample change remains deferred.
 
 ## Frontend replay
 
@@ -101,7 +103,7 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 - [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [fbfcde2a](https://github.com/GreptimeTeam/greptimedb/commit/fbfcde2aefeaaa23d6e39369d75d0aced9721647) overlaps change 5 and adds encoded value caching and duplicate checks. Adapting that path on top of change 6 gave 1,645/1,647/1,653 ms on A/B/C (9.1%, 7.3%, 8.9% faster). Extra heap was 105.5 MiB. Repeated and wide cases took 256/562 ms. Leave the extra caching out for this workload.
 - [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) at [d8a58f41](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) covers default-level small-column compressor reuse. Porting the compressor to change 5 took 1,768 ms on A, with 175.0 MiB extra heap vs 105.3 MiB for change 6. Bulk output retains its worst-case reservation while queued. Keep output capacity bounded.
 
-Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries. The table below varies the shuffled batch size before a single window write.
+Each window has 210–218 series per metric (median 216). Applying the new block budget yields one block per metric. Among 53,508 tag dictionaries per window, 26,754 are constant and 17,836 have no repeated values. Overall 65.3% of label occurrences reuse entries.
 
 <details>
 <summary>Other trials and validation</summary>
