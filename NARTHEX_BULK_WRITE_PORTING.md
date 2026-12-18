@@ -2,9 +2,31 @@
 
 [Results report](NARTHEX_BULK_WRITE_REPORT.md) · [Live tracker on evenyag/greptimedb](https://github.com/evenyag/greptimedb/blob/docs/narthex-bulk-write-tracker/NARTHEX_BULK_WRITE_TRACKER.md) · [Original measurements](https://github.com/evenyag/greptimedb/blob/eda6564125b4b560f685f7e0cdebbbadbdaa9a30/NARTHEX_BULK_WRITE_TRACKER.md)
 
-## Starting point
+## Upstream drafts
 
-The upstream base is [79f3ff7ad](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8). The six production changes live in the uncommitted upstream worktree at `~/bulk-write` on the benchmark host. The local patch bundle is in `~/bench-runs/bulk/review-patches`. Logs and profiles are in its parent directory. If working elsewhere, obtain the bundle from the benchmark host. The documentation branch contains measurements and instructions only. Its local-row links identify measurement commits, so do not cherry-pick those commits for code.
+The four writer drafts target `GreptimeTeam/greptimedb:main` from [525fb6831](https://github.com/GreptimeTeam/greptimedb/commit/525fb68316c39a18c8460ea78a8cd789f7feea50). The table maps the original cumulative measurements to the port. The drafts are independent, so their standalone gains on current main may differ.
+
+| Original step | Upstream PR | Source | Historical pair wall ms |
+|---|---|---|---:|
+| 1 · Block submission | [#11388](https://github.com/GreptimeTeam/greptimedb/pull/11388) | [689a44ea0](https://github.com/evenyag/greptimedb/commit/689a44ea05f51980a49a8f8b2acd23c02171511c) | 16,006 → 4,740 |
+| 2 · Active tag budget | [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) | [9afa457c1](https://github.com/evenyag/greptimedb/commit/9afa457c12adfffff7e77255564b3aed3ae103a0) | 4,740 → 3,103 |
+| 3 · Active builders | [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) | [7bfd46320](https://github.com/evenyag/greptimedb/commit/7bfd46320646493f2bb20655b1466c1564807fc1) | 3,103 → 2,659 |
+| 4 · Dictionary ranges | [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) | [012daca23](https://github.com/evenyag/greptimedb/commit/012daca23305a4d6d4ba8e0b017325247d26d874) | 2,659 → 2,305 |
+| 5 · Label ordinals | [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) | [bddf70ff1](https://github.com/evenyag/greptimedb/commit/bddf70ff10af4a3406991742676f40ce77111017) | 2,305 → 2,032 |
+| 6 · Compressor reuse | [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) | [433958051](https://github.com/GreptimeTeam/greptimedb/commit/433958051eda928c71ff670c4fd841ddccda77c4) through [d8a58f415](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) | 2,032 → 1,810 for the original local variant |
+| Queue capacity trim | [#11388](https://github.com/GreptimeTeam/greptimedb/pull/11388) | [4b8f0281c](https://github.com/evenyag/greptimedb/commit/4b8f0281c4d47b15a35a39051b74e24c3769a9cb) | Memory safeguard measured with the combined port |
+
+**Merge order** Keep the approved [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) intact. Land it before [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) to minimize churn. When refreshing the dictionary branch, resolve the adjacent imports in `columnar/codec.rs` by retaining `Cell`, `RefCell`, `HashSet`, `BuildHasher` and the two hashbrown imports. Remove `HashMap`. This combination passed the local integration checks. The remaining drafts can land in any order. Within [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387), apply the budget change before the builder change.
+
+**Earlier drafts** [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) supersedes the write side of [fork #27](https://github.com/evenyag/greptimedb/pull/27), now closed. Its reader-side null array reuse remains on the original branch. [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) was updated in place and drops the value cache. To transplant its merge commit onto a matching main checkout, use `git cherry-pick -m 2 bddf70ff1` after fetching the PR head. The second parent is the upstream base. Skip the original patch 06 when using [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) and the queue trim.
+
+**Combined port replay** On synthetic window A, the four writer drafts with [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) took **1,760 ms wall and 1,758 ms CPU** versus 470 ms wall for Parquet (3.74×). Extra heap was **105.3 MiB**, down 69.7 MiB from the earlier compressor adaptation. Median pair RSS was 398.8 MiB. The sample and series outputs were 58,867,757 and 26,639,493 bytes. The standalone runner used the ported writer files with the original benchmark dependencies, two warmups and nine timed writes. Heap profiling ran separately. The pair took 1,775 ms and 1,733 ms on windows B and C. All three windows passed exact read-back checks. These similar windows measure repeatability. Frontend figures come from the original experiment.
+
+**Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
+
+## Reproduce the original experiment
+
+The benchmark base was [79f3ff7ad](https://github.com/GreptimeTeam/greptimedb/commit/79f3ff7adfd62f47769527676e1e73e150e878f8). The original versions of the six changes remain in the benchmark worktree at `~/bulk-write` on the benchmark host. The local patch bundle is in `~/bench-runs/bulk/review-patches`. Logs and profiles are in its parent directory. If working elsewhere, obtain the bundle from the benchmark host. The documentation branch contains measurements and instructions only. Its local-row links identify measurement commits, so do not cherry-pick those commits for code.
 
 Use a clean, independent upstream checkout. The enterprise checkout has a separate benchmark-only patch. Leave its submodule pointers unchanged. The writer still stores full primary keys in samples and uses the existing wire version.
 
@@ -19,7 +41,7 @@ git status --short
 git rev-parse HEAD
 ```
 
-For benchmark runs, apply `00-benchmark.patch` first and measure the original writer. For a production-only port, begin at 01. Both sequences were checked against the pinned base. Apply one patch at a time, substituting the next filename after recording the current result.
+For benchmark runs, apply `00-benchmark.patch` first and measure the original writer. For the current production port, use the linked PRs above. The original patches were checked against the pinned benchmark base. Apply one patch at a time, substituting the next filename after recording the current result.
 
 ```bash
 patch="$PATCH_DIR/01-coalesced.patch"
@@ -37,7 +59,7 @@ cargo fmt -p mito2 --check
 | `05-layout.patch` | `identity.rs`, `columnar/writer.rs` | Check each column ID before reusing its ordinal. Resolve mismatches from the schema and handle missing, unknown and reordered tags. Keep duplicate detection and UTF-8 checks. |
 | `06-combined.patch` | `columnar/codec.rs` | Use independent Zstd frames at the requested level. Drop contexts above 1 MiB and shrink output before queuing to avoid retaining worst-case capacity. |
 
-Check for equivalent work before applying patches to a newer branch. [#27](https://github.com/evenyag/greptimedb/pull/27) overlaps 02–03 and was stacked on [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192), which overlaps 05. [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) overlaps 06. Port only missing behavior and remeasure against the actual parent.
+These patches reproduce the historical experiment. Applying them on top of the drafts would duplicate work.
 
 ## Reproduce on Linux
 
@@ -71,4 +93,4 @@ Keep a change when it reduces combined writer time by at least 10% against its p
 
 Run `cargo test --release -p mito2 --lib series_index::columnar` and the relevant frontend batch tests. Check exact-key collisions, nulls, schema changes, merge boundaries, malformed labels and failed uploads. The original run passed 47 focused checks in an isolated runner and four frontend tests. The full workspace suite and production workload validation remain outstanding.
 
-When implementation commits are published, add each source link and parent comparison to the [tracker](NARTHEX_BULK_WRITE_TRACKER.md). Keep any future ID-only sample experiment separate so its effect can be attributed independently.
+Record future parent comparisons in the [tracker](NARTHEX_BULK_WRITE_TRACKER.md). Keep any future ID-only sample experiment separate so its effect can be attributed independently.

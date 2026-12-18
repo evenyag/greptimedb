@@ -48,10 +48,14 @@ Keep the current defaults until a representative workload confirms the trade-off
 
 ## Related PRs and next steps
 
+The [porting guide](NARTHEX_BULK_WRITE_PORTING.md#upstream-drafts) tracks [#11388](https://github.com/GreptimeTeam/greptimedb/pull/11388), [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387), [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) and the updated [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192). The table below describes earlier revisions. The port combines [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) with a queue capacity trim in [#11388](https://github.com/GreptimeTeam/greptimedb/pull/11388).
+
+**Combined port replay** On synthetic window A, the four writer drafts with [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) took **1,760 ms wall and 1,758 ms CPU** versus 470 ms wall for Parquet (3.74×). Extra heap was **105.3 MiB**, down 69.7 MiB from the earlier compressor adaptation. Median pair RSS was 398.8 MiB. The sample and series outputs were 58,867,757 and 26,639,493 bytes. The standalone runner used the ported writer files with the original benchmark dependencies, two warmups and nine timed writes. Heap profiling ran separately. The pair took 1,775 ms and 1,733 ms on windows B and C. All three windows passed exact read-back checks. These similar windows measure repeatability. Frontend figures come from the original experiment.
+
 | PR | Evidence and recommendation |
 |---|---|
 | [evenyag #27](https://github.com/evenyag/greptimedb/pull/27) | Retain the sparse-block approach from steps 2–3. Reconcile time bounds and merge accounting on the target branch. |
 | [GreptimeTeam #11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) | The additional projection and caching adaptation saved 7.3–9.1% on the supplied windows and 2.5% on skew. Leave the extra caching out of this port. |
-| [GreptimeTeam #11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) | Its compressor adaptation took 1,768 ms but used 175.0 MiB extra heap. Prefer the bounded variant at 1,810 ms and 105.3 MiB. |
+| [GreptimeTeam #11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) | Its compressor adaptation took 1,768 ms but used 175.0 MiB extra heap. The original bounded variant took 1,810 ms and 105.3 MiB. |
 
-These comparisons cover adaptations at the revisions linked in the tracker. No PR was closed. Keep Zstd level 1. Skipping compression on tiny columns helped small batches but gave no full-window gain. Test removal of full primary keys from samples separately when that work is ready. The optimized pair still contains 58.9 MB of samples and 26.6 MB of series data.
+These comparisons cover adaptations at the revisions linked in the tracker. The fork draft was closed after [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) replaced its writer changes. Keep Zstd level 1. Skipping compression on tiny columns helped small batches but gave no full-window gain. Test removal of full primary keys from samples separately when that work is ready. The optimized pair still contains 58.9 MB of samples and 26.6 MB of series data.

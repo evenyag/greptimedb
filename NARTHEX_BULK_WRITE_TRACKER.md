@@ -8,7 +8,26 @@
 
 - [x] Replay shuffled input, compare Parquet, profile CPU and check memory, disk, skew and round trips.
 - [x] Measure each portable writer change against its parent. No explicit SIMD or extra writer threads.
-- [ ] Link each code commit when published. Only the documentation is published. The separate ID-only sample change remains deferred.
+- [x] Link the upstream drafts and code commits. See the [porting guide](NARTHEX_BULK_WRITE_PORTING.md#upstream-drafts) for merge order.
+- [ ] Measure the separate ID-only sample change when ready.
+
+## Upstream port
+
+| Original step | Upstream PR | Source | Historical pair wall ms |
+|---|---|---|---:|
+| 1 · Block submission | [#11388](https://github.com/GreptimeTeam/greptimedb/pull/11388) | [689a44ea0](https://github.com/evenyag/greptimedb/commit/689a44ea05f51980a49a8f8b2acd23c02171511c) | 16,006 → 4,740 |
+| 2 · Active tag budget | [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) | [9afa457c1](https://github.com/evenyag/greptimedb/commit/9afa457c12adfffff7e77255564b3aed3ae103a0) | 4,740 → 3,103 |
+| 3 · Active builders | [#11387](https://github.com/GreptimeTeam/greptimedb/pull/11387) | [7bfd46320](https://github.com/evenyag/greptimedb/commit/7bfd46320646493f2bb20655b1466c1564807fc1) | 3,103 → 2,659 |
+| 4 · Dictionary ranges | [#11389](https://github.com/GreptimeTeam/greptimedb/pull/11389) | [012daca23](https://github.com/evenyag/greptimedb/commit/012daca23305a4d6d4ba8e0b017325247d26d874) | 2,659 → 2,305 |
+| 5 · Label ordinals | [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) | [bddf70ff1](https://github.com/evenyag/greptimedb/commit/bddf70ff10af4a3406991742676f40ce77111017) | 2,305 → 2,032 |
+| 6 · Compressor reuse | [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) | [433958051](https://github.com/GreptimeTeam/greptimedb/commit/433958051eda928c71ff670c4fd841ddccda77c4) through [d8a58f415](https://github.com/GreptimeTeam/greptimedb/commit/d8a58f41558c0687ed5eaaf2214089b939647850) | 2,032 → 1,810 for the original local variant |
+| Queue capacity trim | [#11388](https://github.com/GreptimeTeam/greptimedb/pull/11388) | [4b8f0281c](https://github.com/evenyag/greptimedb/commit/4b8f0281c4d47b15a35a39051b74e24c3769a9cb) | Memory safeguard measured with the combined port |
+
+The times above are cumulative measurements of the original patches. No standalone PR speedups are inferred.
+
+**Combined port replay** On synthetic window A, the four writer drafts with [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) took **1,760 ms wall and 1,758 ms CPU** versus 470 ms wall for Parquet (3.74×). Extra heap was **105.3 MiB**, down 69.7 MiB from the earlier compressor adaptation. Median pair RSS was 398.8 MiB. The sample and series outputs were 58,867,757 and 26,639,493 bytes. The standalone runner used the ported writer files with the original benchmark dependencies, two warmups and nine timed writes. Heap profiling ran separately. The pair took 1,775 ms and 1,733 ms on windows B and C. All three windows passed exact read-back checks. These similar windows measure repeatability. Frontend figures come from the original experiment.
+
+**Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
 
 ## Frontend replay
 
@@ -97,7 +116,9 @@ Peak RSS includes prepared input. Extra heap measures peak live glibc allocation
 
 </details>
 
-## PR overlap and follow-up
+## Earlier PR revisions
+
+These comparisons predate the draft updates. The port above supersedes the recommendations below.
 
 - [#27](https://github.com/evenyag/greptimedb/pull/27) at [37ebdf93](https://github.com/evenyag/greptimedb/commit/37ebdf93076b16fa2c893b2bc322cef8c22af1c7) covers the core of changes 2–3. The pinned writer also needs time bounds and merge accounting. Retain the sparse strategy. These results measure the local adaptation, not that entire PR.
 - [#11192](https://github.com/GreptimeTeam/greptimedb/pull/11192) at [fbfcde2a](https://github.com/GreptimeTeam/greptimedb/commit/fbfcde2aefeaaa23d6e39369d75d0aced9721647) overlaps change 5 and adds encoded value caching and duplicate checks. Adapting that path on top of change 6 gave 1,645/1,647/1,653 ms on A/B/C (9.1%, 7.3%, 8.9% faster). Extra heap was 105.5 MiB. Repeated and wide cases took 256/562 ms. Leave the extra caching out for this workload.
