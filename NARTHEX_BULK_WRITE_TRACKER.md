@@ -10,6 +10,7 @@
 - [x] Measure each portable writer change against its parent. No explicit SIMD or extra writer threads.
 - [x] Link the upstream drafts and code commits. See the [porting guide](NARTHEX_BULK_WRITE_PORTING.md#upstream-drafts) for merge order.
 - [x] Measure [ID-only samples in #11373](#id-only-samples-in-pr-11373) against the exact base.
+- [x] Recheck [repeated IDs](#repeated-id-fix-in-pr-11373) with Binary and dictionary input after sharing runs and adding collision handling.
 
 ## Upstream port
 
@@ -29,11 +30,46 @@ The times above are cumulative measurements of the original patches. No standalo
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
 
+## Repeated ID fix in PR 11373
+
+[#11373](https://github.com/GreptimeTeam/greptimedb/pull/11373) removes the repeated-key regression. The table shows **wall / CPU ms** for writing both files to an in-memory object store. Negative percentages mean less wall time. Compare columns within this table. The older results below use different writer code and a different series count at 8 and 32 points.
+
+- Full key and ID before use matched writer sources with [#11387](https://github.com/GreptimeTeam/greptimedb/commit/46545f891f5816f06e0465ffea87ac3bcd6f21f3) and without #11389. The ID baseline includes the conflict resolution in [ee5a7e3b0](https://github.com/evenyag/greptimedb/commit/ee5a7e3b0037993dd3b38702d3a71bd43aea3822). The release harness overlays writer sources on fixed dependencies. The read-side merge [53811438c](https://github.com/evenyag/greptimedb/commit/53811438cedad5b7906440934b8ee031ca6bf156) does not change the writer.
+- [de83dbcbd](https://github.com/evenyag/greptimedb/commit/de83dbcbd9c2c22cd14caec70e1f4ad465625acc) shares ID runs for series statistics, sample encoding and series counts. Only new series decode labels. Binary still reads prefixes to identify boundaries. Dictionary runs skip repeated dictionary indices. At 16 points, Binary fell from 338.0 to 231.7 ms and dictionary from 257.8 to 187.5 ms.
+- [d3c7356ff](https://github.com/evenyag/greptimedb/commit/d3c7356ff3b0af6756efa4aa937e7b0000a4322d) adds the collision guard. The first label set wins. Skip rows with decreasing time or increasing sequence at equal time in the same ID. Ordered values can mix across label sets. No full key comparison distinguishes a collision from unsorted input. Only batches that lose rows allocate a filter. No collisions were injected into the timing fixtures.
+- Coverage [bad41b6ce](https://github.com/evenyag/greptimedb/commit/bad41b6ceba9e2f62ed084aa6d4c5cd887d79816), query tests [ba3a8f64c](https://github.com/evenyag/greptimedb/commit/ba3a8f64c65ffd2c044254b248a97c3279507f44) and compaction [884703f13](https://github.com/evenyag/greptimedb/commit/884703f13c87276cf497c9c29ed0b76de1a6c306) with [c79631904](https://github.com/evenyag/greptimedb/commit/c7963190479705eb1e15c355c79e2852e30258d2) are correctness changes outside the timed path. [e94751e81](https://github.com/evenyag/greptimedb/commit/e94751e8103dc4cd32222da6e00db89e4d12f71c) gates the standalone test entrypoints. [bb2031b31](https://github.com/evenyag/greptimedb/commit/bb2031b315c0b12335b153e383a2fa53732dc315) retains the parent index when an empty partition rebuild would leave local samples uncovered.
+
+| Points and input | Full key | ID before | Shared runs | With guard | vs full key | vs ID before | Extra heap MiB, full → guarded |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 Binary | 134.2 / 134.2 | 161.6 / 161.4 | 89.5 / 89.5 | 95.9 / 95.8 | -28.5% | -40.6% | 17.44 → 17.28 |
+| 8 dictionary | 111.4 / 111.4 | 108.2 / 108.2 | 72.3 / 72.3 | 76.3 / 76.3 | -31.5% | -29.5% | 9.31 → 9.13 |
+| 16 Binary | 251.6 / 251.6 | 338.0 / 338.0 | 231.7 / 231.7 | 232.0 / 232.0 | -7.8% | -31.4% | 20.50 → 14.05 |
+| 16 dictionary | 241.3 / 241.3 | 257.8 / 257.8 | 187.5 / 187.5 | 191.7 / 191.6 | -20.6% | -25.7% | 12.54 → 10.87 |
+| 32 Binary | 491.4 / 491.1 | 692.5 / 692.3 | 432.8 / 432.6 | 455.3 / 455.3 | -7.4% | -34.3% | 13.54 → 14.04 |
+| 32 dictionary | 459.2 / 459.1 | 531.7 / 531.5 | 362.1 / 361.8 | 360.6 / 360.6 | -21.5% | -32.2% | 11.14 → 9.58 |
+| A | 2,393.8 / 2,393.5 | 2,011.1 / 2,010.7 | 2,077.2 / 2,076.0 | 1,989.8 / 1,989.4 | -16.9% | -1.1% | 105.19 → 80.88 |
+| B | 2,326.9 / 2,326.8 | 1,920.8 / 1,920.6 | 1,904.8 / 1,904.7 | 2,005.5 / 2,004.8 | -13.8% | +4.4% | 105.16 → 80.85 |
+| C | 2,309.6 / 2,309.4 | 1,928.3 / 1,927.3 | 1,993.2 / 1,992.7 | 1,999.8 / 1,999.1 | -13.4% | +3.7% | 105.15 → 80.85 |
+
+| Window | Sample bytes, full → guarded | Change | Series bytes, both | Combined change |
+| --- | ---: | ---: | ---: | ---: |
+| A | 58,867,757 → 33,580,368 | -43.0% | 26,639,493 | -29.6% |
+| B | 59,211,086 → 33,580,295 | -43.3% | 26,605,486 | -29.9% |
+| C | 59,219,010 → 33,580,319 | -43.3% | 26,604,319 | -29.9% |
+
+**Single-point tradeoff** A second run interleaved the previous ID-only and final writers in both orders. Wall ms rose from 1,973 to 2,056 on A, 1,897 to 1,977 on B and 1,880 to 1,964 on C (+4.2–4.5%). The first table pools separately timed builds, so treat small changes cautiously. The guard and run sharing together favor repeated points. Compared with full keys the final writer still saved 13.4–16.9% across the three windows, with 364–368 MiB peak process RSS versus 380–386 MiB.
+
+**Method** One pinned core, no added parallelism or architecture-specific code. For each variant and input, discard two warmups per pass and pool ten timed writes across two passes. Compare CPU with wall time and profile peak extra heap separately. Process RSS includes the fixture and readback. Check round trips outside timing. Inputs are sorted before timing. These numbers exclude sorting, network transfer and ingest publication.
+
+The repeated cases use 60,000 series with eight tags at 8, 16 or 32 points, giving 480,000 to 1,920,000 rows. At eight points the writer selects IPC pages. Longer runs use series blocks. The three similar L0 windows use 960,000 rows each with synthetic names and values, sparse labels and a stable subset per metric. They provide limited evidence about production label cardinality, skew and batch size.
+
+**Alternatives** On 16-point Binary input, grouping runs separately in both writers took 282.3 ms. Comparing raw fixed prefixes took 305 ms and was dropped. Counting directly in the sample writer got to 253.5 ms. Sharing the runs with index construction further reduced time on long Binary runs, though the dictionary case was faster with separate passes at 16 points (174.8 versus 187.5 ms). The final implementation uses one path for both key types.
+
 ## ID-only samples in PR 11373
 
 Compare [base bd85fc8cb](https://github.com/GreptimeTeam/greptimedb/commit/bd85fc8cb557e60f7cdbf84e22e7fdd5b1fea3ae) with [#11373](https://github.com/GreptimeTeam/greptimedb/pull/11373) at [15eb3cc6f](https://github.com/GreptimeTeam/greptimedb/commit/15eb3cc6f1dff767f44954e4fbdfe92eef5f9f9f). Both include #11386 and exclude #11387 and #11389. These are separate measurements from the original port.
 
-**Smaller files, workload-dependent CPU cost.** Sample files shrank 43.0–43.3% across the three similar L0 windows. Series byte counts stayed identical. The pair took 6.4–8.5% less wall time with comparable CPU savings. At 16 points per series with eight labels, wall time rose 21.6% and CPU time rose 21.5%. The regression reproduced in both orders. Recheck repeated IDs before treating this as a general write speedup.
+**Smaller files, workload-dependent CPU cost.** Sample files shrank 43.0–43.3% across the three similar L0 windows. Series byte counts stayed identical. The pair took 6.4–8.5% less wall time with comparable CPU savings. At 16 points per series with eight labels, wall time rose 21.6% and CPU time rose 21.5%. The regression reproduced in both orders. The [repeat measurement](#repeated-id-fix-in-pr-11373) covers the fix.
 
 ### Pair writer
 
