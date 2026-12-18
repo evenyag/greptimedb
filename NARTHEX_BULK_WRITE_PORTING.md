@@ -99,4 +99,4 @@ Keep a change when it reduces combined writer time by at least 10% against its p
 
 Run `cargo test --release -p mito2 --lib series_index::columnar` and the relevant frontend batch tests. Check exact-key collisions, nulls, schema changes, merge boundaries, malformed labels and failed uploads. The original run passed 47 focused checks in an isolated runner and four frontend tests. The full workspace suite and production workload validation remain outstanding.
 
-Record future parent comparisons in the [tracker](NARTHEX_BULK_WRITE_TRACKER.md). Keep any future ID-only sample experiment separate so its effect can be attributed independently.
+Record future parent comparisons in the [tracker](NARTHEX_BULK_WRITE_TRACKER.md). The [#11373 comparison](NARTHEX_BULK_WRITE_TRACKER.md#id-only-samples-in-pr-11373) is separate from this stack. Samples shrink on every input tested. Recheck the CPU regression at 8–32 points per series before combining the changes.

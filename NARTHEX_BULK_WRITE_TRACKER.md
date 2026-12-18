@@ -9,7 +9,7 @@
 - [x] Replay shuffled input, compare Parquet, profile CPU and check memory, disk, skew and round trips.
 - [x] Measure each portable writer change against its parent. No explicit SIMD or extra writer threads.
 - [x] Link the upstream drafts and code commits. See the [porting guide](NARTHEX_BULK_WRITE_PORTING.md#upstream-drafts) for merge order.
-- [ ] Measure the separate ID-only sample change when ready.
+- [x] Measure [ID-only samples in #11373](#id-only-samples-in-pr-11373) against the exact base.
 
 ## Upstream port
 
@@ -28,6 +28,49 @@ The times above are cumulative measurements of the original patches. No standalo
 **Combined port replay** On synthetic window A, the four writer drafts with [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) took **1,760 ms wall and 1,758 ms CPU** versus 470 ms wall for Parquet (3.74×). Extra heap was **105.3 MiB**, down 69.7 MiB from the earlier compressor adaptation. Median pair RSS was 398.8 MiB. The sample and series outputs were 58,867,757 and 26,639,493 bytes. The standalone runner used the ported writer files with the original benchmark dependencies, two warmups and nine timed writes. Heap profiling ran separately. The pair took 1,775 ms and 1,733 ms on windows B and C. All three windows passed exact read-back checks. These similar windows measure repeatability. Frontend figures come from the original experiment.
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
+
+## ID-only samples in PR 11373
+
+Compare [base bd85fc8cb](https://github.com/GreptimeTeam/greptimedb/commit/bd85fc8cb557e60f7cdbf84e22e7fdd5b1fea3ae) with [#11373](https://github.com/GreptimeTeam/greptimedb/pull/11373) at [15eb3cc6f](https://github.com/GreptimeTeam/greptimedb/commit/15eb3cc6f1dff767f44954e4fbdfe92eef5f9f9f). Both include #11386 and exclude #11387 and #11389. These are separate measurements from the original port.
+
+**Smaller files, workload-dependent CPU cost.** Sample files shrank 43.0–43.3% across the three similar L0 windows. Series byte counts stayed identical. The pair took 6.4–8.5% less wall time with comparable CPU savings. At 16 points per series with eight labels, wall time rose 21.6% and CPU time rose 21.5%. The regression reproduced in both orders. Recheck repeated IDs before treating this as a general write speedup.
+
+### Pair writer
+
+Each cell runs from base to PR. Sizes are bytes reported by the pair writer. Positive time changes mean slower writes. Extra heap measures the maximum additional live allocation in a separate run. Peak RSS includes the fixture and read-back.
+
+| Synthetic input | Wall ms | CPU ms | Sample bytes | Series bytes, both | Pair bytes | Peak RSS MiB | Extra heap MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 4335.9 → 3966.9 (-8.5%) | 4335.4 → 3966.4 | 58,867,757 → 33,580,368 (-43.0%) | 33,638,415 | 92,506,172 → 67,218,783 (-27.3%) | 408.7 → 387.4 | 121.69 → 97.38 |
+| B | 4228.3 → 3955.7 (-6.4%) | 4227.9 → 3954.9 | 59,211,086 → 33,580,295 (-43.3%) | 33,516,090 | 92,727,176 → 67,096,385 (-27.6%) | 407.9 → 398.7 | 121.60 → 97.29 |
+| C | 4232.6 → 3914.5 (-7.5%) | 4232.2 → 3914.0 | 59,219,010 → 33,580,319 (-43.3%) | 33,508,328 | 92,727,338 → 67,088,647 (-27.6%) | 411.7 → 398.6 | 121.60 → 97.28 |
+| 32 labels × 1 point | 610.4 → 555.4 (-9.0%) | 610.4 → 555.2 | 4,192,754 → 1,693,399 (-59.6%) | 5,457,973 | 9,650,727 → 7,151,372 (-25.9%) | 123.5 → 115.5 | 20.42 → 19.94 |
+| 8 labels × 8 points | 213.2 → 226.9 (+6.4%) | 213.2 → 226.9 | 13,346,982 → 12,588,965 (-5.7%) | 1,431,660 | 14,778,642 → 14,020,625 (-5.1%) | 176.0 → 178.0 | 19.82 → 19.80 |
+| 8 labels × 16 points | 340.2 → 413.5 (+21.6%) | 340.2 → 413.4 | 8,437,936 → 7,564,984 (-10.3%) | 1,431,660 | 9,869,596 → 8,996,644 (-8.8%) | 357.8 → 300.4 | 22.87 → 16.01 |
+
+The release harness runs `write_narthex_pair` over sorted Arrow batches with Binary keys on one pinned vCPU using the in-memory store. It excludes input preparation, frontend batching, ingestion and read time. Each revision used its own source and dependencies, with the benchmark module and timing tools added locally. Two passes ran in opposite orders. Medians pool five timed writes per pass after two warmups. Each process verified its first pair against the input, joining sample IDs to series keys where necessary. A/B/C have 960,000 one-point series each. The other rows use 60,000 series with a fixed tag subset. The first five rows use IPC, the last uses series blocks. Names and values are synthetic.
+
+### Repeated-point check
+
+The additional sweep holds total rows near 960,000 while varying series count. Each row uses a fixed label subset, with four measured writes per order after two warmups for added cases. The eight-point row uses 120,000 series here and 60,000 above. The 16-point row with eight labels retains the main comparison above. The layout changes above eight points per series. This sweep also changes cardinality, so it cannot identify a production crossover by itself.
+
+| Labels | Points | Series | Wall ms | CPU ms | Pair size change |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 2 | 480,000 | 1360.0 → 1234.6 (-9.2%) | 1359.8 → 1234.4 | -14.0% |
+| 8 | 4 | 240,000 | 723.9 → 696.5 (-3.8%) | 723.8 → 696.3 | -8.9% |
+| 8 | 6 | 160,000 | 521.7 → 524.2 (+0.5%) | 521.6 → 524.1 | -6.8% |
+| 8 | 8 | 120,000 | 410.9 → 436.8 (+6.3%) | 410.8 → 436.6 | -5.1% |
+| 8 | 9 | 106,666 | 489.8 → 549.9 (+12.3%) | 489.7 → 549.8 | -11.1% |
+| 8 | 16 | 60,000 | 340.2 → 413.5 (+21.6%) | 340.2 → 413.4 | -8.8% |
+| 8 | 32 | 30,000 | 281.9 → 363.0 (+28.8%) | 281.9 → 363.0 | -11.0% |
+| 2 | 16 | 60,000 | 210.9 → 241.5 (+14.5%) | 210.9 → 241.5 | -3.5% |
+| 12 | 16 | 60,000 | 421.8 → 503.0 (+19.3%) | 421.7 → 502.9 | -11.1% |
+
+### Where time changed
+
+- Window A samples alone fell from 513.2 to 134.4 ms. The series writer took 3,826.7 → 3,791.4 ms. It dominates the pair.
+- With 16 points and eight labels, samples took 145.4 → 170.0 ms and series took 182.8 → 212.4 ms. In reverse order these were 145.9 → 171.3 ms and 182.4 → 214.3 ms. These separate nine-write medians exclude pair-level series counting.
+- A separate 199 Hz pprof-rs run on that input found `SampleIds::id` on 123 of 525 PR samples. `count_series` appeared on 52 of 525 versus 1 of 363 at base. Sparse key view frames appeared on 127 of 525 versus 8 of 363. Stacks overlap. Investigate repeated prefix decoding in counting, sample writing and `ColumnarWriter::append_key`. Recheck with dictionary input before choosing a fix.
 
 ## Dictionary offset comparison
 
