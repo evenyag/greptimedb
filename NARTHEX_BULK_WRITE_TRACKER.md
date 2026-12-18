@@ -11,6 +11,7 @@
 - [x] Link the upstream drafts and code commits. See the [porting guide](NARTHEX_BULK_WRITE_PORTING.md#upstream-drafts) for merge order.
 - [x] Measure [ID-only samples in #11373](#id-only-samples-in-pr-11373) against the exact base.
 - [x] Recheck [repeated IDs](#repeated-id-fix-in-pr-11373) with Binary and dictionary input after sharing runs and adding collision handling.
+- [x] [Check the merged dictionary writer and benchmark collision handling](#collision-guard-and-upstream-recheck) with clean and conflicting rows.
 
 ## Upstream port
 
@@ -29,6 +30,71 @@ The times above are cumulative measurements of the original patches. No standalo
 **Combined port replay** On synthetic window A, the four writer drafts with [#11354](https://github.com/GreptimeTeam/greptimedb/pull/11354) took **1,760 ms wall and 1,758 ms CPU** versus 470 ms wall for Parquet (3.74×). Extra heap was **105.3 MiB**, down 69.7 MiB from the earlier compressor adaptation. Median pair RSS was 398.8 MiB. The sample and series outputs were 58,867,757 and 26,639,493 bytes. The standalone runner used the ported writer files with the original benchmark dependencies, two warmups and nine timed writes. Heap profiling ran separately. The pair took 1,775 ms and 1,733 ms on windows B and C. All three windows passed exact read-back checks. These similar windows measure repeatability. Frontend figures come from the original experiment.
 
 **Port validation** Formatting and Clippy passed for the combined mito2 changes, including tests. An isolated runner passed 53 identity, columnar and merge checks with the matching partition reader and merge path and a 32 MiB test thread stack. The full workspace suite was skipped.
+
+## Collision guard and upstream recheck
+
+The [#11389 merge](https://github.com/GreptimeTeam/greptimedb/commit/3ff94c1ceba0be7b039fb848c43999a076dbb52b) changed dictionary encoding. Compare its full-key writer with the local clean merge of [#11373 at bb2031b31](https://github.com/evenyag/greptimedb/commit/bb2031b315c0b12335b153e383a2fa53732dc315) and that upstream commit. The later [PromQL memory fix](https://github.com/evenyag/greptimedb/commit/46ca38fafe73320e58377724103e311e70141d60) does not enter the timed writer.
+
+Both builds used the same release settings, one pinned core and the paired writer. Two warmups and five timed writes per pass, both orders, median of ten. CPU and elapsed times in ms. Heap was measured separately. Sample bytes still fell 43.0–43.3% on A/B/C and series files stayed the same size. Each synthetic window has 960,000 rows. The repeated cases hold 60,000 series and eight tags fixed.
+
+| Input | Wall, full → ID | CPU, full → ID | Wall change | Peak extra heap MiB, full → ID |
+| --- | ---: | ---: | ---: | ---: |
+| 8 Binary | 116.62 → 95.04 | 116.62 → 95.03 | -18.5% | 17.4 → 17.28 |
+| 8 dictionary | 101.15 → 68.33 | 101.15 → 68.33 | -32.4% | 9.26 → 9.09 |
+| 16 Binary | 246.25 → 228.25 | 246.26 → 228.16 | -7.3% | 20.45 → 14.0 |
+| 16 dictionary | 242.76 → 179.8 | 242.75 → 179.7 | -25.9% | 12.5 → 10.82 |
+| 32 Binary | 485.08 → 435.06 | 485.0 → 434.84 | -10.3% | 13.5 → 13.99 |
+| 32 dictionary | 462.93 → 351.28 | 462.88 → 351.14 | -24.1% | 11.09 → 9.53 |
+| A | 1902.89 → 1535.09 | 1902.35 → 1534.98 | -19.3% | 105.18 → 80.88 |
+| B | 1900.75 → 1500.86 | 1900.7 → 1500.32 | -21.0% | 105.15 → 80.84 |
+| C | 1889.44 → 1490.64 | 1889.11 → 1490.3 | -21.1% | 105.15 → 80.84 |
+
+### Checking order within ID runs
+
+The guard in the PR checks IDs only when time decreases or the sequence increases at equal time. The alternative uses the writer’s existing ID boundaries. It checks within each run and across a page or batch split, then filters and retries the unwritten remainder on the first violation. This can save prefix reads at series boundaries but adds work when a run is already ordered or needs a retry.
+
+For each affected series, append one extra row with different labels, the same table and TSID, and the series’ first timestamp. The extra row must be dropped. Compare the first write with a separately generated clean reference, including sample values, timestamps, IDs, labels and row counts. The two prototypes matched the expected rows and the current writer’s file sizes. The rates below are synthetic stress fixtures. Production collision frequency is unknown. Negative changes indicate lower elapsed time. Each prototype has its own interleaved control, so compare within each row.
+
+| Input | Affected IDs | Current → run check, ms | Wall change | Extra heap MiB, both |
+| --- | --- | ---: | ---: | ---: |
+| 2 Binary | none | 61.22 → 55.74 | -8.95% | 9.28 |
+| 4 Binary | none | 73.25 → 66.07 | -9.8% | 9.28 |
+| 6 Binary | none | 80.94 → 71.67 | -11.45% | 17.28 |
+| 8 Binary | none | 90.75 → 81.32 | -10.39% | 17.28 |
+| 8 dictionary | none | 66.81 → 61.8 | -7.5% | 9.09 |
+| 16 Binary | none | 212.28 → 213.65 | 0.65% | 14.0 |
+| 16 dictionary | none | 170.5 → 171.6 | 0.65% | 10.82 |
+| 32 Binary | none | 414.94 → 419.64 | 1.13% | 13.99 |
+| 32 dictionary | none | 337.64 → 344.03 | 1.89% | 9.53 |
+| A | none | 1554.72 → 1493.64 | -3.93% | 80.88 |
+| 6 Binary | 1% | 91.44 → 88.0 | -3.76% | 32.91 |
+| 6 dictionary | 1% | 65.16 → 63.2 | -3.01% | 11.95 |
+| 16 Binary | 1% | 235.08 → 240.2 | 2.18% | 37.72 |
+| 16 dictionary | 1% | 171.73 → 180.33 | 5.01% | 13.65 |
+| 6 Binary | all | 96.6 → 96.19 | -0.42% | 37.58 |
+| 6 dictionary | all | 69.5 → 68.7 | -1.15% | 11.55 |
+| 16 Binary | all | 250.97 → 263.43 | 4.96% | 36.34 |
+| 16 dictionary | all | 182.15 → 190.23 | 4.44% | 13.39 |
+
+Reversing the starting writer reproduced the eight-point IPC gain (Binary 89.9 → 79.0 ms, dictionary 67.2 → 61.2 ms). At 16 and 32 points, series blocks slowed down. Only six- and eight-point Binary IPC crossed 10% in the main comparison. The prototype stays out of the PR because gains are narrower than the original regression and the retry path slows longer runs.
+
+### Reusing Binary key bytes on the collision path
+
+Instead of copying retained Binary values, one prototype builds a UInt32 dictionary referencing the original key array and filters the remaining columns as usual. Dictionary inputs already reuse their backing buffers. This trades a temporary change of key representation for lower peak memory on affected batches.
+
+| Binary input | Affected IDs | Current → reuse, ms | Wall change | Extra heap MiB, current → reuse |
+| --- | --- | ---: | ---: | ---: |
+| 6 Binary | 1 of 60,000 | 84.49 → 82.13 | -2.79% | 32.85 → 17.28 |
+| 6 Binary | 1% | 88.31 → 85.13 | -3.6% | 32.91 → 18.76 |
+| 6 Binary | all | 96.26 → 92.0 | -4.43% | 37.58 → 19.83 |
+| 8 Binary | none | 88.82 → 88.83 | 0.01% | 17.28 → 17.28 |
+| 16 Binary | 1 of 60,000 | 214.25 → 220.52 | 2.93% | 34.56 → 14.0 |
+| 16 Binary | 1% | 233.39 → 229.93 | -1.48% | 37.72 → 16.94 |
+| 16 Binary | all | 240.98 → 238.95 | -0.84% | 36.34 → 16.8 |
+| 16 Binary | none | 209.07 → 217.91 | 4.23% | 14.0 → 14.0 |
+| A | none | 1527.91 → 1538.53 | 0.7% | 80.88 → 80.88 |
+
+The allocation savings are real on batches with rejected Binary rows. The elapsed-time gain fell short of the 10% speed threshold. Keep this as a memory option if rejected rows show up in production. Neither prototype adds threads or explicit SIMD.
 
 ## Repeated ID fix in PR 11373
 
